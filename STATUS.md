@@ -118,8 +118,9 @@ Atrium is a **controller** app. Video playback was removed by design
   client-side sort & filter (status, network, airing, added, size on
   disk) and per-series disk sizes, the custom filters saved on the
   server for its series list, judged rule for rule the way Sonarr's own
-  page judges them (contributed by Bhavyashah94 in PR #179), series
-  detail (fanart backdrop, season monitor/search), search-and-add (the
+  page judges them (contributed by Bhavyashah94 in PR #179), a library
+  search that ignores accents and takes a trailing year ("dune 1984"),
+  series detail (fanart backdrop, season monitor/search), search-and-add (the
   list's search query carries over to the Add screen, contributed by
   Bhavyashah94 in PR #160; the add sheet starts from the last choices made
   on that instance, tags excepted, #234),
