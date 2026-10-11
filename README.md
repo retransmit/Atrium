@@ -70,7 +70,7 @@ each one covers:
 | Radarr                 | same depth as Sonarr, movie flavored, with collection monitoring      |
 | Lidarr                 | artists, albums and tracks, wanted, activity, settings, log reader    |
 | Prowlarr               | indexers, search by type with indexer and category filters + grab, history, settings, system |
-| Bazarr                 | series/movies, wanted, manual subtitle search, system; subtitles on linked Radarr and Sonarr pages |
+| Bazarr                 | library with coverage and missing filters, history, manual subtitle search, system; subtitles on linked Radarr and Sonarr pages |
 | Seerr                  | discover, search, requests management filtered by status, sign in as a Seerr, Jellyfin or Emby user |
 | Ombi                   | requests with approve/deny/delete, search, discover                   |
 | Tautulli               | activity, history, stats, users, terminate                            |
