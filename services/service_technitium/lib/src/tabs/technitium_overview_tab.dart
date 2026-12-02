@@ -113,14 +113,18 @@ class _TechnitiumOverviewTabState extends ConsumerState<TechnitiumOverviewTab> {
 
           // 2. Time Range Selector
           Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: <Widget>[
-              Text(
-                'Statistics',
-                style: theme.textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.bold,
+              Expanded(
+                child: Text(
+                  'Statistics',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.bold,
+                  ),
                 ),
               ),
+              const SizedBox(width: Insets.sm),
               DropdownButton<String>(
                 value: activePeriod,
                 underline: const SizedBox.shrink(),
@@ -212,23 +216,30 @@ class _TechnitiumOverviewTabState extends ConsumerState<TechnitiumOverviewTab> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: <Widget>[
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: <Widget>[
-                              Text(
-                                'Query Rate Over Time',
-                                style: theme.textTheme.titleSmall?.copyWith(
-                                  fontWeight: FontWeight.bold,
+                          SizedBox(
+                            width: double.infinity,
+                            child: Wrap(
+                              alignment: WrapAlignment.spaceBetween,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              spacing: Insets.sm,
+                              runSpacing: Insets.xs,
+                              children: <Widget>[
+                                Text(
+                                  'Query Rate Over Time',
+                                  style: theme.textTheme.titleSmall?.copyWith(
+                                    fontWeight: FontWeight.bold,
+                                  ),
                                 ),
-                              ),
-                              Row(
-                                children: <Widget>[
-                                  _legendDot(cs.primary, 'Total'),
-                                  const SizedBox(width: Insets.sm),
-                                  _legendDot(cs.error, 'Blocked'),
-                                ],
-                              ),
-                            ],
+                                Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: <Widget>[
+                                    _legendDot(cs.primary, 'Total'),
+                                    const SizedBox(width: Insets.sm),
+                                    _legendDot(cs.error, 'Blocked'),
+                                  ],
+                                ),
+                              ],
+                            ),
                           ),
                           const SizedBox(height: Insets.md),
                           SizedBox(

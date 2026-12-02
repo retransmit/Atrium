@@ -138,10 +138,12 @@ class _TechnitiumSettingsTabState extends ConsumerState<TechnitiumSettingsTab> {
                     children: <Widget>[
                       Icon(Icons.cached_rounded, color: cs.primary),
                       const SizedBox(width: Insets.sm),
-                      Text(
-                        'DNS Cache',
-                        style: theme.textTheme.titleMedium?.copyWith(
-                          fontWeight: FontWeight.bold,
+                      Expanded(
+                        child: Text(
+                          'DNS Cache',
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.bold,
+                          ),
                         ),
                       ),
                     ],
@@ -188,10 +190,12 @@ class _TechnitiumSettingsTabState extends ConsumerState<TechnitiumSettingsTab> {
                       children: <Widget>[
                         Icon(Icons.shield_outlined, color: cs.primary),
                         const SizedBox(width: Insets.sm),
-                        Text(
-                          'Blocking Configuration',
-                          style: theme.textTheme.titleMedium?.copyWith(
-                            fontWeight: FontWeight.bold,
+                        Expanded(
+                          child: Text(
+                            'Blocking Configuration',
+                            style: theme.textTheme.titleMedium?.copyWith(
+                              fontWeight: FontWeight.bold,
+                            ),
                           ),
                         ),
                       ],
@@ -263,10 +267,12 @@ class _TechnitiumSettingsTabState extends ConsumerState<TechnitiumSettingsTab> {
                       children: <Widget>[
                         Icon(Icons.info_outline, color: cs.primary),
                         const SizedBox(width: Insets.sm),
-                        Text(
-                          'Server Info',
-                          style: theme.textTheme.titleMedium?.copyWith(
-                            fontWeight: FontWeight.bold,
+                        Expanded(
+                          child: Text(
+                            'Server Info',
+                            style: theme.textTheme.titleMedium?.copyWith(
+                              fontWeight: FontWeight.bold,
+                            ),
                           ),
                         ),
                       ],
