@@ -120,9 +120,10 @@ class _TechnitiumSettingsTabState extends ConsumerState<TechnitiumSettingsTab> {
     final AsyncValue<TechnitiumStatus> statusAsync =
         ref.watch(technitiumStatusProvider(_instance));
 
-    return RefreshIndicator(
+    return EasyRefresh(
       onRefresh: _actions.refreshSettings,
       child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.all(Insets.md),
         children: <Widget>[
           // 1. DNS Cache Section

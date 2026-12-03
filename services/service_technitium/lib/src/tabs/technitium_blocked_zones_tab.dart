@@ -203,7 +203,7 @@ class _TechnitiumBlockedZonesTabState
 
           // Zone list
           Expanded(
-            child: RefreshIndicator(
+            child: EasyRefresh(
               onRefresh: _actions.refreshBlockedZones,
               child: zonesAsync.when(
                 data: (List<TechnitiumBlockedZone> zones) {

@@ -63,9 +63,10 @@ class _TechnitiumOverviewTabState extends ConsumerState<TechnitiumOverviewTab> {
     final String activePeriod =
         ref.watch(technitiumStatsPeriodProvider(_instance));
 
-    return RefreshIndicator(
+    return EasyRefresh(
       onRefresh: _actions.refreshOverview,
       child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.all(Insets.md),
         children: <Widget>[
           // 1. Protection Card

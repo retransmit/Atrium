@@ -2,8 +2,10 @@ import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:core_models/core_models.dart';
+import 'package:core_ui/core_ui.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:service_technitium/service_technitium.dart';
@@ -39,6 +41,33 @@ class _RecordingActions extends TechnitiumActions {
   Future<void> deleteBlockedZone(String domain) async {
     calls.add('deleteBlockedZone($domain)');
   }
+}
+
+Future<void> _loadRealFontsIfCapturing() async {
+  if (!Platform.environment.containsKey('TECHNITIUM_SCREENSHOTS_DIR')) return;
+  final String? flutterRoot = Platform.environment['FLUTTER_ROOT'];
+  if (flutterRoot == null || flutterRoot.isEmpty) return;
+  final String fontsDir =
+      '$flutterRoot${Platform.pathSeparator}bin${Platform.pathSeparator}cache${Platform.pathSeparator}artifacts${Platform.pathSeparator}material_fonts';
+
+  Future<void> loadFont(String family, List<String> files) async {
+    final FontLoader loader = FontLoader(family);
+    for (final String name in files) {
+      final File file = File('$fontsDir${Platform.pathSeparator}$name');
+      if (await file.exists()) {
+        final Uint8List bytes = await file.readAsBytes();
+        loader.addFont(Future<ByteData>.value(ByteData.view(bytes.buffer)));
+      }
+    }
+    await loader.load();
+  }
+
+  await loadFont('Roboto', <String>[
+    'roboto-regular.ttf',
+    'roboto-medium.ttf',
+    'roboto-bold.ttf',
+  ]);
+  await loadFont('MaterialIcons', <String>['materialicons-regular.otf']);
 }
 
 Future<void> _capture(
@@ -104,6 +133,7 @@ void main() {
   testWidgets(
       'Technitium tabs render cleanly, handle interactions, and capture UI',
       (WidgetTester tester) async {
+    await tester.runAsync(_loadRealFontsIfCapturing);
     tester.view.physicalSize = const Size(412, 915);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.resetPhysicalSize);
@@ -180,6 +210,7 @@ void main() {
     await tester.pumpAndSettle();
 
     // 1. Overview Tab
+    expect(find.byType(EasyRefresh), findsOneWidget);
     expect(find.text('Protection is on'), findsOneWidget);
     expect(find.text(formatTechnitiumCompact(12450)), findsOneWidget);
     await _capture(tester, boundaryKey, 'technitium_overview.png');
