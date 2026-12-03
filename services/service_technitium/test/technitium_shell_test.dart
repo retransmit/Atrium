@@ -59,6 +59,22 @@ void main() {
               TechnitiumBlockedZone(domain: 'blocked.example.com'),
             ],
           ),
+          technitiumAllowedZonesProvider(technitiumTestInstance).overrideWith(
+            (_) async => const <TechnitiumBlockedZone>[
+              TechnitiumBlockedZone(domain: 'allowed.example.com'),
+            ],
+          ),
+          technitiumZonesProvider(technitiumTestInstance).overrideWith(
+            (_) async => const TechnitiumZonePage(
+              zones: <TechnitiumZone>[
+                TechnitiumZone(
+                  name: 'home.arpa',
+                  type: 'Primary',
+                  disabled: false,
+                ),
+              ],
+            ),
+          ),
           technitiumQueryLogProvider(technitiumTestInstance)
               .overrideWith((_) async => queryLogPage),
         ],
@@ -96,17 +112,32 @@ void main() {
     await tester.tap(find.text('Already Blocked (Re-add)'));
     await tester.pumpAndSettle();
 
-    // Switch to Blocked zones tab
-    await tester.tap(find.text('Blocked zones'));
+    // Switch to Filtering tab
+    await tester.tap(find.text('Filtering'));
     await tester.pumpAndSettle();
-    expect(find.text('blocked.example.com'), findsOneWidget);
-    expect(find.text('Add zone'), findsOneWidget);
+    expect(find.text('Blocked zones'), findsOneWidget);
+    expect(find.text('Allowed zones'), findsOneWidget);
+    expect(find.text('Block list URLs'), findsOneWidget);
+
+    // Switch to Zones tab
+    await tester.tap(find.byIcon(Icons.dns_outlined));
+    await tester.pumpAndSettle();
+    expect(find.text('home.arpa'), findsOneWidget);
 
     // Switch to Settings tab
     await tester.tap(find.text('Settings'));
     await tester.pumpAndSettle();
+    expect(find.text('DNS & Forwarders'), findsOneWidget);
     expect(find.text('DNS Cache'), findsOneWidget);
-    expect(find.text('Flush DNS cache'), findsOneWidget);
-    expect(find.text('Enable Blocking'), findsOneWidget);
+    expect(find.text('DNS Client'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('Server & Admin'),
+      200,
+      scrollable: find.descendant(
+        of: find.byType(TechnitiumSettingsTab),
+        matching: find.byType(Scrollable),
+      ),
+    );
+    expect(find.text('Server & Admin'), findsOneWidget);
   });
 }

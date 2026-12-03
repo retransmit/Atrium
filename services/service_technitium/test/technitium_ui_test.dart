@@ -1,7 +1,6 @@
 import 'dart:io';
 import 'dart:ui' as ui;
 
-import 'package:core_models/core_models.dart';
 import 'package:core_ui/core_ui.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -157,6 +156,28 @@ void main() {
               TechnitiumBlockedZone(domain: 'tracker.example.net'),
             ],
           ),
+          technitiumAllowedZonesProvider(technitiumTestInstance).overrideWith(
+            (_) async => const <TechnitiumBlockedZone>[
+              TechnitiumBlockedZone(domain: 'analytics.example.com'),
+            ],
+          ),
+          technitiumZonesProvider(technitiumTestInstance).overrideWith(
+            (_) async => const TechnitiumZonePage(
+              zones: <TechnitiumZone>[
+                TechnitiumZone(
+                  name: 'home.arpa',
+                  type: 'Primary',
+                  disabled: false,
+                  dnssecStatus: 'Signed',
+                ),
+                TechnitiumZone(
+                  name: 'corp.internal',
+                  type: 'Forwarder',
+                  disabled: false,
+                ),
+              ],
+            ),
+          ),
           technitiumQueryLogProvider(technitiumTestInstance).overrideWith(
             (Ref ref) async {
               final String search = ref.watch(
@@ -197,11 +218,11 @@ void main() {
                 actions = _RecordingActions(ref, technitiumTestInstance),
           ),
         ],
-        child: MaterialApp(
-          theme: ThemeData.light(useMaterial3: true),
-          home: RepaintBoundary(
-            key: boundaryKey,
-            child: const TechnitiumShell(instance: technitiumTestInstance),
+        child: RepaintBoundary(
+          key: boundaryKey,
+          child: MaterialApp(
+            theme: ThemeData.light(useMaterial3: true),
+            home: const TechnitiumShell(instance: technitiumTestInstance),
           ),
         ),
       ),
@@ -248,9 +269,14 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('api.github.com'), findsOneWidget);
 
-    // 3. Blocked Zones Tab
+    // 3. Filtering Tab & Blocked Zones Sub-screen
+    await tester.tap(find.text('Filtering'));
+    await tester.pumpAndSettle();
+    expect(find.text('Blocked zones'), findsOneWidget);
+    expect(find.text('Allowed zones'), findsOneWidget);
+    await _capture(tester, boundaryKey, 'technitium_filtering.png');
+
     await tester.tap(find.text('Blocked zones'));
-    await tester.pump(const Duration(seconds: 5));
     await tester.pumpAndSettle();
     expect(find.text('ads.example.com'), findsOneWidget);
     await _capture(tester, boundaryKey, 'technitium_blocked_zones.png');
@@ -276,25 +302,32 @@ void main() {
     await tester.pumpAndSettle();
     expect(actions.calls, contains('deleteBlockedZone(ads.example.com)'));
 
-    // 4. Settings Tab
-    await tester.tap(find.text('Settings'));
-    await tester.pump(const Duration(seconds: 5));
+    // Pop back to Filtering tab
+    await tester.pageBack();
     await tester.pumpAndSettle();
-    expect(
-      find.text('dns-server.production.network.example.internal'),
-      findsOneWidget,
-    );
+
+    // 4. Zones Tab
+    await tester.tap(find.byIcon(Icons.dns_outlined));
+    await tester.pumpAndSettle();
+    expect(find.text('home.arpa'), findsOneWidget);
+    await _capture(tester, boundaryKey, 'technitium_zones.png');
+
+    // 5. Settings Tab
+    await tester.tap(find.text('Settings'));
+    await tester.pumpAndSettle();
+    expect(find.text('DNS & Forwarders'), findsOneWidget);
+    expect(find.text('DNS Cache'), findsOneWidget);
     await _capture(tester, boundaryKey, 'technitium_settings.png');
 
     // Flush DNS cache confirmation dialog (cancel then confirm)
-    await tester.tap(find.text('Flush DNS cache'));
+    await tester.tap(find.byTooltip('Flush cache'));
     await tester.pumpAndSettle();
-    expect(find.text('Flush DNS cache?'), findsOneWidget);
+    expect(find.text('Flush DNS Cache?'), findsOneWidget);
     await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
     expect(actions.calls, isNot(contains('flushDnsCache')));
 
-    await tester.tap(find.text('Flush DNS cache'));
+    await tester.tap(find.byTooltip('Flush cache'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Flush'));
     await tester.pumpAndSettle();

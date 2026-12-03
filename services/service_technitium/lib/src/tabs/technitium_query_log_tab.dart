@@ -60,6 +60,23 @@ class _TechnitiumQueryLogTabState extends ConsumerState<TechnitiumQueryLogTab> {
     }
   }
 
+  Future<void> _allowDomain(String domain) async {
+    try {
+      await _actions.addAllowedZone(domain);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Added $domain to Allowed Zones')),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Failed to allow domain: $e')),
+        );
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
@@ -205,6 +222,7 @@ class _TechnitiumQueryLogTabState extends ConsumerState<TechnitiumQueryLogTab> {
                         context,
                         entry: entry,
                         onBlockDomain: _blockDomain,
+                        onAllowDomain: _allowDomain,
                       ),
                     );
                   },

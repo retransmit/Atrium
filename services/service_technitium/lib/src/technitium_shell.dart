@@ -6,10 +6,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/legacy.dart';
 import 'package:go_router/go_router.dart';
 
-import 'tabs/technitium_blocked_zones_tab.dart';
+import 'tabs/technitium_filtering_tab.dart';
 import 'tabs/technitium_overview_tab.dart';
 import 'tabs/technitium_query_log_tab.dart';
 import 'tabs/technitium_settings_tab.dart';
+import 'tabs/technitium_zones_tab.dart';
 
 /// Currently active tab for a Technitium shell session.
 final technitiumTabProvider =
@@ -35,8 +36,9 @@ class TechnitiumShell extends ConsumerStatefulWidget {
 class _TechnitiumShellState extends ConsumerState<TechnitiumShell> {
   static const int _overview = 0;
   static const int _queryLog = 1;
-  static const int _blockedZones = 2;
-  static const int _settings = 3;
+  static const int _filtering = 2;
+  static const int _zones = 3;
+  static const int _settings = 4;
 
   final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
   final Set<int> _shown = <int>{0};
@@ -101,8 +103,12 @@ class _TechnitiumShellState extends ConsumerState<TechnitiumShell> {
               TechnitiumQueryLogTab(instance: _instance)
             else
               const SizedBox.shrink(),
-            if (_shown.contains(_blockedZones))
-              TechnitiumBlockedZonesTab(instance: _instance)
+            if (_shown.contains(_filtering))
+              TechnitiumFilteringTab(instance: _instance)
+            else
+              const SizedBox.shrink(),
+            if (_shown.contains(_zones))
+              TechnitiumZonesTab(instance: _instance)
             else
               const SizedBox.shrink(),
             if (_shown.contains(_settings))
@@ -127,9 +133,14 @@ class _TechnitiumShellState extends ConsumerState<TechnitiumShell> {
               label: 'Query log',
             ),
             NavigationDestination(
-              icon: Icon(Icons.block_outlined),
-              selectedIcon: Icon(Icons.block_rounded),
-              label: 'Blocked zones',
+              icon: Icon(Icons.shield_outlined),
+              selectedIcon: Icon(Icons.shield_rounded),
+              label: 'Filtering',
+            ),
+            NavigationDestination(
+              icon: Icon(Icons.dns_outlined),
+              selectedIcon: Icon(Icons.dns_rounded),
+              label: 'Zones',
             ),
             NavigationDestination(
               icon: Icon(Icons.settings_outlined),

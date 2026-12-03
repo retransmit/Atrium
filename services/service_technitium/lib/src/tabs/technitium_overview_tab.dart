@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../models/technitium_stats.dart';
 import '../models/technitium_status.dart';
+import '../screens/technitium_top_list_screen.dart';
 import '../technitium_format.dart';
 import '../technitium_providers.dart';
 import '../widgets/technitium_protection_card.dart';
@@ -146,6 +147,10 @@ class _TechnitiumOverviewTabState extends ConsumerState<TechnitiumOverviewTab> {
                     value: 'LastMonth',
                     child: Text('Last 30 Days'),
                   ),
+                  DropdownMenuItem<String>(
+                    value: 'LastYear',
+                    child: Text('Last Year'),
+                  ),
                 ],
                 onChanged: (String? val) {
                   if (val != null) {
@@ -265,6 +270,14 @@ class _TechnitiumOverviewTabState extends ConsumerState<TechnitiumOverviewTab> {
                   items: stats.topClients,
                   icon: Icons.devices_outlined,
                   accent: cs.secondary,
+                  onViewAll: () => pushScreen<void>(
+                    context,
+                    TechnitiumTopListScreen(
+                      instance: _instance,
+                      title: 'Top Clients',
+                      statsType: 'TopClients',
+                    ),
+                  ),
                 ),
                 const SizedBox(height: Insets.md),
                 TechnitiumTopListCard(
@@ -272,6 +285,14 @@ class _TechnitiumOverviewTabState extends ConsumerState<TechnitiumOverviewTab> {
                   items: stats.topDomains,
                   icon: Icons.language_outlined,
                   accent: cs.primary,
+                  onViewAll: () => pushScreen<void>(
+                    context,
+                    TechnitiumTopListScreen(
+                      instance: _instance,
+                      title: 'Top Domains',
+                      statsType: 'TopDomains',
+                    ),
+                  ),
                 ),
                 const SizedBox(height: Insets.md),
                 TechnitiumTopListCard(
@@ -279,6 +300,14 @@ class _TechnitiumOverviewTabState extends ConsumerState<TechnitiumOverviewTab> {
                   items: stats.topBlockedDomains,
                   icon: Icons.block_outlined,
                   accent: cs.error,
+                  onViewAll: () => pushScreen<void>(
+                    context,
+                    TechnitiumTopListScreen(
+                      instance: _instance,
+                      title: 'Top Blocked Domains',
+                      statsType: 'TopBlockedDomains',
+                    ),
+                  ),
                 ),
               ],
             ),

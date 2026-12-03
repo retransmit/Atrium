@@ -230,4 +230,131 @@ void main() {
       expect(zone.disabled, isFalse);
     });
   });
+
+  group('Extended Technitium Models', () {
+    test('parses TechnitiumZonePage and TechnitiumZoneRecordsResult', () {
+      final TechnitiumZonePage page =
+          TechnitiumZonePage.fromJson(<String, dynamic>{
+        'status': 'ok',
+        'response': <String, dynamic>{
+          'pageNumber': 1,
+          'totalPages': 2,
+          'totalZones': 1,
+          'zones': <dynamic>[
+            <String, dynamic>{
+              'name': 'home.arpa',
+              'type': 'Primary',
+              'disabled': false,
+              'dnssecStatus': 'Signed',
+            },
+          ],
+        },
+      });
+      expect(page.totalPages, 2);
+      expect(page.zones.single.name, 'home.arpa');
+      expect(page.zones.single.dnssecStatus, 'Signed');
+
+      final TechnitiumZoneRecordsResult recs =
+          TechnitiumZoneRecordsResult.fromJson(<String, dynamic>{
+        'status': 'ok',
+        'response': <String, dynamic>{
+          'records': <dynamic>[
+            <String, dynamic>{
+              'name': 'router.home.arpa',
+              'type': 'A',
+              'ttl': 300,
+              'disabled': false,
+              'rData': <String, dynamic>{'ipAddress': '192.168.1.1'},
+            },
+          ],
+        },
+      });
+      expect(recs.records.single.type, 'A');
+      expect(recs.records.single.summaryValue, '192.168.1.1');
+    });
+
+    test(
+        'parses TechnitiumCacheBrowse, DhcpScope, DhcpLease, App, ResolveResult, Admin',
+        () {
+      final TechnitiumCacheBrowse cache =
+          TechnitiumCacheBrowse.fromJson(<String, dynamic>{
+        'response': <String, dynamic>{
+          'domain': 'example.com',
+          'zones': <String>['sub.example.com'],
+          'records': <dynamic>[
+            <String, dynamic>{
+              'name': 'example.com',
+              'type': 'A',
+              'ttl': '120',
+              'rData': <String, dynamic>{'ipAddress': '93.184.216.34'},
+            },
+          ],
+        },
+      });
+      expect(cache.zones, <String>['sub.example.com']);
+      expect(cache.records.single.value, '93.184.216.34');
+
+      final TechnitiumDhcpScope scope =
+          TechnitiumDhcpScope.fromJson(<String, dynamic>{
+        'name': 'LAN',
+        'enabled': true,
+        'startingAddress': '192.168.1.100',
+        'endingAddress': '192.168.1.200',
+        'subnetMask': '255.255.255.0',
+      });
+      expect(scope.enabled, isTrue);
+
+      final TechnitiumDhcpLease lease =
+          TechnitiumDhcpLease.fromJson(<String, dynamic>{
+        'scope': 'LAN',
+        'type': 'Reserved',
+        'hardwareAddress': 'AA-BB-CC-DD-EE-FF',
+        'address': '192.168.1.10',
+        'hostName': 'nas',
+      });
+      expect(lease.isReserved, isTrue);
+
+      final TechnitiumResolveResult resolve =
+          TechnitiumResolveResult.fromJson(<String, dynamic>{
+        'response': <String, dynamic>{
+          'result': <String, dynamic>{
+            'RCODE': 'NoError',
+            'Metadata': <String, dynamic>{
+              'NameServer': '1.1.1.1',
+              'Protocol': 'Udp',
+              'RoundTripTime': '12.5 ms',
+            },
+            'Answer': <dynamic>[
+              <String, dynamic>{
+                'Name': 'example.com',
+                'Type': 'A',
+                'TTL': '3600',
+                'RDATA': <String, dynamic>{'IPAddress': '93.184.216.34'},
+              },
+            ],
+          },
+        },
+      });
+      expect(resolve.rcode, 'NoError');
+      expect(resolve.answers.single.rData, contains('93.184.216.34'));
+
+      final TechnitiumClusterState cluster =
+          TechnitiumClusterState.fromJson(<String, dynamic>{
+        'response': <String, dynamic>{
+          'clusterInitialized': true,
+          'clusterDomain': 'cluster.local',
+          'clusterNodes': <dynamic>[
+            <String, dynamic>{
+              'id': 1,
+              'name': 'node1',
+              'type': 'Primary',
+              'state': 'Connected',
+            },
+          ],
+        },
+      });
+      expect(cluster.clusterInitialized, isTrue);
+      expect(cluster.nodes.single.name, 'node1');
+    });
+  });
 }

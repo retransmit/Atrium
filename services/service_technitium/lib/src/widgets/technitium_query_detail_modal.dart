@@ -3,21 +3,24 @@ import 'package:flutter/material.dart';
 
 import '../models/technitium_query_log.dart';
 
-/// Modal bottom sheet showing query details with a one-tap block action.
+/// Modal bottom sheet showing query details with block/allow actions.
 class TechnitiumQueryDetailModal extends StatelessWidget {
   const TechnitiumQueryDetailModal({
     required this.entry,
     required this.onBlockDomain,
+    this.onAllowDomain,
     super.key,
   });
 
   final TechnitiumQueryEntry entry;
   final Future<void> Function(String domain) onBlockDomain;
+  final Future<void> Function(String domain)? onAllowDomain;
 
   static Future<void> show(
     BuildContext context, {
     required TechnitiumQueryEntry entry,
     required Future<void> Function(String domain) onBlockDomain,
+    Future<void> Function(String domain)? onAllowDomain,
   }) {
     return showModalBottomSheet<void>(
       context: context,
@@ -28,6 +31,7 @@ class TechnitiumQueryDetailModal extends StatelessWidget {
       builder: (BuildContext ctx) => TechnitiumQueryDetailModal(
         entry: entry,
         onBlockDomain: onBlockDomain,
+        onAllowDomain: onAllowDomain,
       ),
     );
   }
@@ -117,29 +121,57 @@ class TechnitiumQueryDetailModal extends StatelessWidget {
               _row(theme, 'Round trip time', '${entry.roundTripTimeMs} ms'),
             if (entry.answer.isNotEmpty) _row(theme, 'Answer', entry.answer),
             const SizedBox(height: Insets.lg),
-            SizedBox(
-              width: double.infinity,
-              child: FilledButton.icon(
-                style: FilledButton.styleFrom(
-                  backgroundColor: entry.isBlocked ? cs.secondary : cs.error,
-                  foregroundColor:
-                      entry.isBlocked ? cs.onSecondary : cs.onError,
-                  padding: const EdgeInsets.symmetric(vertical: Insets.md),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(14),
+            Row(
+              children: <Widget>[
+                if (onAllowDomain != null) ...<Widget>[
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(
+                        padding:
+                            const EdgeInsets.symmetric(vertical: Insets.md),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                      ),
+                      onPressed: () async {
+                        Navigator.of(context).pop();
+                        await onAllowDomain!(entry.qname);
+                      },
+                      icon: const Icon(Icons.check_circle_outline),
+                      label: const Text('Allow domain'),
+                    ),
+                  ),
+                  const SizedBox(width: Insets.sm),
+                ],
+                Expanded(
+                  child: FilledButton.icon(
+                    style: FilledButton.styleFrom(
+                      backgroundColor:
+                          entry.isBlocked ? cs.secondary : cs.error,
+                      foregroundColor:
+                          entry.isBlocked ? cs.onSecondary : cs.onError,
+                      padding: const EdgeInsets.symmetric(vertical: Insets.md),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                    ),
+                    onPressed: () async {
+                      Navigator.of(context).pop();
+                      await onBlockDomain(entry.qname);
+                    },
+                    icon: Icon(
+                      entry.isBlocked
+                          ? Icons.check_circle_outline
+                          : Icons.block,
+                    ),
+                    label: Text(
+                      entry.isBlocked
+                          ? 'Already Blocked (Re-add)'
+                          : 'Block domain',
+                    ),
                   ),
                 ),
-                onPressed: () async {
-                  Navigator.of(context).pop();
-                  await onBlockDomain(entry.qname);
-                },
-                icon: Icon(
-                  entry.isBlocked ? Icons.check_circle_outline : Icons.block,
-                ),
-                label: Text(
-                  entry.isBlocked ? 'Already Blocked (Re-add)' : 'Block domain',
-                ),
-              ),
+              ],
             ),
           ],
         ),

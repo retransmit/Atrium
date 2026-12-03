@@ -295,5 +295,100 @@ void main() {
         throwsA(isA<TechnitiumAuthException>()),
       );
     });
+
+    test('zones, allowedZones, cache, resolve, dhcp, and admin endpoints',
+        () async {
+      final Dio dio = Dio()
+        ..httpClientAdapter = _MockAdapter((RequestOptions opt) {
+          switch (opt.path) {
+            case 'api/zones/list':
+              return _json(<String, dynamic>{
+                'status': 'ok',
+                'response': <String, dynamic>{
+                  'pageNumber': 1,
+                  'totalPages': 1,
+                  'totalZones': 1,
+                  'zones': <dynamic>[
+                    <String, dynamic>{
+                      'name': 'home.arpa',
+                      'type': 'Primary',
+                      'disabled': false,
+                    },
+                  ],
+                },
+              });
+            case 'api/allowed/list':
+              return _json(<String, dynamic>{
+                'status': 'ok',
+                'response': <String, dynamic>{
+                  'zones': <String>['ok.example.com'],
+                },
+              });
+            case 'api/cache/list':
+              return _json(<String, dynamic>{
+                'status': 'ok',
+                'response': <String, dynamic>{
+                  'domain': '',
+                  'zones': <String>['com'],
+                  'records': <dynamic>[],
+                },
+              });
+            case 'api/dnsClient/resolve':
+              return _json(<String, dynamic>{
+                'status': 'ok',
+                'response': <String, dynamic>{
+                  'result': <String, dynamic>{
+                    'RCODE': 'NoError',
+                    'Answer': <dynamic>[],
+                  },
+                },
+              });
+            case 'api/dhcp/scopes/list':
+              return _json(<String, dynamic>{
+                'status': 'ok',
+                'response': <String, dynamic>{
+                  'scopes': <dynamic>[
+                    <String, dynamic>{
+                      'name': 'Default',
+                      'enabled': true,
+                      'startingAddress': '10.0.0.10',
+                      'endingAddress': '10.0.0.50',
+                      'subnetMask': '255.255.255.0',
+                    },
+                  ],
+                },
+              });
+            case 'api/admin/cluster/state':
+              return _json(<String, dynamic>{
+                'status': 'ok',
+                'response': <String, dynamic>{
+                  'clusterInitialized': false,
+                  'clusterNodes': <dynamic>[],
+                },
+              });
+            default:
+              return _json(<String, dynamic>{'status': 'ok'});
+          }
+        });
+
+      final TechnitiumApi api = TechnitiumApi(dio);
+      final zones = await api.listZones();
+      expect(zones.zones.single.name, 'home.arpa');
+
+      final allowed = await api.listAllowedZones();
+      expect(allowed.single.domain, 'ok.example.com');
+
+      final cache = await api.listCachedZones();
+      expect(cache.zones, <String>['com']);
+
+      final resolved = await api.resolveQuery(domain: 'example.com');
+      expect(resolved.rcode, 'NoError');
+
+      final scopes = await api.listDhcpScopes();
+      expect(scopes.single.name, 'Default');
+
+      final cluster = await api.getClusterState();
+      expect(cluster.clusterInitialized, isFalse);
+    });
   });
 }

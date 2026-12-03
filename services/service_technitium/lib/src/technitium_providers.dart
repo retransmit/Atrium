@@ -4,11 +4,17 @@ import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/legacy.dart';
 
+import 'models/technitium_admin.dart';
+import 'models/technitium_app.dart';
 import 'models/technitium_blocked_zone.dart';
+import 'models/technitium_cache.dart';
+import 'models/technitium_dhcp.dart';
+import 'models/technitium_dns_client.dart';
 import 'models/technitium_query_log.dart';
 import 'models/technitium_settings.dart';
 import 'models/technitium_stats.dart';
 import 'models/technitium_status.dart';
+import 'models/technitium_zone.dart';
 import 'technitium_api.dart';
 import 'technitium_session.dart';
 
@@ -115,6 +121,155 @@ final technitiumBlockedZonesProvider =
   return api.listBlockedZones();
 });
 
+/// Manually configured allowed zones (whitelist).
+final technitiumAllowedZonesProvider =
+    FutureProvider.family<List<TechnitiumBlockedZone>, Instance>((
+  Ref ref,
+  Instance instance,
+) async {
+  final TechnitiumApi api =
+      await ref.watch(technitiumApiProvider(instance).future);
+  return api.listAllowedZones();
+});
+
+/// Full top-1000 leaderboard for a specific [statsType].
+final technitiumTopStatsProvider = FutureProvider.family<
+    List<TechnitiumTopItem>, ({Instance instance, String statsType})>((
+  Ref ref,
+  ({Instance instance, String statsType}) arg,
+) async {
+  final TechnitiumApi api =
+      await ref.watch(technitiumApiProvider(arg.instance).future);
+  final String period = ref.watch(technitiumStatsPeriodProvider(arg.instance));
+  return api.getTopStatsForType(statsType: arg.statsType, type: period);
+});
+
+/// Current page for authoritative zones pagination.
+final technitiumZonesPageProvider =
+    StateProvider.family<int, Instance>((Ref ref, Instance _) => 1);
+
+/// Authoritative & forwarder DNS zones page.
+final technitiumZonesProvider =
+    FutureProvider.family<TechnitiumZonePage, Instance>((
+  Ref ref,
+  Instance instance,
+) async {
+  final TechnitiumApi api =
+      await ref.watch(technitiumApiProvider(instance).future);
+  final int page = ref.watch(technitiumZonesPageProvider(instance));
+  return api.listZones(pageNumber: page);
+});
+
+/// Records for a specific DNS zone.
+final technitiumZoneRecordsProvider = FutureProvider.family<
+    TechnitiumZoneRecordsResult, ({Instance instance, String zone})>((
+  Ref ref,
+  ({Instance instance, String zone}) arg,
+) async {
+  final TechnitiumApi api =
+      await ref.watch(technitiumApiProvider(arg.instance).future);
+  return api.getRecords(domain: arg.zone, zone: arg.zone);
+});
+
+/// Hierarchical DNS cache browser.
+final technitiumCachedZonesProvider = FutureProvider.family<
+    TechnitiumCacheBrowse, ({Instance instance, String domain})>((
+  Ref ref,
+  ({Instance instance, String domain}) arg,
+) async {
+  final TechnitiumApi api =
+      await ref.watch(technitiumApiProvider(arg.instance).future);
+  return api.listCachedZones(domain: arg.domain);
+});
+
+/// Installed DNS applications.
+final technitiumAppsProvider =
+    FutureProvider.family<List<TechnitiumApp>, Instance>((
+  Ref ref,
+  Instance instance,
+) async {
+  final TechnitiumApi api =
+      await ref.watch(technitiumApiProvider(instance).future);
+  return api.listApps();
+});
+
+/// Available DNS App Store entries.
+final technitiumStoreAppsProvider =
+    FutureProvider.family<List<TechnitiumStoreApp>, Instance>((
+  Ref ref,
+  Instance instance,
+) async {
+  final TechnitiumApi api =
+      await ref.watch(technitiumApiProvider(instance).future);
+  return api.listStoreApps();
+});
+
+/// Configured DHCP scopes.
+final technitiumDhcpScopesProvider =
+    FutureProvider.family<List<TechnitiumDhcpScope>, Instance>((
+  Ref ref,
+  Instance instance,
+) async {
+  final TechnitiumApi api =
+      await ref.watch(technitiumApiProvider(instance).future);
+  return api.listDhcpScopes();
+});
+
+/// Active and reserved DHCP leases.
+final technitiumDhcpLeasesProvider =
+    FutureProvider.family<List<TechnitiumDhcpLease>, Instance>((
+  Ref ref,
+  Instance instance,
+) async {
+  final TechnitiumApi api =
+      await ref.watch(technitiumApiProvider(instance).future);
+  return api.listDhcpLeases();
+});
+
+/// Server log files list.
+final technitiumLogFilesProvider =
+    FutureProvider.family<List<TechnitiumLogFile>, Instance>((
+  Ref ref,
+  Instance instance,
+) async {
+  final TechnitiumApi api =
+      await ref.watch(technitiumApiProvider(instance).future);
+  return api.listLogFiles();
+});
+
+/// Cluster state & nodes.
+final technitiumClusterStateProvider =
+    FutureProvider.family<TechnitiumClusterState, Instance>((
+  Ref ref,
+  Instance instance,
+) async {
+  final TechnitiumApi api =
+      await ref.watch(technitiumApiProvider(instance).future);
+  return api.getClusterState();
+});
+
+/// Active sessions and API tokens.
+final technitiumSessionsProvider =
+    FutureProvider.family<List<TechnitiumSessionInfo>, Instance>((
+  Ref ref,
+  Instance instance,
+) async {
+  final TechnitiumApi api =
+      await ref.watch(technitiumApiProvider(instance).future);
+  return api.listSessions();
+});
+
+/// Server update availability.
+final technitiumUpdateCheckProvider =
+    FutureProvider.family<TechnitiumUpdateInfo, Instance>((
+  Ref ref,
+  Instance instance,
+) async {
+  final TechnitiumApi api =
+      await ref.watch(technitiumApiProvider(instance).future);
+  return api.checkForUpdate();
+});
+
 /// Current response-type filter for the query log.
 final technitiumQueryLogFilterProvider =
     StateProvider.family<String, Instance>((Ref ref, Instance _) => 'All');
@@ -209,6 +364,311 @@ class TechnitiumActions {
     await api.deleteBlockedZone(domain);
     _ref.invalidate(technitiumBlockedZonesProvider(_instance));
     _ref.invalidate(technitiumSettingsProvider(_instance));
+  }
+
+  /// Flushes all blocked zones.
+  Future<void> flushBlockedZones() async {
+    final TechnitiumApi api = await _api();
+    await api.flushBlockedZones();
+    _ref.invalidate(technitiumBlockedZonesProvider(_instance));
+  }
+
+  /// Imports domains into blocked zones.
+  Future<void> importBlockedZones(List<String> domains) async {
+    final TechnitiumApi api = await _api();
+    await api.importBlockedZones(domains);
+    _ref.invalidate(technitiumBlockedZonesProvider(_instance));
+  }
+
+  /// Adds a domain to allowed zones.
+  Future<void> addAllowedZone(String domain) async {
+    final TechnitiumApi api = await _api();
+    await api.addAllowedZone(domain);
+    _ref.invalidate(technitiumAllowedZonesProvider(_instance));
+  }
+
+  /// Removes a domain from allowed zones.
+  Future<void> deleteAllowedZone(String domain) async {
+    final TechnitiumApi api = await _api();
+    await api.deleteAllowedZone(domain);
+    _ref.invalidate(technitiumAllowedZonesProvider(_instance));
+  }
+
+  /// Flushes all allowed zones.
+  Future<void> flushAllowedZones() async {
+    final TechnitiumApi api = await _api();
+    await api.flushAllowedZones();
+    _ref.invalidate(technitiumAllowedZonesProvider(_instance));
+  }
+
+  /// Imports domains into allowed zones.
+  Future<void> importAllowedZones(List<String> domains) async {
+    final TechnitiumApi api = await _api();
+    await api.importAllowedZones(domains);
+    _ref.invalidate(technitiumAllowedZonesProvider(_instance));
+  }
+
+  /// Updates DNS server settings and refreshes settings/status providers.
+  Future<void> updateSettings(Map<String, dynamic> params) async {
+    final TechnitiumApi api = await _api();
+    try {
+      await api.setSettings(params);
+    } finally {
+      _ref.invalidate(technitiumSettingsProvider(_instance));
+      _ref.invalidate(technitiumStatusProvider(_instance));
+    }
+  }
+
+  /// Deletes a cached zone from DNS cache.
+  Future<void> deleteCachedZone(String domain) async {
+    final TechnitiumApi api = await _api();
+    await api.deleteCachedZone(domain);
+    _ref.invalidate(technitiumCachedZonesProvider);
+  }
+
+  /// Deletes all recorded dashboard statistics.
+  Future<void> deleteAllStats() async {
+    final TechnitiumApi api = await _api();
+    await api.deleteAllStats();
+    _ref.invalidate(technitiumStatsProvider(_instance));
+    _ref.invalidate(technitiumDashboardStatsProvider(_instance));
+  }
+
+  /// Creates a new DNS zone.
+  Future<void> createZone({
+    required String zone,
+    required String type,
+    String? primaryNameServerAddresses,
+    String? forwarder,
+    String? protocol,
+    bool? dnssecValidation,
+  }) async {
+    final TechnitiumApi api = await _api();
+    await api.createZone(
+      zone: zone,
+      type: type,
+      primaryNameServerAddresses: primaryNameServerAddresses,
+      forwarder: forwarder,
+      protocol: protocol,
+      dnssecValidation: dnssecValidation,
+    );
+    _ref.invalidate(technitiumZonesProvider(_instance));
+  }
+
+  /// Deletes an authoritative zone.
+  Future<void> deleteZone(String zone) async {
+    final TechnitiumApi api = await _api();
+    await api.deleteZone(zone);
+    _ref.invalidate(technitiumZonesProvider(_instance));
+  }
+
+  /// Enables or disables a DNS zone.
+  Future<void> setZoneEnabled(String zone, {required bool enabled}) async {
+    final TechnitiumApi api = await _api();
+    if (enabled) {
+      await api.enableZone(zone);
+    } else {
+      await api.disableZone(zone);
+    }
+    _ref.invalidate(technitiumZonesProvider(_instance));
+    _ref.invalidate(
+      technitiumZoneRecordsProvider((instance: _instance, zone: zone)),
+    );
+  }
+
+  /// Triggers resync on a secondary/stub zone.
+  Future<void> resyncZone(String zone) async {
+    final TechnitiumApi api = await _api();
+    await api.resyncZone(zone);
+    _ref.invalidate(technitiumZonesProvider(_instance));
+  }
+
+  /// Signs or unsigns a primary zone with DNSSEC.
+  Future<void> setZoneDnssec(String zone, {required bool sign}) async {
+    final TechnitiumApi api = await _api();
+    if (sign) {
+      await api.signZone(zone);
+    } else {
+      await api.unsignZone(zone);
+    }
+    _ref.invalidate(technitiumZonesProvider(_instance));
+    _ref.invalidate(
+      technitiumZoneRecordsProvider((instance: _instance, zone: zone)),
+    );
+  }
+
+  /// Adds a DNS record to [zone].
+  Future<void> addRecord({
+    required String domain,
+    required String zone,
+    required String type,
+    int ttl = 3600,
+    required Map<String, dynamic> fields,
+  }) async {
+    final TechnitiumApi api = await _api();
+    await api.addRecord(
+      domain: domain,
+      zone: zone,
+      type: type,
+      ttl: ttl,
+      fields: fields,
+    );
+    _ref.invalidate(
+      technitiumZoneRecordsProvider((instance: _instance, zone: zone)),
+    );
+  }
+
+  /// Deletes a DNS record from [zone].
+  Future<void> deleteRecord({
+    required String domain,
+    required String zone,
+    required String type,
+    required Map<String, dynamic> fields,
+  }) async {
+    final TechnitiumApi api = await _api();
+    await api.deleteRecord(
+      domain: domain,
+      zone: zone,
+      type: type,
+      fields: fields,
+    );
+    _ref.invalidate(
+      technitiumZoneRecordsProvider((instance: _instance, zone: zone)),
+    );
+  }
+
+  /// Resolves a DNS query via the server's DNS client.
+  Future<TechnitiumResolveResult> resolveQuery({
+    String server = 'this-server',
+    required String domain,
+    String type = 'A',
+    String protocol = 'UDP',
+    bool dnssec = false,
+  }) async {
+    final TechnitiumApi api = await _api();
+    return api.resolveQuery(
+      server: server,
+      domain: domain,
+      type: type,
+      protocol: protocol,
+      dnssec: dnssec,
+    );
+  }
+
+  /// Installs or updates a DNS app from the store.
+  Future<void> installOrUpdateApp({
+    required String name,
+    required String url,
+    required bool update,
+  }) async {
+    final TechnitiumApi api = await _api();
+    if (update) {
+      await api.downloadAndUpdateApp(name: name, url: url);
+    } else {
+      await api.downloadAndInstallApp(name: name, url: url);
+    }
+    _ref.invalidate(technitiumAppsProvider(_instance));
+    _ref.invalidate(technitiumStoreAppsProvider(_instance));
+  }
+
+  /// Uninstalls an installed DNS app.
+  Future<void> uninstallApp(String name) async {
+    final TechnitiumApi api = await _api();
+    await api.uninstallApp(name);
+    _ref.invalidate(technitiumAppsProvider(_instance));
+    _ref.invalidate(technitiumStoreAppsProvider(_instance));
+  }
+
+  /// Updates an app's config.
+  Future<void> setAppConfig({
+    required String name,
+    required String config,
+  }) async {
+    final TechnitiumApi api = await _api();
+    await api.setAppConfig(name: name, config: config);
+  }
+
+  /// Removes a DHCP lease.
+  Future<void> removeDhcpLease({
+    required String scopeName,
+    required String hardwareAddress,
+  }) async {
+    final TechnitiumApi api = await _api();
+    await api.removeDhcpLease(
+      name: scopeName,
+      hardwareAddress: hardwareAddress,
+    );
+    _ref.invalidate(technitiumDhcpLeasesProvider(_instance));
+  }
+
+  /// Toggles a DHCP lease between Reserved and Dynamic.
+  Future<void> setDhcpLeaseReserved({
+    required String scopeName,
+    required String hardwareAddress,
+    required bool reserved,
+  }) async {
+    final TechnitiumApi api = await _api();
+    if (reserved) {
+      await api.convertToReservedLease(
+        name: scopeName,
+        hardwareAddress: hardwareAddress,
+      );
+    } else {
+      await api.convertToDynamicLease(
+        name: scopeName,
+        hardwareAddress: hardwareAddress,
+      );
+    }
+    _ref.invalidate(technitiumDhcpLeasesProvider(_instance));
+  }
+
+  /// Enables or disables a DHCP scope.
+  Future<void> setDhcpScopeEnabled(
+    String name, {
+    required bool enabled,
+  }) async {
+    final TechnitiumApi api = await _api();
+    if (enabled) {
+      await api.enableDhcpScope(name);
+    } else {
+      await api.disableDhcpScope(name);
+    }
+    _ref.invalidate(technitiumDhcpScopesProvider(_instance));
+  }
+
+  /// Deletes a DHCP scope.
+  Future<void> deleteDhcpScope(String name) async {
+    final TechnitiumApi api = await _api();
+    await api.deleteDhcpScope(name);
+    _ref.invalidate(technitiumDhcpScopesProvider(_instance));
+  }
+
+  /// Deletes a single log file.
+  Future<void> deleteLogFile(String fileName) async {
+    final TechnitiumApi api = await _api();
+    await api.deleteLog(fileName);
+    _ref.invalidate(technitiumLogFilesProvider(_instance));
+  }
+
+  /// Deletes all log files.
+  Future<void> deleteAllLogFiles() async {
+    final TechnitiumApi api = await _api();
+    await api.deleteAllLogs();
+    _ref.invalidate(technitiumLogFilesProvider(_instance));
+  }
+
+  /// Resyncs cluster configuration.
+  Future<void> resyncCluster() async {
+    final TechnitiumApi api = await _api();
+    await api.resyncCluster();
+    _ref.invalidate(technitiumClusterStateProvider(_instance));
+  }
+
+  /// Revokes a session or API token.
+  Future<void> deleteSession(String partialToken) async {
+    final TechnitiumApi api = await _api();
+    await api.deleteSession(partialToken);
+    _ref.invalidate(technitiumSessionsProvider(_instance));
   }
 
   /// Invalidates [provider] and waits for it to settle.

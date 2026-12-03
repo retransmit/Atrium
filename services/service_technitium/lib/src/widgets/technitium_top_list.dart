@@ -12,6 +12,7 @@ class TechnitiumTopListCard extends StatelessWidget {
     required this.icon,
     this.accent,
     this.onTapItem,
+    this.onViewAll,
     super.key,
   });
 
@@ -20,6 +21,7 @@ class TechnitiumTopListCard extends StatelessWidget {
   final IconData icon;
   final Color? accent;
   final void Function(TechnitiumTopItem item)? onTapItem;
+  final VoidCallback? onViewAll;
 
   @override
   Widget build(BuildContext context) {
@@ -39,12 +41,19 @@ class TechnitiumTopListCard extends StatelessWidget {
               children: <Widget>[
                 Icon(icon, size: 20, color: color),
                 const SizedBox(width: Insets.sm),
-                Text(
-                  title,
-                  style: theme.textTheme.titleSmall?.copyWith(
-                    fontWeight: FontWeight.bold,
+                Expanded(
+                  child: Text(
+                    title,
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      fontWeight: FontWeight.bold,
+                    ),
                   ),
                 ),
+                if (onViewAll != null)
+                  TextButton(
+                    onPressed: onViewAll,
+                    child: const Text('View all'),
+                  ),
               ],
             ),
             const SizedBox(height: Insets.sm),

@@ -4,11 +4,17 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../models/technitium_settings.dart';
-import '../models/technitium_status.dart';
+import '../screens/technitium_admin_screen.dart';
+import '../screens/technitium_apps_screen.dart';
+import '../screens/technitium_cache_screen.dart';
+import '../screens/technitium_dhcp_screen.dart';
+import '../screens/technitium_dns_client_screen.dart';
+import '../screens/technitium_dns_settings_screen.dart';
+import '../screens/technitium_logs_screen.dart';
 import '../technitium_providers.dart';
 
-/// Settings and DNS cache operations tab.
-class TechnitiumSettingsTab extends ConsumerStatefulWidget {
+/// Sectioned Settings hub matching AdGuard Home's Material 3 navigation pattern.
+class TechnitiumSettingsTab extends ConsumerWidget {
   const TechnitiumSettingsTab({
     required this.instance,
     super.key,
@@ -16,27 +22,14 @@ class TechnitiumSettingsTab extends ConsumerStatefulWidget {
 
   final Instance instance;
 
-  @override
-  ConsumerState<TechnitiumSettingsTab> createState() =>
-      _TechnitiumSettingsTabState();
-}
-
-class _TechnitiumSettingsTabState extends ConsumerState<TechnitiumSettingsTab> {
-  bool _flushing = false;
-  bool _updatingLists = false;
-
-  Instance get _instance => widget.instance;
-  TechnitiumActions get _actions =>
-      ref.read(technitiumActionsProvider(_instance));
-
-  Future<void> _flushCache() async {
-    if (_flushing) return;
+  Future<void> _flushCache(BuildContext context, WidgetRef ref) async {
     final bool? confirmed = await showDialog<bool>(
       context: context,
       builder: (BuildContext ctx) => AlertDialog(
-        title: const Text('Flush DNS cache?'),
+        title: const Text('Flush DNS Cache?'),
         content: const Text(
-          'This will clear all cached DNS records from the server.',
+          'This clears all cached DNS records from the server. '
+          'Subsequent queries will resolve upstream.',
         ),
         actions: <Widget>[
           TextButton(
@@ -50,283 +43,199 @@ class _TechnitiumSettingsTabState extends ConsumerState<TechnitiumSettingsTab> {
         ],
       ),
     );
-    if (confirmed != true || !mounted) return;
-    setState(() => _flushing = true);
+    if (confirmed != true) return;
     try {
-      await _actions.flushDnsCache();
-      if (mounted) {
+      await ref.read(technitiumActionsProvider(instance)).flushDnsCache();
+      if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('DNS cache flushed successfully')),
+          const SnackBar(content: Text('DNS cache flushed')),
         );
       }
     } catch (e) {
-      if (mounted) {
+      if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text('Failed to flush cache: $e')),
         );
       }
-    } finally {
-      if (mounted) setState(() => _flushing = false);
-    }
-  }
-
-  Future<void> _toggleBlocking(bool enable) async {
-    try {
-      await _actions.setProtection(enabled: enable);
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(enable ? 'Blocking enabled' : 'Blocking disabled'),
-          ),
-        );
-      }
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Failed to set blocking: $e')),
-        );
-      }
-    }
-  }
-
-  Future<void> _forceUpdateBlockLists() async {
-    if (_updatingLists) return;
-    setState(() => _updatingLists = true);
-    try {
-      await _actions.forceUpdateBlockLists();
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Block lists update triggered')),
-        );
-      }
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Failed to update block lists: $e')),
-        );
-      }
-    } finally {
-      if (mounted) setState(() => _updatingLists = false);
     }
   }
 
   @override
-  Widget build(BuildContext context) {
-    final ThemeData theme = Theme.of(context);
-    final ColorScheme cs = theme.colorScheme;
-
+  Widget build(BuildContext context, WidgetRef ref) {
+    final ColorScheme cs = Theme.of(context).colorScheme;
     final AsyncValue<TechnitiumSettings> settingsAsync =
-        ref.watch(technitiumSettingsProvider(_instance));
-    final AsyncValue<TechnitiumStatus> statusAsync =
-        ref.watch(technitiumStatusProvider(_instance));
+        ref.watch(technitiumSettingsProvider(instance));
+    final TechnitiumActions actions =
+        ref.read(technitiumActionsProvider(instance));
+    final TechnitiumSettings? settings = settingsAsync.asData?.value;
 
     return EasyRefresh(
-      onRefresh: _actions.refreshSettings,
+      onRefresh: actions.refreshSettings,
       child: ListView(
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.all(Insets.md),
+        padding: const EdgeInsets.fromLTRB(
+          Insets.md,
+          Insets.sm,
+          Insets.md,
+          Insets.xl,
+        ),
         children: <Widget>[
-          // 1. DNS Cache Section
-          Material(
-            color: cs.surfaceContainerHigh,
-            borderRadius: BorderRadius.circular(20),
-            child: Padding(
-              padding: const EdgeInsets.all(Insets.lg),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: <Widget>[
-                  Row(
+          const _Heading('DNS & Network'),
+          Card(
+            child: Column(
+              children: <Widget>[
+                ListTile(
+                  leading: Icon(Icons.dns_outlined, color: cs.primary),
+                  title: const Text('DNS & Forwarders'),
+                  subtitle: Text(
+                    settings != null
+                        ? '${settings.forwarders.length} forwarder(s) • ${settings.forwarderProtocol} • ${settings.recursion}'
+                        : 'Recursion, forwarders, DNSSEC, QNAME minimization',
+                  ),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => pushScreen<void>(
+                    context,
+                    TechnitiumDnsSettingsScreen(instance: instance),
+                  ),
+                ),
+                const Divider(height: 1),
+                ListTile(
+                  leading: Icon(Icons.cached_rounded, color: cs.tertiary),
+                  title: const Text('DNS Cache'),
+                  subtitle: Text(
+                    settings != null
+                        ? 'Max ${settings.cacheMaximumEntries} entries • TTL ${settings.cacheMinimumRecordTtl}–${settings.cacheMaximumRecordTtl}s'
+                        : 'Browse cached zones, TTL limits, and flush',
+                  ),
+                  trailing: Row(
+                    mainAxisSize: MainAxisSize.min,
                     children: <Widget>[
-                      Icon(Icons.cached_rounded, color: cs.primary),
-                      const SizedBox(width: Insets.sm),
-                      Expanded(
-                        child: Text(
-                          'DNS Cache',
-                          style: theme.textTheme.titleMedium?.copyWith(
-                            fontWeight: FontWeight.bold,
-                          ),
+                      IconButton(
+                        tooltip: 'Flush cache',
+                        icon: Icon(
+                          Icons.cleaning_services_outlined,
+                          color: cs.error,
                         ),
+                        onPressed: () => _flushCache(context, ref),
                       ),
+                      const Icon(Icons.chevron_right),
                     ],
                   ),
-                  const SizedBox(height: Insets.xs),
-                  Text(
-                    'Clear cached DNS records immediately from the resolver.',
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: cs.onSurfaceVariant,
-                    ),
+                  onTap: () => pushScreen<void>(
+                    context,
+                    TechnitiumCacheScreen(instance: instance),
                   ),
-                  const SizedBox(height: Insets.md),
-                  SizedBox(
-                    width: double.infinity,
-                    child: FilledButton.tonalIcon(
-                      onPressed: _flushing ? null : _flushCache,
-                      icon: _flushing
-                          ? const SizedBox(
-                              width: 18,
-                              height: 18,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                          : const Icon(Icons.delete_sweep_rounded),
-                      label: const Text('Flush DNS cache'),
-                    ),
+                ),
+                const Divider(height: 1),
+                ListTile(
+                  leading: Icon(Icons.router_outlined, color: cs.secondary),
+                  title: const Text('DHCP Server'),
+                  subtitle: const Text('Scopes and active/reserved leases'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => pushScreen<void>(
+                    context,
+                    TechnitiumDhcpScreen(instance: instance),
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
           ),
           const SizedBox(height: Insets.md),
-
-          // 2. Blocking Configuration Section
-          settingsAsync.when(
-            data: (TechnitiumSettings settings) => Material(
-              color: cs.surfaceContainerHigh,
-              borderRadius: BorderRadius.circular(20),
-              child: Padding(
-                padding: const EdgeInsets.all(Insets.lg),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    Row(
-                      children: <Widget>[
-                        Icon(Icons.shield_outlined, color: cs.primary),
-                        const SizedBox(width: Insets.sm),
-                        Expanded(
-                          child: Text(
-                            'Blocking Configuration',
-                            style: theme.textTheme.titleMedium?.copyWith(
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: Insets.md),
-                    SwitchListTile(
-                      contentPadding: EdgeInsets.zero,
-                      title: const Text('Enable Blocking'),
-                      subtitle: const Text(
-                        'Block network-wide ads and tracking domains',
-                      ),
-                      value: settings.enableBlocking,
-                      onChanged: _toggleBlocking,
-                    ),
-                    const Divider(),
-                    _infoRow(theme, 'Blocking Type', settings.blockingType),
-                    _infoRow(
-                      theme,
-                      'Update Interval',
-                      '${settings.blockListUpdateIntervalHours} hours',
-                    ),
-                    _infoRow(
-                      theme,
-                      'Configured Block Lists',
-                      '${settings.blockLists.length} lists',
-                    ),
-                    const SizedBox(height: Insets.md),
-                    SizedBox(
-                      width: double.infinity,
-                      child: OutlinedButton.icon(
-                        onPressed:
-                            _updatingLists ? null : _forceUpdateBlockLists,
-                        icon: _updatingLists
-                            ? const SizedBox(
-                                width: 18,
-                                height: 18,
-                                child:
-                                    CircularProgressIndicator(strokeWidth: 2),
-                              )
-                            : const Icon(Icons.sync),
-                        label: const Text('Force update block lists'),
-                      ),
-                    ),
-                  ],
+          const _Heading('Tools & Extensions'),
+          Card(
+            child: Column(
+              children: <Widget>[
+                ListTile(
+                  leading:
+                      Icon(Icons.travel_explore_outlined, color: cs.primary),
+                  title: const Text('DNS Client'),
+                  subtitle:
+                      const Text('Resolve queries via UDP, TCP, DoT, DoH, DoQ'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => pushScreen<void>(
+                    context,
+                    TechnitiumDnsClientScreen(instance: instance),
+                  ),
                 ),
-              ),
+                const Divider(height: 1),
+                ListTile(
+                  leading: Icon(Icons.extension_outlined, color: cs.secondary),
+                  title: const Text('DNS Apps'),
+                  subtitle:
+                      const Text('Installed apps, config editor & App Store'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => pushScreen<void>(
+                    context,
+                    TechnitiumAppsScreen(instance: instance),
+                  ),
+                ),
+              ],
             ),
-            loading: () => const Center(
-              child: Padding(
-                padding: EdgeInsets.all(Insets.lg),
-                child: CircularProgressIndicator(),
-              ),
-            ),
-            error: (Object e, _) => Text('Error loading settings: $e'),
           ),
           const SizedBox(height: Insets.md),
-
-          // 3. Server Metrics & Info
-          statusAsync.when(
-            data: (TechnitiumStatus status) => Material(
-              color: cs.surfaceContainerHigh,
-              borderRadius: BorderRadius.circular(20),
-              child: Padding(
-                padding: const EdgeInsets.all(Insets.lg),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    Row(
-                      children: <Widget>[
-                        Icon(Icons.info_outline, color: cs.primary),
-                        const SizedBox(width: Insets.sm),
-                        Expanded(
-                          child: Text(
-                            'Server Info',
-                            style: theme.textTheme.titleMedium?.copyWith(
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: Insets.md),
-                    if (status.version.isNotEmpty)
-                      _infoRow(theme, 'Version', status.version),
-                    if (status.dnsServerDomain.isNotEmpty)
-                      _infoRow(theme, 'Server Domain', status.dnsServerDomain),
-                    if (status.serverIp.isNotEmpty)
-                      _infoRow(theme, 'Server IP', status.serverIp),
-                    if (status.uptimeSeconds > 0)
-                      _infoRow(
-                        theme,
-                        'Uptime',
-                        '${status.uptimeSeconds ~/ 3600} hours ${(status.uptimeSeconds % 3600) ~/ 60} mins',
-                      ),
-                  ],
+          const _Heading('System & Logs'),
+          Card(
+            child: Column(
+              children: <Widget>[
+                ListTile(
+                  leading: Icon(Icons.article_outlined, color: cs.tertiary),
+                  title: const Text('Server Logs'),
+                  subtitle: Text(
+                    settings != null
+                        ? 'Query logging: ${settings.logQueries ? 'On' : 'Off'} • ${settings.loggingType}'
+                        : 'View & manage server log files',
+                  ),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => pushScreen<void>(
+                    context,
+                    TechnitiumLogsScreen(instance: instance),
+                  ),
                 ),
-              ),
+                const Divider(height: 1),
+                ListTile(
+                  leading: Icon(Icons.admin_panel_settings_outlined,
+                      color: cs.primary),
+                  title: const Text('Server & Admin'),
+                  subtitle: Text(
+                    settings != null && settings.version.isNotEmpty
+                        ? 'v${settings.version} • Updates, cluster, sessions'
+                        : 'Updates, cluster state, active sessions',
+                  ),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => pushScreen<void>(
+                    context,
+                    TechnitiumAdminScreen(instance: instance),
+                  ),
+                ),
+              ],
             ),
-            loading: () => const SizedBox.shrink(),
-            error: (_, __) => const SizedBox.shrink(),
           ),
         ],
       ),
     );
   }
+}
 
-  Widget _infoRow(ThemeData theme, String label, String value) {
+class _Heading extends StatelessWidget {
+  const _Heading(this.title);
+  final String title;
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: Insets.xs),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          Text(
-            label,
-            style: theme.textTheme.bodyMedium?.copyWith(
-              color: theme.colorScheme.onSurfaceVariant,
-            ),
-          ),
-          const SizedBox(width: Insets.md),
-          Flexible(
-            child: Text(
-              value,
-              textAlign: TextAlign.end,
-              style: theme.textTheme.bodyMedium?.copyWith(
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ),
-        ],
+      padding: const EdgeInsets.fromLTRB(
+        Insets.xs,
+        Insets.xs,
+        Insets.xs,
+        Insets.xs,
+      ),
+      child: Text(
+        title,
+        style: theme.textTheme.labelLarge?.copyWith(
+          color: theme.colorScheme.primary,
+          fontWeight: FontWeight.w600,
+        ),
       ),
     );
   }
