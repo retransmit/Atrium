@@ -481,7 +481,7 @@ void main() {
     expect(find.text('Processing'), findsNothing);
   });
 
-  testWidgets('DashboardServerInfoWidget shows CPU, memory, GPU and disks',
+  testWidgets('DashboardServerInfoWidget shows CPU, memory, GPU and storage tiles',
       (WidgetTester tester) async {
     final Instance glances = makeInstance(ServiceKind.glances);
     await pumpBody(
@@ -524,15 +524,15 @@ void main() {
       DashboardServerInfoWidget(instances: <Instance>[glances]),
       pumps: 3,
     );
-    // The gauges fill via a TweenAnimationBuilder, so let it run out before
-    // reading the settled percentage.
-    await tester.pump(const Duration(seconds: 1));
     expect(find.text('Glances'), findsOneWidget);
+    expect(find.text('up 1d'), findsOneWidget);
     expect(find.text('CPU'), findsOneWidget);
     expect(find.text('Memory'), findsOneWidget);
     expect(find.text('GPU'), findsOneWidget);
-    expect(find.text('42%'), findsOneWidget);
-    expect(find.text('/data'), findsOneWidget);
+    expect(find.text('42 %', findRichText: true), findsOneWidget);
+    expect(find.text('Storage'), findsOneWidget);
+    // Storage shares a row with the GPU, so the drive goes by its short name.
+    expect(find.text('data'), findsOneWidget);
   });
 
   testWidgets('DashboardBoard renders configured widgets and hides others',
