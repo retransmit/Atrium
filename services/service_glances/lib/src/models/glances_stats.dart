@@ -115,6 +115,8 @@ abstract class GlancesDisk with _$GlancesDisk {
     required double percentage,
     required int used,
     required int total,
+    @Default('') String device,
+    @Default('') String fsType,
   }) = _GlancesDisk;
 
   factory GlancesDisk.fromJson(Map<String, dynamic> json) =>

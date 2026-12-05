@@ -116,6 +116,8 @@ class GlancesApi {
           percentage: (map['percent'] as num?)?.toDouble() ?? 0.0,
           used: (map['used'] as num?)?.toInt() ?? 0,
           total: (map['size'] as num?)?.toInt() ?? 0,
+          device: map['device_name'] as String? ?? '',
+          fsType: map['fs_type'] as String? ?? '',
         );
       }).toList();
 

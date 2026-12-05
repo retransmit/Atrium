@@ -6,6 +6,7 @@ import 'package:core_storage/core_storage.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'glances_api.dart';
+import 'glances_card_data.dart';
 import 'models/glances_stats.dart';
 
 final glancesApiProvider = Provider.family<Future<GlancesApi>, Instance>(
@@ -70,5 +71,47 @@ class GlancesPinnedNetworks extends Notifier<Set<String>> {
     } else {
       await box.put(_keyFor(instance.id), jsonEncode(interfaces.toList()));
     }
+  }
+}
+
+/// The last [glancesHistoryLength] polls of an instance, oldest first, for
+/// the dashboard card's graphs.
+///
+/// Glances only records its own history when something asks it for stats, so
+/// on a server nobody else watches that history has gaps of days. The card
+/// builds its own from Atrium's polls instead, while it is on screen.
+final glancesHistoryProvider = NotifierProvider.autoDispose
+    .family<GlancesHistory, List<GlancesSample>, Instance>(
+  GlancesHistory.new,
+);
+
+class GlancesHistory extends Notifier<List<GlancesSample>> {
+  GlancesHistory(this.instance);
+
+  final Instance instance;
+
+  @override
+  List<GlancesSample> build() {
+    // Picking other interfaces changes what the network graph means, so it
+    // starts over.
+    final Set<String> pinned =
+        ref.watch(glancesPinnedNetworkProvider(instance));
+    ref.listen<AsyncValue<GlancesStats>>(
+      glancesStatsProvider(instance),
+      (AsyncValue<GlancesStats>? previous, AsyncValue<GlancesStats> next) {
+        final GlancesStats? stats = next.value;
+        // A refresh in flight or a failed poll keeps the last value; only a
+        // new answer is a new point.
+        if (stats == null || identical(stats, previous?.value)) {
+          return;
+        }
+        state = appendSample(state, GlancesSample.of(stats, pinned));
+      },
+    );
+    final GlancesStats? current =
+        ref.read(glancesStatsProvider(instance)).value;
+    return current == null
+        ? const <GlancesSample>[]
+        : <GlancesSample>[GlancesSample.of(current, pinned)];
   }
 }
