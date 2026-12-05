@@ -1,0 +1,245 @@
+import 'package:core_models/core_models.dart';
+import 'package:core_ui/core_ui.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../models/technitium_settings.dart';
+import '../technitium_providers.dart';
+
+/// Edit blocking type, custom blocking addresses, TTL, and bypass list.
+class TechnitiumBlockingModeScreen extends ConsumerStatefulWidget {
+  const TechnitiumBlockingModeScreen({
+    required this.instance,
+    super.key,
+  });
+
+  final Instance instance;
+
+  @override
+  ConsumerState<TechnitiumBlockingModeScreen> createState() =>
+      _TechnitiumBlockingModeScreenState();
+}
+
+class _TechnitiumBlockingModeScreenState
+    extends ConsumerState<TechnitiumBlockingModeScreen> {
+  final TextEditingController _ttlController = TextEditingController();
+  final TextEditingController _customAddrsController = TextEditingController();
+  final TextEditingController _bypassController = TextEditingController();
+  String? _blockingType;
+  bool? _allowTxtReport;
+  bool _initialized = false;
+  bool _saving = false;
+
+  Instance get _instance => widget.instance;
+  TechnitiumActions get _actions =>
+      ref.read(technitiumActionsProvider(_instance));
+
+  @override
+  void dispose() {
+    _ttlController.dispose();
+    _customAddrsController.dispose();
+    _bypassController.dispose();
+    super.dispose();
+  }
+
+  void _syncFromSettings(TechnitiumSettings s) {
+    if (_initialized) return;
+    _initialized = true;
+    _blockingType = s.blockingType;
+    _allowTxtReport = s.allowTxtBlockingReport;
+    _ttlController.text = '${s.blockingAnswerTtl}';
+    _customAddrsController.text = s.customBlockingAddresses.join(', ');
+    _bypassController.text = s.blockingBypassList.join('\n');
+  }
+
+  Future<void> _save() async {
+    if (_saving) return;
+    setState(() => _saving = true);
+    try {
+      final int ttl = int.tryParse(_ttlController.text.trim()) ?? 30;
+      final List<String> customAddrs = _customAddrsController.text
+          .split(RegExp(r'[,\r\n]+'))
+          .map((String s) => s.trim())
+          .where((String s) => s.isNotEmpty)
+          .toList();
+      final List<String> bypass = _bypassController.text
+          .split(RegExp(r'[,\r\n]+'))
+          .map((String s) => s.trim())
+          .where((String s) => s.isNotEmpty)
+          .toList();
+      await _actions.updateSettings(<String, dynamic>{
+        'blockingType': _blockingType ?? 'NxDomain',
+        'blockingAnswerTtl': ttl,
+        'allowTxtBlockingReport': _allowTxtReport ?? false,
+        'customBlockingAddresses':
+            customAddrs.isEmpty ? 'false' : customAddrs.join(','),
+        'blockingBypassList': bypass.isEmpty ? 'false' : bypass.join(','),
+      });
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Blocking mode saved')),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Failed to save blocking mode: $e')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    final ColorScheme cs = theme.colorScheme;
+    final AsyncValue<TechnitiumSettings> settingsAsync =
+        ref.watch(technitiumSettingsProvider(_instance));
+
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Blocking mode'),
+        actions: <Widget>[
+          TextButton(
+            onPressed: _saving ? null : _save,
+            child: _saving
+                ? const SizedBox(
+                    width: 16,
+                    height: 16,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Text('Save'),
+          ),
+        ],
+      ),
+      body: EasyRefresh(
+        onRefresh: () async {
+          _initialized = false;
+          await _actions.refreshSettings();
+        },
+        child: settingsAsync.when(
+          data: (TechnitiumSettings settings) {
+            _syncFromSettings(settings);
+            return ListView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: const EdgeInsets.all(Insets.md),
+              children: <Widget>[
+                Material(
+                  color: cs.surfaceContainerHigh,
+                  borderRadius: BorderRadius.circular(20),
+                  child: Padding(
+                    padding: const EdgeInsets.all(Insets.lg),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        Text(
+                          'Response Type',
+                          style: theme.textTheme.titleSmall?.copyWith(
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        const SizedBox(height: Insets.sm),
+                        Wrap(
+                          spacing: Insets.xs,
+                          runSpacing: Insets.xs,
+                          children: <String>[
+                            'NxDomain',
+                            'AnyAddress',
+                            'CustomAddress',
+                          ].map((String type) {
+                            return ChoiceChip(
+                              label: Text(type),
+                              selected: _blockingType == type,
+                              onSelected: (_) =>
+                                  setState(() => _blockingType = type),
+                            );
+                          }).toList(),
+                        ),
+                        const SizedBox(height: Insets.md),
+                        TextField(
+                          controller: _ttlController,
+                          keyboardType: TextInputType.number,
+                          decoration: const InputDecoration(
+                            border: OutlineInputBorder(),
+                            labelText: 'Blocking Answer TTL (seconds)',
+                          ),
+                        ),
+                        if (_blockingType == 'CustomAddress') ...<Widget>[
+                          const SizedBox(height: Insets.md),
+                          TextField(
+                            controller: _customAddrsController,
+                            decoration: const InputDecoration(
+                              border: OutlineInputBorder(),
+                              labelText: 'Custom Blocking Addresses',
+                              hintText: '127.0.0.1, ::1',
+                            ),
+                          ),
+                        ],
+                        const SizedBox(height: Insets.sm),
+                        SwitchListTile(
+                          contentPadding: EdgeInsets.zero,
+                          title: const Text('TXT Blocking Report'),
+                          subtitle: const Text(
+                            'Include blocking reason in TXT record for blocked queries',
+                          ),
+                          value: _allowTxtReport ?? false,
+                          onChanged: (bool v) =>
+                              setState(() => _allowTxtReport = v),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: Insets.md),
+                Material(
+                  color: cs.surfaceContainerHigh,
+                  borderRadius: BorderRadius.circular(20),
+                  child: Padding(
+                    padding: const EdgeInsets.all(Insets.lg),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        Text(
+                          'Blocking Bypass List',
+                          style: theme.textTheme.titleSmall?.copyWith(
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        const SizedBox(height: Insets.xs),
+                        Text(
+                          'IP addresses, CIDR subnets, or domains exempted from blocking (one per line).',
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: cs.onSurfaceVariant,
+                          ),
+                        ),
+                        const SizedBox(height: Insets.sm),
+                        TextField(
+                          controller: _bypassController,
+                          maxLines: 5,
+                          decoration: const InputDecoration(
+                            border: OutlineInputBorder(),
+                            hintText: '192.168.1.50\n10.0.0.0/24',
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            );
+          },
+          loading: () => const Center(child: CircularProgressIndicator()),
+          error: (Object e, _) => ListView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: const EdgeInsets.all(Insets.lg),
+            children: <Widget>[
+              Center(child: Text('Failed to load settings: $e')),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
