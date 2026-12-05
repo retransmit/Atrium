@@ -499,14 +499,20 @@ export const servicesData = {
     name: 'Technitium DNS',
     category: 'Downloads & Utilities',
     icon: asset('assets/service_icons/technitium.png'),
-    screenshots: [],
-    description: 'Network-wide DNS server and ad blocker. Pause protection with timed pauses, inspect live query logs, and manage blocked zones and cache settings.',
+    screenshots: [
+      asset('assets/service_previews/technitium/technitium_1.png'),
+      asset('assets/service_previews/technitium/technitium_2.png'),
+      asset('assets/service_previews/technitium/technitium_3.png'),
+      asset('assets/service_previews/technitium/technitium_4.png'),
+      asset('assets/service_previews/technitium/technitium_5.png')
+    ],
+    description: 'Full control of your Technitium DNS Server. Pause protection, inspect query logs, manage block/allow lists and DNS zones, and configure forwarders, cache, DHCP, and DNS apps.',
     features: [
-      'Protection Switch with Timed Pauses',
-      'Statistics with Top Clients & Domains',
-      'Query Log with Instant Domain Blocking',
-      'Blocked Zones & Block List Updates',
-      'DNS Cache Flush & Server Diagnostics'
+      'Protection Switch with Timed Pauses & Top-1000 Stats',
+      'Query Log with One-Tap Block & Allow',
+      'Blocked & Allowed Zones, Block Lists & Blocking Mode',
+      'Authoritative & Forwarder Zones with Record CRUD & DNSSEC',
+      'DNS & Forwarders, Cache Browser, DHCP, DNS Client, Apps & Admin'
     ]
   },
   unraid: {
