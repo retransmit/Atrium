@@ -73,6 +73,36 @@ void main() {
       );
     });
 
+    test('keeps a real drive mounted at /var/lib/docker', () {
+      final List<GlancesDisk> disks = realDisks(<GlancesDisk>[
+        _disk('/', device: '/dev/sda2'),
+        _disk('/var/lib/docker', percent: 95, device: '/dev/sdb1'),
+        _disk(
+          '/var/lib/docker/overlay2/abc/merged',
+          device: 'overlay',
+          fsType: 'overlay',
+        ),
+      ]);
+      expect(
+        disks.map((GlancesDisk d) => d.path),
+        <String>['/var/lib/docker', '/'],
+      );
+    });
+
+    test("drops the host's system mounts seen under /rootfs", () {
+      // Glances in Docker usually sees the host's root mounted at /rootfs.
+      final List<GlancesDisk> disks = realDisks(<GlancesDisk>[
+        _disk('/rootfs', device: '/dev/sda2'),
+        _disk('/rootfs/boot/efi', device: '/dev/sda1', fsType: 'vfat'),
+        _disk('/rootfs/boot', device: '/dev/sda3'),
+        _disk('/rootfs/mnt/media', device: '/dev/sdb1'),
+      ]);
+      expect(
+        disks.map((GlancesDisk d) => d.path),
+        unorderedEquals(<String>['/rootfs', '/rootfs/mnt/media']),
+      );
+    });
+
     test('keeps every drive when Glances names no device', () {
       final List<GlancesDisk> disks = realDisks(<GlancesDisk>[
         _disk('/'),
@@ -143,6 +173,25 @@ void main() {
     expect(history, hasLength(glancesHistoryLength));
     expect(history.first.cpu, 5);
     expect(history.last.cpu, glancesHistoryLength + 4);
+  });
+
+  group('heldSeries', () {
+    test('a missing reading repeats the last real one', () {
+      expect(heldSeries(<double?>[60, null, 60]), <double>[60, 60, 60]);
+    });
+
+    test('a measured zero stays at zero', () {
+      expect(heldSeries(<double?>[60, 0, 60]), <double>[60, 0, 60]);
+    });
+
+    test('missing readings before the first real one take its value', () {
+      expect(heldSeries(<double?>[null, null, 40]), <double>[40, 40, 40]);
+    });
+
+    test('no readings at all is empty', () {
+      expect(heldSeries(<double?>[null, null]), isEmpty);
+      expect(heldSeries(const <double?>[]), isEmpty);
+    });
   });
 
   test('formatRate picks a unit and keeps one decimal below 100', () {

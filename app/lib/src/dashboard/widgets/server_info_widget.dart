@@ -222,9 +222,9 @@ class _ServerTiles extends ConsumerWidget {
                   : 'mem ${gpu.mem.round()}%',
               value: '${gpu.proc.round()}',
               unit: '%',
-              series: <double>[
-                for (final GlancesSample s in history) s.gpu ?? 0,
-              ],
+              series: heldSeries(<double?>[
+                for (final GlancesSample s in history) s.gpu,
+              ]),
               color: _loadColor(gpu.proc, theme),
               paired: paired,
             ),

@@ -25,10 +25,15 @@ const List<String> _systemMountPrefixes = <String>[
   '/run',
   '/snap',
   '/sys',
-  '/var/lib/docker',
 ];
 
-bool _isSystemMount(String path) {
+/// Where Glances running in Docker usually sees the host's root.
+const String _hostRoot = '/rootfs';
+
+bool _isSystemMount(String mountPath) {
+  final String path = mountPath.startsWith('$_hostRoot/')
+      ? mountPath.substring(_hostRoot.length)
+      : mountPath;
   for (final String prefix in _systemMountPrefixes) {
     if (path == prefix || path.startsWith('$prefix/')) {
       return true;
@@ -40,9 +45,10 @@ bool _isSystemMount(String path) {
 /// The drives worth showing, fullest first.
 ///
 /// Drops container layers, memory filesystems and system mounts such as
-/// `/boot/efi`, and the files Docker bind-mounts into the Glances container
-/// (`/etc/hostname` and friends). A drive mounted in several places is
-/// listed once, under its shortest mount point.
+/// `/boot/efi` (also as the host's `/rootfs/boot/efi`), and the files Docker
+/// bind-mounts into the Glances container (`/etc/hostname` and friends). A
+/// drive mounted in several places is listed once, under its shortest mount
+/// point.
 List<GlancesDisk> realDisks(List<GlancesDisk> disks) {
   final Map<String, GlancesDisk> byDevice = <String, GlancesDisk>{};
   final List<GlancesDisk> noDevice = <GlancesDisk>[];
@@ -182,4 +188,24 @@ List<GlancesSample> appendSample(
       ? v.round().toString()
       : v.toStringAsFixed(1);
   return (value: value, unit: units[u]);
+}
+
+/// [readings] with each missing one (a poll where the value could not be
+/// read) replaced by the last real reading, so a failed request does not
+/// draw as a drop to zero. Missing readings before the first real one take
+/// its value. Empty when nothing was ever read.
+List<double> heldSeries(List<double?> readings) {
+  double? last;
+  for (final double? r in readings) {
+    if (r != null) {
+      last = r;
+      break;
+    }
+  }
+  if (last == null) {
+    return const <double>[];
+  }
+  return <double>[
+    for (final double? r in readings) last = r ?? last!,
+  ];
 }
