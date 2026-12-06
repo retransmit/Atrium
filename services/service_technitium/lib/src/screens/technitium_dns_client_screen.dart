@@ -104,7 +104,7 @@ class _TechnitiumDnsClientScreenState
                       children: <Widget>[
                         Expanded(
                           child: DropdownButtonFormField<String>(
-                            value: _type,
+                            initialValue: _type,
                             decoration:
                                 const InputDecoration(labelText: 'Type'),
                             items: const <String>[
@@ -134,7 +134,7 @@ class _TechnitiumDnsClientScreenState
                         const SizedBox(width: Insets.sm),
                         Expanded(
                           child: DropdownButtonFormField<String>(
-                            value: _protocol,
+                            initialValue: _protocol,
                             decoration: const InputDecoration(
                               labelText: 'Protocol',
                             ),
@@ -173,7 +173,7 @@ class _TechnitiumDnsClientScreenState
                             ? const SizedBox(
                                 width: 16,
                                 height: 16,
-                                child: CircularProgressIndicator(
+                                child: ExpressiveProgressIndicator(
                                   strokeWidth: 2,
                                 ),
                               )

@@ -135,7 +135,7 @@ class _TechnitiumBlockState extends ConsumerState<_TechnitiumBlock> {
                   child: SizedBox(
                     width: 22,
                     height: 22,
-                    child: CircularProgressIndicator(strokeWidth: 2.5),
+                    child: ExpressiveProgressIndicator(strokeWidth: 2.5),
                   ),
                 ),
               ),

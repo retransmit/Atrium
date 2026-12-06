@@ -53,8 +53,8 @@ Future<void> _loadRealFontsIfCapturing() async {
     final FontLoader loader = FontLoader(family);
     for (final String name in files) {
       final File file = File('$fontsDir${Platform.pathSeparator}$name');
-      if (await file.exists()) {
-        final Uint8List bytes = await file.readAsBytes();
+      if (file.existsSync()) {
+        final Uint8List bytes = file.readAsBytesSync();
         loader.addFont(Future<ByteData>.value(ByteData.view(bytes.buffer)));
       }
     }
@@ -110,7 +110,10 @@ void main() {
     cachedSeries: <int>[40, 60, 80, 70, 110, 95, 120],
     topClients: <TechnitiumTopItem>[
       TechnitiumTopItem(
-          name: '192.168.1.50', domain: 'macbook.lan', hits: 4200),
+        name: '192.168.1.50',
+        domain: 'macbook.lan',
+        hits: 4200,
+      ),
       TechnitiumTopItem(name: '192.168.1.80', hits: 1900),
     ],
     topDomains: <TechnitiumTopItem>[
@@ -123,7 +126,6 @@ void main() {
 
   const TechnitiumSettings sampleSettings = TechnitiumSettings(
     dnsServerDomain: 'dns-server.production.network.example.internal',
-    enableBlocking: true,
     blockLists: <String>[
       'https://raw.githubusercontent.com/StevenBlack/hosts/master/hosts',
     ],
@@ -167,13 +169,11 @@ void main() {
                 TechnitiumZone(
                   name: 'home.arpa',
                   type: 'Primary',
-                  disabled: false,
                   dnssecStatus: 'Signed',
                 ),
                 TechnitiumZone(
                   name: 'corp.internal',
                   type: 'Forwarder',
-                  disabled: false,
                 ),
               ],
             ),
@@ -181,10 +181,12 @@ void main() {
           technitiumQueryLogProvider(technitiumTestInstance).overrideWith(
             (Ref ref) async {
               final String search = ref.watch(
-                  technitiumQueryLogSearchProvider(technitiumTestInstance));
+                technitiumQueryLogSearchProvider(technitiumTestInstance),
+              );
               if (search == 'empty') {
                 return const TechnitiumQueryLogPage(
-                    entries: <TechnitiumQueryEntry>[]);
+                  entries: <TechnitiumQueryEntry>[],
+                );
               }
               return const TechnitiumQueryLogPage(
                 entries: <TechnitiumQueryEntry>[

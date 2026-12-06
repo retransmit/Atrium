@@ -209,8 +209,7 @@ class ConnectionTester {
       // A forward-auth login portal answers 200 with a web page. The API
       // always answers with a JSON object, so anything else did not reach it.
       final String contentType =
-          response.headers.value(Headers.contentTypeHeader)?.toLowerCase() ??
-              '';
+          response.headers.value(Headers.contentTypeHeader)?.toLowerCase() ?? '';
       if (contentType.contains('text/html') || response.data is! Map) {
         return connectionResultFromHealth(Health.warning);
       }

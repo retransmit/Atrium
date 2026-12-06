@@ -48,13 +48,15 @@ final technitiumApiProvider = FutureProvider.family<TechnitiumApi, Instance>((
   return TechnitiumApi(dio, session);
 });
 
-/// Current dashboard time window for statistics (e.g. `LastHour`, `LastDay`, `LastWeek`, `LastMonth`).
+/// Current dashboard time window for statistics (e.g. `LastHour`, `LastDay`, `LastWeek`, `LastMonth`, `LastYear`).
 final technitiumStatsPeriodProvider =
-    StateProvider.family<String, Instance>((Ref ref, Instance _) => 'LastDay');
+    StateProvider.autoDispose.family<String, Instance>(
+  (Ref ref, Instance _) => 'LastDay',
+);
 
 /// Server status, combining `/api/status` with settings blocking status.
 final technitiumStatusProvider =
-    FutureProvider.family<TechnitiumStatus, Instance>((
+    FutureProvider.autoDispose.family<TechnitiumStatus, Instance>((
   Ref ref,
   Instance instance,
 ) async {
@@ -64,7 +66,7 @@ final technitiumStatusProvider =
   final TechnitiumStatus status = await api.getStatus();
   final TechnitiumSettings settings = await api.getSettings();
   return TechnitiumStatus(
-    version: status.version.isNotEmpty ? status.version : '13.0.0',
+    version: status.version.isNotEmpty ? status.version : settings.version,
     dnsServerDomain: settings.dnsServerDomain.isNotEmpty
         ? settings.dnsServerDomain
         : status.dnsServerDomain,
@@ -78,18 +80,18 @@ final technitiumStatusProvider =
 
 /// Fixed 24-hour statistics for the Atrium dashboard widget.
 final technitiumDashboardStatsProvider =
-    FutureProvider.family<TechnitiumStats, Instance>((
+    FutureProvider.autoDispose.family<TechnitiumStats, Instance>((
   Ref ref,
   Instance instance,
 ) async {
   final TechnitiumApi api =
       await ref.watch(technitiumApiProvider(instance).future);
-  return api.getStats(type: 'LastDay');
+  return api.getStats();
 });
 
 /// Server statistics for the active period.
 final technitiumStatsProvider =
-    FutureProvider.family<TechnitiumStats, Instance>((
+    FutureProvider.autoDispose.family<TechnitiumStats, Instance>((
   Ref ref,
   Instance instance,
 ) async {
@@ -101,7 +103,7 @@ final technitiumStatsProvider =
 
 /// Server settings (blocking settings, upstream forwarders, cache configs).
 final technitiumSettingsProvider =
-    FutureProvider.family<TechnitiumSettings, Instance>((
+    FutureProvider.autoDispose.family<TechnitiumSettings, Instance>((
   Ref ref,
   Instance instance,
 ) async {
@@ -112,7 +114,7 @@ final technitiumSettingsProvider =
 
 /// Manually configured blocked zones.
 final technitiumBlockedZonesProvider =
-    FutureProvider.family<List<TechnitiumBlockedZone>, Instance>((
+    FutureProvider.autoDispose.family<List<TechnitiumBlockedZone>, Instance>((
   Ref ref,
   Instance instance,
 ) async {
@@ -123,7 +125,7 @@ final technitiumBlockedZonesProvider =
 
 /// Manually configured allowed zones (whitelist).
 final technitiumAllowedZonesProvider =
-    FutureProvider.family<List<TechnitiumBlockedZone>, Instance>((
+    FutureProvider.autoDispose.family<List<TechnitiumBlockedZone>, Instance>((
   Ref ref,
   Instance instance,
 ) async {
@@ -133,8 +135,8 @@ final technitiumAllowedZonesProvider =
 });
 
 /// Full top-1000 leaderboard for a specific [statsType].
-final technitiumTopStatsProvider = FutureProvider.family<
-    List<TechnitiumTopItem>, ({Instance instance, String statsType})>((
+final technitiumTopStatsProvider = FutureProvider.autoDispose
+    .family<List<TechnitiumTopItem>, ({Instance instance, String statsType})>((
   Ref ref,
   ({Instance instance, String statsType}) arg,
 ) async {
@@ -146,11 +148,11 @@ final technitiumTopStatsProvider = FutureProvider.family<
 
 /// Current page for authoritative zones pagination.
 final technitiumZonesPageProvider =
-    StateProvider.family<int, Instance>((Ref ref, Instance _) => 1);
+    StateProvider.autoDispose.family<int, Instance>((Ref ref, Instance _) => 1);
 
 /// Authoritative & forwarder DNS zones page.
 final technitiumZonesProvider =
-    FutureProvider.family<TechnitiumZonePage, Instance>((
+    FutureProvider.autoDispose.family<TechnitiumZonePage, Instance>((
   Ref ref,
   Instance instance,
 ) async {
@@ -161,8 +163,8 @@ final technitiumZonesProvider =
 });
 
 /// Records for a specific DNS zone.
-final technitiumZoneRecordsProvider = FutureProvider.family<
-    TechnitiumZoneRecordsResult, ({Instance instance, String zone})>((
+final technitiumZoneRecordsProvider = FutureProvider.autoDispose
+    .family<TechnitiumZoneRecordsResult, ({Instance instance, String zone})>((
   Ref ref,
   ({Instance instance, String zone}) arg,
 ) async {
@@ -172,8 +174,8 @@ final technitiumZoneRecordsProvider = FutureProvider.family<
 });
 
 /// Hierarchical DNS cache browser.
-final technitiumCachedZonesProvider = FutureProvider.family<
-    TechnitiumCacheBrowse, ({Instance instance, String domain})>((
+final technitiumCachedZonesProvider = FutureProvider.autoDispose
+    .family<TechnitiumCacheBrowse, ({Instance instance, String domain})>((
   Ref ref,
   ({Instance instance, String domain}) arg,
 ) async {
@@ -184,7 +186,7 @@ final technitiumCachedZonesProvider = FutureProvider.family<
 
 /// Installed DNS applications.
 final technitiumAppsProvider =
-    FutureProvider.family<List<TechnitiumApp>, Instance>((
+    FutureProvider.autoDispose.family<List<TechnitiumApp>, Instance>((
   Ref ref,
   Instance instance,
 ) async {
@@ -195,7 +197,7 @@ final technitiumAppsProvider =
 
 /// Available DNS App Store entries.
 final technitiumStoreAppsProvider =
-    FutureProvider.family<List<TechnitiumStoreApp>, Instance>((
+    FutureProvider.autoDispose.family<List<TechnitiumStoreApp>, Instance>((
   Ref ref,
   Instance instance,
 ) async {
@@ -206,7 +208,7 @@ final technitiumStoreAppsProvider =
 
 /// Configured DHCP scopes.
 final technitiumDhcpScopesProvider =
-    FutureProvider.family<List<TechnitiumDhcpScope>, Instance>((
+    FutureProvider.autoDispose.family<List<TechnitiumDhcpScope>, Instance>((
   Ref ref,
   Instance instance,
 ) async {
@@ -217,7 +219,7 @@ final technitiumDhcpScopesProvider =
 
 /// Active and reserved DHCP leases.
 final technitiumDhcpLeasesProvider =
-    FutureProvider.family<List<TechnitiumDhcpLease>, Instance>((
+    FutureProvider.autoDispose.family<List<TechnitiumDhcpLease>, Instance>((
   Ref ref,
   Instance instance,
 ) async {
@@ -228,7 +230,7 @@ final technitiumDhcpLeasesProvider =
 
 /// Server log files list.
 final technitiumLogFilesProvider =
-    FutureProvider.family<List<TechnitiumLogFile>, Instance>((
+    FutureProvider.autoDispose.family<List<TechnitiumLogFile>, Instance>((
   Ref ref,
   Instance instance,
 ) async {
@@ -239,7 +241,7 @@ final technitiumLogFilesProvider =
 
 /// Cluster state & nodes.
 final technitiumClusterStateProvider =
-    FutureProvider.family<TechnitiumClusterState, Instance>((
+    FutureProvider.autoDispose.family<TechnitiumClusterState, Instance>((
   Ref ref,
   Instance instance,
 ) async {
@@ -250,7 +252,7 @@ final technitiumClusterStateProvider =
 
 /// Active sessions and API tokens.
 final technitiumSessionsProvider =
-    FutureProvider.family<List<TechnitiumSessionInfo>, Instance>((
+    FutureProvider.autoDispose.family<List<TechnitiumSessionInfo>, Instance>((
   Ref ref,
   Instance instance,
 ) async {
@@ -261,7 +263,7 @@ final technitiumSessionsProvider =
 
 /// Server update availability.
 final technitiumUpdateCheckProvider =
-    FutureProvider.family<TechnitiumUpdateInfo, Instance>((
+    FutureProvider.autoDispose.family<TechnitiumUpdateInfo, Instance>((
   Ref ref,
   Instance instance,
 ) async {
@@ -272,19 +274,23 @@ final technitiumUpdateCheckProvider =
 
 /// Current response-type filter for the query log.
 final technitiumQueryLogFilterProvider =
-    StateProvider.family<String, Instance>((Ref ref, Instance _) => 'All');
+    StateProvider.autoDispose.family<String, Instance>(
+  (Ref ref, Instance _) => 'All',
+);
 
 /// Current search term for the query log.
 final technitiumQueryLogSearchProvider =
-    StateProvider.family<String, Instance>((Ref ref, Instance _) => '');
+    StateProvider.autoDispose.family<String, Instance>(
+  (Ref ref, Instance _) => '',
+);
 
 /// Current page number for query log pagination.
 final technitiumQueryLogPageProvider =
-    StateProvider.family<int, Instance>((Ref ref, Instance _) => 1);
+    StateProvider.autoDispose.family<int, Instance>((Ref ref, Instance _) => 1);
 
 /// Query log page stream.
 final technitiumQueryLogProvider =
-    FutureProvider.family<TechnitiumQueryLogPage, Instance>((
+    FutureProvider.autoDispose.family<TechnitiumQueryLogPage, Instance>((
   Ref ref,
   Instance instance,
 ) async {

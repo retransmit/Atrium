@@ -139,15 +139,15 @@ void main() {
             'datasets': <dynamic>[
               <String, dynamic>{
                 'label': 'Total',
-                'data': <int>[400, 525]
+                'data': <int>[400, 525],
               },
               <String, dynamic>{
                 'label': 'Blocked',
-                'data': <int>[20, 29]
+                'data': <int>[20, 29],
               },
               <String, dynamic>{
                 'label': 'Cached',
-                'data': <int>[200, 281]
+                'data': <int>[200, 281],
               },
             ],
           },

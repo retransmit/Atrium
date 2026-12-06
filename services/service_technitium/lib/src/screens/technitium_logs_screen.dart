@@ -26,7 +26,7 @@ class TechnitiumLogsScreen extends ConsumerWidget {
         await ref.read(technitiumApiProvider(instance).future);
     String content = '';
     try {
-      content = await api.downloadLog(fileName, limit: 200);
+      content = await api.downloadLog(fileName);
     } catch (e) {
       content = 'Failed to load log: $e';
     }
@@ -152,7 +152,7 @@ class TechnitiumLogsScreen extends ConsumerWidget {
                   ),
                 );
               },
-              loading: () => const Center(child: CircularProgressIndicator()),
+              loading: () => const Center(child: ExpressiveProgressIndicator()),
               error: (Object e, _) => Text('Failed to load logs: $e'),
             ),
           ],

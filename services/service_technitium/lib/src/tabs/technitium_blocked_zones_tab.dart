@@ -293,7 +293,7 @@ class _TechnitiumBlockedZonesTabState
                       ? const SizedBox(
                           width: 18,
                           height: 18,
-                          child: CircularProgressIndicator(strokeWidth: 2),
+                          child: ExpressiveProgressIndicator(strokeWidth: 2),
                         )
                       : const Icon(Icons.sync_rounded),
                 ),
@@ -366,7 +366,8 @@ class _TechnitiumBlockedZonesTabState
                     },
                   );
                 },
-                loading: () => const Center(child: CircularProgressIndicator()),
+                loading: () =>
+                    const Center(child: ExpressiveProgressIndicator()),
                 error: (Object e, _) => ListView(
                   physics: const AlwaysScrollableScrollPhysics(),
                   padding: const EdgeInsets.all(Insets.lg),

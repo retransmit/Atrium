@@ -106,7 +106,7 @@ class _TechnitiumDnsSettingsScreenState
                 ? const SizedBox(
                     width: 16,
                     height: 16,
-                    child: CircularProgressIndicator(strokeWidth: 2),
+                    child: ExpressiveProgressIndicator(strokeWidth: 2),
                   )
                 : const Icon(Icons.save_outlined),
             label: const Text('Save'),
@@ -145,7 +145,7 @@ class _TechnitiumDnsSettingsScreenState
                         ),
                         const SizedBox(height: Insets.md),
                         DropdownButtonFormField<String>(
-                          value: _recursion,
+                          initialValue: _recursion,
                           decoration: const InputDecoration(
                             labelText: 'Recursion Policy',
                           ),
@@ -197,7 +197,7 @@ class _TechnitiumDnsSettingsScreenState
                         ),
                         const SizedBox(height: Insets.md),
                         DropdownButtonFormField<String>(
-                          value: _forwarderProtocol,
+                          initialValue: _forwarderProtocol,
                           decoration: const InputDecoration(
                             labelText: 'Forwarder Protocol',
                           ),
@@ -275,7 +275,7 @@ class _TechnitiumDnsSettingsScreenState
               ],
             );
           },
-          loading: () => const Center(child: CircularProgressIndicator()),
+          loading: () => const Center(child: ExpressiveProgressIndicator()),
           error: (Object e, _) => ListView(
             physics: const AlwaysScrollableScrollPhysics(),
             padding: const EdgeInsets.all(Insets.lg),

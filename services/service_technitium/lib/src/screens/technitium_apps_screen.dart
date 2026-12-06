@@ -67,6 +67,47 @@ class TechnitiumAppsScreen extends ConsumerWidget {
     }
   }
 
+  Future<void> _uninstallApp(
+    BuildContext context,
+    WidgetRef ref,
+    TechnitiumApp app,
+  ) async {
+    final bool? confirmed = await showDialog<bool>(
+      context: context,
+      builder: (BuildContext ctx) => AlertDialog(
+        title: const Text('Uninstall DNS App?'),
+        content: Text('Uninstall "${app.name}" from this Technitium server?'),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('Uninstall'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    try {
+      await ref
+          .read(technitiumActionsProvider(instance))
+          .uninstallApp(app.name);
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Uninstalled ${app.name}')),
+        );
+      }
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Failed to uninstall ${app.name}: $e')),
+        );
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final ColorScheme cs = Theme.of(context).colorScheme;
@@ -127,7 +168,7 @@ class TechnitiumAppsScreen extends ConsumerWidget {
                                   color: cs.error,
                                 ),
                                 onPressed: () =>
-                                    actions.uninstallApp(apps[i].name),
+                                    _uninstallApp(context, ref, apps[i]),
                               ),
                             ],
                           ),
@@ -137,7 +178,7 @@ class TechnitiumAppsScreen extends ConsumerWidget {
                   ),
                 );
               },
-              loading: () => const Center(child: CircularProgressIndicator()),
+              loading: () => const Center(child: ExpressiveProgressIndicator()),
               error: (Object e, _) => Text('Failed to load apps: $e'),
             ),
             const SizedBox(height: Insets.lg),
@@ -189,7 +230,7 @@ class TechnitiumAppsScreen extends ConsumerWidget {
                   ),
                 );
               },
-              loading: () => const Center(child: CircularProgressIndicator()),
+              loading: () => const Center(child: ExpressiveProgressIndicator()),
               error: (Object e, _) => Text('Failed to load store apps: $e'),
             ),
           ],

@@ -16,6 +16,53 @@ class TechnitiumAdminScreen extends ConsumerWidget {
 
   final Instance instance;
 
+  Future<void> _revokeSession(
+    BuildContext context,
+    WidgetRef ref,
+    TechnitiumSessionInfo session,
+  ) async {
+    final String label = session.tokenName.isNotEmpty
+        ? '${session.username} (${session.tokenName})'
+        : session.username;
+    final bool? confirmed = await showDialog<bool>(
+      context: context,
+      builder: (BuildContext ctx) => AlertDialog(
+        title: const Text('Revoke Session?'),
+        content: Text(
+          'Revoke active session/token for $label? '
+          'Any client using it will lose access.',
+        ),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('Revoke'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    try {
+      await ref
+          .read(technitiumActionsProvider(instance))
+          .deleteSession(session.partialToken);
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Revoked session for $label')),
+        );
+      }
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Failed to revoke session: $e')),
+        );
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final ColorScheme cs = Theme.of(context).colorScheme;
@@ -124,7 +171,7 @@ class TechnitiumAdminScreen extends ConsumerWidget {
                   ],
                 ),
               ),
-              loading: () => const Center(child: CircularProgressIndicator()),
+              loading: () => const Center(child: ExpressiveProgressIndicator()),
               error: (Object e, _) => Text('Cluster status unavailable: $e'),
             ),
             const SizedBox(height: Insets.md),
@@ -165,8 +212,10 @@ class TechnitiumAdminScreen extends ConsumerWidget {
                                     Icons.logout,
                                     color: cs.error,
                                   ),
-                                  onPressed: () => actions.deleteSession(
-                                    sessions[i].partialToken,
+                                  onPressed: () => _revokeSession(
+                                    context,
+                                    ref,
+                                    sessions[i],
                                   ),
                                 ),
                         ),
@@ -175,7 +224,7 @@ class TechnitiumAdminScreen extends ConsumerWidget {
                   ),
                 );
               },
-              loading: () => const Center(child: CircularProgressIndicator()),
+              loading: () => const Center(child: ExpressiveProgressIndicator()),
               error: (Object e, _) => Text('Failed to load sessions: $e'),
             ),
             const SizedBox(height: Insets.lg),

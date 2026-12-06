@@ -494,8 +494,7 @@ class _InstanceFormScreenState extends ConsumerState<InstanceFormScreen> {
                                   Flexible(
                                     child: Text(
                                       _kind.displayName,
-                                      style:
-                                          theme.textTheme.titleLarge?.copyWith(
+                                      style: theme.textTheme.titleLarge?.copyWith(
                                         fontWeight: FontWeight.bold,
                                       ),
                                       overflow: TextOverflow.ellipsis,
@@ -718,13 +717,11 @@ class _InstanceFormScreenState extends ConsumerState<InstanceFormScreen> {
                   Container(
                     padding: const EdgeInsets.all(Insets.sm),
                     decoration: BoxDecoration(
-                      color:
-                          _connectionOutcomeColor(context, entry.value.outcome)
-                              .withValues(alpha: 0.1),
+                      color: _connectionOutcomeColor(context, entry.value.outcome)
+                          .withValues(alpha: 0.1),
                       borderRadius: BorderRadius.circular(Radii.sm),
                       border: Border.all(
-                        color: _connectionOutcomeColor(
-                                context, entry.value.outcome)
+                        color: _connectionOutcomeColor(context, entry.value.outcome)
                             .withValues(alpha: 0.3),
                       ),
                     ),
@@ -853,7 +850,8 @@ class _InstanceFormScreenState extends ConsumerState<InstanceFormScreen> {
             border: const OutlineInputBorder(),
             labelText: local ? 'Email' : 'Username',
           ),
-          keyboardType: local ? TextInputType.emailAddress : TextInputType.text,
+          keyboardType:
+              local ? TextInputType.emailAddress : TextInputType.text,
           autocorrect: false,
           textInputAction: TextInputAction.next,
           onChanged: _clearConnectionTest,

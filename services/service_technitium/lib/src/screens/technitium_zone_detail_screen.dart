@@ -268,6 +268,8 @@ class _TechnitiumZoneDetailScreenState
           if (!widget.zone.internal)
             PopupMenuButton<String>(
               onSelected: (String action) async {
+                final ScaffoldMessengerState messenger =
+                    ScaffoldMessenger.of(context);
                 try {
                   if (action == 'resync') {
                     await _actions.resyncZone(_zoneName);
@@ -280,14 +282,15 @@ class _TechnitiumZoneDetailScreenState
                     return;
                   }
                   if (mounted) {
-                    ScaffoldMessenger.of(context).showSnackBar(
+                    messenger.showSnackBar(
                       SnackBar(
-                          content: Text('Zone action "$action" completed')),
+                        content: Text('Zone action "$action" completed'),
+                      ),
                     );
                   }
                 } catch (e) {
                   if (mounted) {
-                    ScaffoldMessenger.of(context).showSnackBar(
+                    messenger.showSnackBar(
                       SnackBar(content: Text('Action failed: $e')),
                     );
                   }
@@ -391,7 +394,7 @@ class _TechnitiumZoneDetailScreenState
               },
             );
           },
-          loading: () => const Center(child: CircularProgressIndicator()),
+          loading: () => const Center(child: ExpressiveProgressIndicator()),
           error: (Object e, _) => ListView(
             physics: const AlwaysScrollableScrollPhysics(),
             padding: const EdgeInsets.all(Insets.lg),

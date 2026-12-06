@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:core_networking/core_networking.dart';
 import 'package:dio/dio.dart';
 
 import 'models/technitium_admin.dart';
@@ -61,15 +62,6 @@ class TechnitiumApi {
       final String msg =
           (map['errorMessage'] ?? map['message'] ?? 'Technitium API error')
               .toString();
-      final String lower = msg.toLowerCase();
-      if (lower.contains('token') ||
-          lower.contains('auth') ||
-          lower.contains('unauthorized') ||
-          lower.contains('forbidden') ||
-          lower.contains('invalid session')) {
-        _session.recordAuthRefusal();
-        throw TechnitiumAuthException(msg);
-      }
       throw TechnitiumRequestException(msg);
     }
     if (status != 'ok' && status != 'success') {
@@ -105,7 +97,7 @@ class TechnitiumApi {
         _session.recordAuthRefusal();
         throw const TechnitiumAuthException();
       }
-      rethrow;
+      throw NetworkException.fromDio(e);
     }
   }
 
@@ -138,7 +130,7 @@ class TechnitiumApi {
         _session.recordAuthRefusal();
         throw const TechnitiumAuthException();
       }
-      rethrow;
+      throw NetworkException.fromDio(e);
     }
   }
 
@@ -146,59 +138,24 @@ class TechnitiumApi {
   Future<TechnitiumStatus> getStatus() async {
     final DateTime readAt = DateTime.now();
     final Map<String, dynamic> json = await _get('api/status');
-    // Also try to inspect settings if available, else return status from response
     return TechnitiumStatus.fromJson(json, readAt: readAt);
   }
 
-  /// Retrieves dashboard stats for the given range ([type]: `LastHour`, `LastDay`, `LastWeek`, `LastMonth`).
+  /// Retrieves dashboard stats for the given range ([type]: `LastHour`, `LastDay`, `LastWeek`, `LastMonth`, `LastYear`).
   Future<TechnitiumStats> getStats({String type = 'LastDay'}) async {
-    Map<String, dynamic> json;
-    try {
-      json = await _get(
-        'api/dashboard/stats/get',
-        query: <String, dynamic>{'type': type, 'utc': true},
-      );
-    } on TechnitiumUnexpectedAnswer {
-      json = await _get(
-        'api/dashboard/stats',
-        query: <String, dynamic>{'type': type, 'utc': true},
-      );
-    } on DioException catch (e) {
-      if (e.response?.statusCode == 404) {
-        json = await _get(
-          'api/dashboard/stats',
-          query: <String, dynamic>{'type': type, 'utc': true},
-        );
-      } else {
-        rethrow;
-      }
-    }
+    final Map<String, dynamic> json = await _get(
+      'api/dashboard/stats/get',
+      query: <String, dynamic>{'type': type, 'utc': true},
+    );
     return TechnitiumStats.fromJson(json);
   }
 
   /// Retrieves top statistics (top clients, top domains, and top blocked domains).
   Future<TechnitiumTopStats> getTopStats({String type = 'LastDay'}) async {
-    Map<String, dynamic> json;
-    try {
-      json = await _get(
-        'api/dashboard/stats/get',
-        query: <String, dynamic>{'type': type, 'utc': true},
-      );
-    } on TechnitiumUnexpectedAnswer {
-      json = await _get(
-        'api/dashboard/stats',
-        query: <String, dynamic>{'type': type, 'utc': true},
-      );
-    } on DioException catch (e) {
-      if (e.response?.statusCode == 404) {
-        json = await _get(
-          'api/dashboard/stats',
-          query: <String, dynamic>{'type': type, 'utc': true},
-        );
-      } else {
-        rethrow;
-      }
-    }
+    final Map<String, dynamic> json = await _get(
+      'api/dashboard/stats/get',
+      query: <String, dynamic>{'type': type, 'utc': true},
+    );
     return TechnitiumTopStats.fromJson(json);
   }
 
@@ -228,17 +185,7 @@ class TechnitiumApi {
 
   /// Forces an immediate update and download of all configured block lists.
   Future<void> forceUpdateBlockLists() async {
-    try {
-      await _get('api/settings/forceUpdateBlockLists');
-    } on TechnitiumUnexpectedAnswer {
-      await _get('api/blockLists/forceUpdate');
-    } on DioException catch (e) {
-      if (e.response?.statusCode == 404) {
-        await _get('api/blockLists/forceUpdate');
-      } else {
-        rethrow;
-      }
-    }
+    await _get('api/settings/forceUpdateBlockLists');
   }
 
   /// Flushes the DNS resolver cache via `/api/cache/flush`.
@@ -288,21 +235,10 @@ class TechnitiumApi {
         _session.recordAuthRefusal();
         throw const TechnitiumAuthException();
       }
-      if (e.response?.statusCode != 404) rethrow;
+      if (e.response?.statusCode != 404) throw NetworkException.fromDio(e);
     }
 
-    Map<String, dynamic> json;
-    try {
-      json = await _get('api/blocked/list');
-    } on TechnitiumUnexpectedAnswer {
-      json = await _get('api/blockedZones/list');
-    } on DioException catch (e) {
-      if (e.response?.statusCode == 404) {
-        json = await _get('api/blockedZones/list');
-      } else {
-        rethrow;
-      }
-    }
+    final Map<String, dynamic> json = await _get('api/blocked/list');
 
     final Object? raw =
         json['response'] ?? json['blockedZones'] ?? json['zones'];
@@ -338,47 +274,15 @@ class TechnitiumApi {
 
   /// Adds a domain or zone to the block list.
   Future<void> addBlockedZone(String domain) async {
-    try {
-      await _get('api/blocked/add', query: <String, dynamic>{'domain': domain});
-    } on TechnitiumUnexpectedAnswer {
-      await _get(
-        'api/blockedZones/add',
-        query: <String, dynamic>{'domain': domain},
-      );
-    } on DioException catch (e) {
-      if (e.response?.statusCode == 404) {
-        await _get(
-          'api/blockedZones/add',
-          query: <String, dynamic>{'domain': domain},
-        );
-      } else {
-        rethrow;
-      }
-    }
+    await _get('api/blocked/add', query: <String, dynamic>{'domain': domain});
   }
 
   /// Deletes a domain or zone from the block list.
   Future<void> deleteBlockedZone(String domain) async {
-    try {
-      await _get(
-        'api/blocked/delete',
-        query: <String, dynamic>{'domain': domain},
-      );
-    } on TechnitiumUnexpectedAnswer {
-      await _get(
-        'api/blockedZones/delete',
-        query: <String, dynamic>{'domain': domain},
-      );
-    } on DioException catch (e) {
-      if (e.response?.statusCode == 404) {
-        await _get(
-          'api/blockedZones/delete',
-          query: <String, dynamic>{'domain': domain},
-        );
-      } else {
-        rethrow;
-      }
-    }
+    await _get(
+      'api/blocked/delete',
+      query: <String, dynamic>{'domain': domain},
+    );
   }
 
   Future<void> _ensureQueryLoggerApp() async {
@@ -423,7 +327,6 @@ class TechnitiumApi {
       'descendingOrder': true,
     };
     if (filter != null && filter.isNotEmpty && filter.toLowerCase() != 'all') {
-      query['filter'] = filter;
       query['responseType'] = filter;
     }
     if (domain != null && domain.trim().isNotEmpty) {
@@ -535,7 +438,7 @@ class TechnitiumApi {
         _session.recordAuthRefusal();
         throw const TechnitiumAuthException();
       }
-      if (e.response?.statusCode != 404) rethrow;
+      if (e.response?.statusCode != 404) throw NetworkException.fromDio(e);
     }
 
     final Map<String, dynamic> json = await _get('api/allowed/list');
@@ -1004,22 +907,34 @@ class TechnitiumApi {
 
   /// Downloads the tail/contents of a server log file.
   Future<String> downloadLog(String fileName, {int limit = 200}) async {
-    final Response<dynamic> resp = await _dio.get<dynamic>(
-      'api/logs/download',
-      queryParameters: <String, dynamic>{
-        'fileName': fileName,
-        'limit': limit,
-      },
-      options: Options(
-        responseType: ResponseType.plain,
-        validateStatus: (int? s) => s != null && s < 500,
-      ),
-    );
-    if (resp.statusCode == 401 || resp.statusCode == 403) {
-      _session.recordAuthRefusal();
-      throw const TechnitiumAuthException();
+    try {
+      final Response<dynamic> resp = await _dio.get<dynamic>(
+        'api/logs/download',
+        queryParameters: <String, dynamic>{
+          'fileName': fileName,
+          'limit': limit,
+        },
+        options: Options(
+          responseType: ResponseType.plain,
+          validateStatus: (int? s) => s != null && s < 500,
+        ),
+      );
+      if (resp.statusCode == 401 || resp.statusCode == 403) {
+        _session.recordAuthRefusal();
+        throw const TechnitiumAuthException();
+      }
+      if (resp.statusCode != null && resp.statusCode! >= 400) {
+        throw TechnitiumRequestException('HTTP ${resp.statusCode}');
+      }
+      _session.resetAuthRefusal();
+      return (resp.data ?? '').toString();
+    } on DioException catch (e) {
+      if (e.response?.statusCode == 401 || e.response?.statusCode == 403) {
+        _session.recordAuthRefusal();
+        throw const TechnitiumAuthException();
+      }
+      throw NetworkException.fromDio(e);
     }
-    return (resp.data ?? '').toString();
   }
 
   /// Deletes a single server log file.

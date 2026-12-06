@@ -5,6 +5,13 @@ import 'package:service_technitium/service_technitium.dart';
 
 import 'support/technitium_test_instance.dart';
 
+class _NoopActions extends TechnitiumActions {
+  _NoopActions(super.ref, super.instance);
+
+  @override
+  Future<void> addBlockedZone(String domain) async {}
+}
+
 void main() {
   testWidgets('TechnitiumShell renders tabs and switches destinations',
       (WidgetTester tester) async {
@@ -70,13 +77,15 @@ void main() {
                 TechnitiumZone(
                   name: 'home.arpa',
                   type: 'Primary',
-                  disabled: false,
                 ),
               ],
             ),
           ),
           technitiumQueryLogProvider(technitiumTestInstance)
               .overrideWith((_) async => queryLogPage),
+          technitiumActionsProvider(technitiumTestInstance).overrideWith(
+            (Ref ref) => _NoopActions(ref, technitiumTestInstance),
+          ),
         ],
         child: const MaterialApp(
           home: TechnitiumShell(instance: technitiumTestInstance),

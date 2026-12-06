@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:core_networking/core_networking.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:service_technitium/service_technitium.dart';
@@ -191,7 +192,8 @@ void main() {
           expect(opt.queryParameters['name'], 'Query Logs (Sqlite)');
           expect(opt.queryParameters['classPath'], 'QueryLogsSqlite.App');
           expect(opt.queryParameters['pageNumber'], 2);
-          expect(opt.queryParameters['filter'], 'Blocked');
+          expect(opt.queryParameters['responseType'], 'Blocked');
+          expect(opt.queryParameters.containsKey('filter'), isFalse);
           return _json(<String, dynamic>{
             'status': 'ok',
             'response': <String, dynamic>{
@@ -252,23 +254,44 @@ void main() {
       await api.getQueryLogs(domain: '192.168.1.5');
     });
 
-    test('throws TechnitiumAuthException on token failure', () async {
+    test(
+        'throws TechnitiumRequestException on ordinary status: error even when message mentions auth or token',
+        () async {
       final Dio dio = Dio()
         ..httpClientAdapter = _MockAdapter((RequestOptions opt) {
           return _json(<String, dynamic>{
             'status': 'error',
-            'errorMessage': 'Invalid token provided',
+            'errorMessage': 'Zone auth.example.com already exists',
           });
+        });
+
+      final TechnitiumApi api = TechnitiumApi(dio);
+      await expectLater(
+        api.getStatus,
+        throwsA(isA<TechnitiumRequestException>()),
+      );
+      expect(api.session.refusals, 0);
+    });
+
+    test('maps DioException to NetworkException', () async {
+      final Dio dio = Dio()
+        ..httpClientAdapter = _MockAdapter((RequestOptions opt) {
+          throw DioException(
+            requestOptions: opt,
+            type: DioExceptionType.connectionTimeout,
+          );
         });
 
       final TechnitiumApi api = TechnitiumApi(dio);
       expect(
         api.getStatus,
-        throwsA(isA<TechnitiumAuthException>()),
+        throwsA(isA<NetworkTimeoutException>()),
       );
     });
 
-    test('throws TechnitiumAuthException on invalid-token status', () async {
+    test(
+        'throws TechnitiumAuthException and records refusal on invalid-token status',
+        () async {
       final Dio dio = Dio()
         ..httpClientAdapter = _MockAdapter((RequestOptions opt) {
           return _json(<String, dynamic>{
@@ -277,10 +300,11 @@ void main() {
         });
 
       final TechnitiumApi api = TechnitiumApi(dio);
-      expect(
+      await expectLater(
         api.getSettings,
         throwsA(isA<TechnitiumAuthException>()),
       );
+      expect(api.session.refusals, 1);
     });
 
     test('throws TechnitiumAuthException on 401 HTTP status', () async {

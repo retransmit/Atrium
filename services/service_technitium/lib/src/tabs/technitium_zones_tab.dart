@@ -255,7 +255,8 @@ class _TechnitiumZonesTabState extends ConsumerState<TechnitiumZonesTab> {
                     },
                   );
                 },
-                loading: () => const Center(child: CircularProgressIndicator()),
+                loading: () =>
+                    const Center(child: ExpressiveProgressIndicator()),
                 error: (Object e, _) => ListView(
                   physics: const AlwaysScrollableScrollPhysics(),
                   padding: const EdgeInsets.all(Insets.lg),
@@ -265,8 +266,10 @@ class _TechnitiumZonesTabState extends ConsumerState<TechnitiumZonesTab> {
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
                         children: <Widget>[
-                          Text('Failed to load zones: $e',
-                              textAlign: TextAlign.center),
+                          Text(
+                            'Failed to load zones: $e',
+                            textAlign: TextAlign.center,
+                          ),
                           const SizedBox(height: Insets.md),
                           OutlinedButton.icon(
                             onPressed: () => ref

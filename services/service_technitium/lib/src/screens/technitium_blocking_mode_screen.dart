@@ -108,7 +108,7 @@ class _TechnitiumBlockingModeScreenState
                 ? const SizedBox(
                     width: 16,
                     height: 16,
-                    child: CircularProgressIndicator(strokeWidth: 2),
+                    child: ExpressiveProgressIndicator(strokeWidth: 2),
                   )
                 : const Text('Save'),
           ),
@@ -230,7 +230,7 @@ class _TechnitiumBlockingModeScreenState
               ],
             );
           },
-          loading: () => const Center(child: CircularProgressIndicator()),
+          loading: () => const Center(child: ExpressiveProgressIndicator()),
           error: (Object e, _) => ListView(
             physics: const AlwaysScrollableScrollPhysics(),
             padding: const EdgeInsets.all(Insets.lg),

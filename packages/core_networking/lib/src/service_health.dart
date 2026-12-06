@@ -188,7 +188,10 @@ String? _probeBody(Instance instance) => switch (instance.kind) {
 String _aria2ProbeBody(Instance instance) {
   final String secret = switch (instance.auth) {
     InstanceAuthApiKey(:final String apiKey) => apiKey,
-    InstanceAuthUserPass() || InstanceAuthPlex() || InstanceAuthCookie() => '',
+    InstanceAuthUserPass() ||
+    InstanceAuthPlex() ||
+    InstanceAuthCookie() =>
+      '',
   };
   return jsonEncode(<String, dynamic>{
     'jsonrpc': '2.0',
@@ -244,7 +247,8 @@ class HealthProbe {
             ? <String, dynamic>{anonymousRequestExtra: true}
             : null,
         receiveTimeout: const Duration(seconds: 8),
-        contentType: body == null ? null : _probeContentType(instance.kind),
+        contentType:
+            body == null ? null : _probeContentType(instance.kind),
         responseType: body == null ? null : ResponseType.plain,
       );
       final String probePath = _probePath(instance, cfg.path);

@@ -1,3 +1,4 @@
+import 'package:core_networking/core_networking.dart';
 import 'package:dio/dio.dart';
 
 /// Refused API authentication (e.g. invalid API token).
@@ -30,8 +31,14 @@ class TechnitiumRequestException implements Exception {
 }
 
 /// Converts any error caught while calling Technitium into a human string.
-String describeTechnitiumError(Object error) {
+String describeTechnitiumError(Object error, {int refusals = 0}) {
   if (error is TechnitiumAuthException) {
+    if (refusals > 0) {
+      return '${error.message} ($refusals failed attempt${refusals == 1 ? '' : 's'})';
+    }
+    return error.message;
+  }
+  if (error is NetworkException) {
     return error.message;
   }
   if (error is TechnitiumRequestException) {

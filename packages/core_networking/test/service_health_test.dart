@@ -110,9 +110,7 @@ void main() {
         interpretServiceHealthResponse(
           ServiceKind.myspeed,
           401,
-          <String, dynamic>{
-            'message': 'Please provide the correct password in the header'
-          },
+          <String, dynamic>{'message': 'Please provide the correct password in the header'},
         ),
         Health.warning,
       );
@@ -143,9 +141,7 @@ void _interceptionTests() {
   test('a 200 page is not a healthy service', () {
     expect(
       interpretServiceHealthResponse(
-        ServiceKind.sonarr,
-        200,
-        '<!--SPDX--><!DOCTYPE html>',
+        ServiceKind.sonarr, 200, '<!--SPDX--><!DOCTYPE html>',
         contentType: html,
       ),
       Health.warning,
@@ -155,10 +151,7 @@ void _interceptionTests() {
   test('it applies to the public-endpoint services too', () {
     expect(
       interpretServiceHealthResponse(
-        ServiceKind.jellyfin,
-        200,
-        '<html>',
-        contentType: html,
+        ServiceKind.jellyfin, 200, '<html>', contentType: html,
       ),
       Health.warning,
     );
@@ -169,10 +162,7 @@ void _interceptionTests() {
     // accept a login portal.
     expect(
       interpretServiceHealthResponse(
-        ServiceKind.qbittorrent,
-        200,
-        '<html>',
-        contentType: html,
+        ServiceKind.qbittorrent, 200, '<html>', contentType: html,
       ),
       Health.warning,
     );
@@ -181,9 +171,7 @@ void _interceptionTests() {
   test('a real json answer is still healthy', () {
     expect(
       interpretServiceHealthResponse(
-        ServiceKind.sonarr,
-        200,
-        <String, dynamic>{'version': '4.0'},
+        ServiceKind.sonarr, 200, <String, dynamic>{'version': '4.0'},
         contentType: json,
       ),
       Health.ok,
@@ -195,9 +183,7 @@ void _interceptionTests() {
     // 2xx is treated as an interception for exactly this reason.
     expect(
       interpretServiceHealthResponse(
-        ServiceKind.transmission,
-        409,
-        '<h1>409: Conflict</h1>',
+        ServiceKind.transmission, 409, '<h1>409: Conflict</h1>',
         contentType: html,
       ),
       Health.ok,
@@ -207,10 +193,7 @@ void _interceptionTests() {
   test('rtorrent answering 502 with a page is left alone', () {
     expect(
       interpretServiceHealthResponse(
-        ServiceKind.rtorrent,
-        502,
-        '<html>502</html>',
-        contentType: html,
+        ServiceKind.rtorrent, 502, '<html>502</html>', contentType: html,
       ),
       Health.warning,
     );
@@ -221,8 +204,7 @@ void _interceptionTests() {
     // rather than sniffing the body.
     expect(
       interpretServiceHealthResponse(
-        ServiceKind.rtorrent,
-        200,
+        ServiceKind.rtorrent, 200,
         '<?xml version="1.0"?><methodResponse></methodResponse>',
         contentType: 'text/xml',
       ),
@@ -232,8 +214,7 @@ void _interceptionTests() {
 
   test('no content type at all changes nothing', () {
     expect(
-      interpretServiceHealthResponse(
-          ServiceKind.sonarr, 200, <String, dynamic>{}),
+      interpretServiceHealthResponse(ServiceKind.sonarr, 200, <String, dynamic>{}),
       Health.ok,
     );
   });

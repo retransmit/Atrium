@@ -244,7 +244,7 @@ class _TechnitiumCacheScreenState extends ConsumerState<TechnitiumCacheScreen> {
                   ),
                 );
               },
-              loading: () => const Center(child: CircularProgressIndicator()),
+              loading: () => const Center(child: ExpressiveProgressIndicator()),
               error: (Object e, _) => Text('Failed to load settings: $e'),
             ),
             const SizedBox(height: Insets.md),
@@ -329,7 +329,7 @@ class _TechnitiumCacheScreenState extends ConsumerState<TechnitiumCacheScreen> {
                     ),
                 ],
               ),
-              loading: () => const Center(child: CircularProgressIndicator()),
+              loading: () => const Center(child: ExpressiveProgressIndicator()),
               error: (Object e, _) => Text('Failed to browse cache: $e'),
             ),
           ],

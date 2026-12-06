@@ -74,7 +74,7 @@ class TechnitiumDhcpScreen extends ConsumerWidget {
                   ),
                 );
               },
-              loading: () => const Center(child: CircularProgressIndicator()),
+              loading: () => const Center(child: ExpressiveProgressIndicator()),
               error: (Object e, _) => Text('Failed to load scopes: $e'),
             ),
             const SizedBox(height: Insets.lg),
@@ -151,7 +151,7 @@ class TechnitiumDhcpScreen extends ConsumerWidget {
                   ),
                 );
               },
-              loading: () => const Center(child: CircularProgressIndicator()),
+              loading: () => const Center(child: ExpressiveProgressIndicator()),
               error: (Object e, _) => Text('Failed to load leases: $e'),
             ),
           ],

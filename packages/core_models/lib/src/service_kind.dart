@@ -38,11 +38,13 @@ enum ServiceKind {
   technitium;
 
   /// All [ServiceKind] entries sorted alphabetically by their display name.
-  static List<ServiceKind> get sortedValues => ServiceKind.values.toList()
-    ..sort(
-      (ServiceKind a, ServiceKind b) =>
-          a.displayName.toLowerCase().compareTo(b.displayName.toLowerCase()),
-    );
+  static List<ServiceKind> get sortedValues =>
+      ServiceKind.values.toList()
+        ..sort(
+          (ServiceKind a, ServiceKind b) => a.displayName
+              .toLowerCase()
+              .compareTo(b.displayName.toLowerCase()),
+        );
 }
 
 /// Static metadata about a [ServiceKind] - display name, default port, the
@@ -203,14 +205,16 @@ extension ServiceKindX on ServiceKind {
         ServiceKind.cleanuparr ||
         ServiceKind.ombi ||
         // A client token; an application token can only post messages.
-        ServiceKind.gotify => AuthStyle.apiKey,
+        ServiceKind.gotify ||
         ServiceKind.technitium =>
           AuthStyle.apiKey,
         // aria2's credential is its `--rpc-secret`, which is sent as the
         // first RPC parameter rather than as a header. It is optional - a
         // daemon with no secret answers anyone - so the form must not
         // demand one.
-        ServiceKind.aria2 || ServiceKind.slskd => AuthStyle.apiKey,
+        ServiceKind.aria2 ||
+        ServiceKind.slskd =>
+          AuthStyle.apiKey,
         // Transmission and rTorrent both use HTTP Basic, and for both it is
         // *optional* - rTorrent's XML-RPC has no auth of its own and is only
         // protected when someone puts a proxy in front - so the form must not

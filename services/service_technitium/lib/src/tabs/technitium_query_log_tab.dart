@@ -228,7 +228,7 @@ class _TechnitiumQueryLogTabState extends ConsumerState<TechnitiumQueryLogTab> {
                   },
                 );
               },
-              loading: () => const Center(child: CircularProgressIndicator()),
+              loading: () => const Center(child: ExpressiveProgressIndicator()),
               error: (Object e, _) => Center(
                 child: Padding(
                   padding: const EdgeInsets.all(Insets.lg),

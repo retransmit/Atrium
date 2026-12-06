@@ -193,8 +193,10 @@ class TechnitiumSettingsTab extends ConsumerWidget {
                 ),
                 const Divider(height: 1),
                 ListTile(
-                  leading: Icon(Icons.admin_panel_settings_outlined,
-                      color: cs.primary),
+                  leading: Icon(
+                    Icons.admin_panel_settings_outlined,
+                    color: cs.primary,
+                  ),
                   title: const Text('Server & Admin'),
                   subtitle: Text(
                     settings != null && settings.version.isNotEmpty

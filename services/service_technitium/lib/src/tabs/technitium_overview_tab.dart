@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/technitium_stats.dart';
 import '../models/technitium_status.dart';
 import '../screens/technitium_top_list_screen.dart';
+import '../technitium_errors.dart';
 import '../technitium_format.dart';
 import '../technitium_providers.dart';
 import '../widgets/technitium_protection_card.dart';
@@ -83,7 +84,7 @@ class _TechnitiumOverviewTabState extends ConsumerState<TechnitiumOverviewTab> {
             loading: () => const Center(
               child: Padding(
                 padding: EdgeInsets.all(Insets.lg),
-                child: CircularProgressIndicator(),
+                child: ExpressiveProgressIndicator(),
               ),
             ),
             error: (Object e, _) => Material(
@@ -97,7 +98,7 @@ class _TechnitiumOverviewTabState extends ConsumerState<TechnitiumOverviewTab> {
                     const SizedBox(width: Insets.sm),
                     Expanded(
                       child: Text(
-                        'Failed to load status: $e',
+                        'Failed to load status: ${describeTechnitiumError(e, refusals: ref.read(technitiumSessionProvider(_instance)).refusals)}',
                         style: TextStyle(color: cs.onErrorContainer),
                       ),
                     ),
@@ -314,7 +315,7 @@ class _TechnitiumOverviewTabState extends ConsumerState<TechnitiumOverviewTab> {
             loading: () => const Center(
               child: Padding(
                 padding: EdgeInsets.all(Insets.lg),
-                child: CircularProgressIndicator(),
+                child: ExpressiveProgressIndicator(),
               ),
             ),
             error: (Object e, _) => Text('Error loading stats: $e'),

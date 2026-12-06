@@ -96,14 +96,18 @@ extension DashboardWidgetKindX on DashboardWidgetKind {
         DashboardWidgetKind.serverInfo => const <ServiceKind>[
             ServiceKind.glances
           ],
-        DashboardWidgetKind.dashdot => const <ServiceKind>[ServiceKind.dashdot],
+        DashboardWidgetKind.dashdot => const <ServiceKind>[
+            ServiceKind.dashdot
+          ],
         DashboardWidgetKind.speedtestResults => const <ServiceKind>[
             ServiceKind.speedtestTracker
           ],
         DashboardWidgetKind.gluetunStatus => const <ServiceKind>[
             ServiceKind.gluetun
           ],
-        DashboardWidgetKind.myspeed => const <ServiceKind>[ServiceKind.myspeed],
+        DashboardWidgetKind.myspeed => const <ServiceKind>[
+            ServiceKind.myspeed
+          ],
         DashboardWidgetKind.adguardHome => const <ServiceKind>[
             ServiceKind.adguardHome
           ],
