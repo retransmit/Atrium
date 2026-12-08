@@ -141,6 +141,63 @@ class RtorrentApi {
     await _call('d.update_priorities', <Object?>[hash]);
   }
 
+  /// Sets several files' priority in one round trip, then applies it.
+  Future<void> setFilePriorities(
+    String hash,
+    List<int> indexes,
+    int priority,
+  ) async {
+    if (indexes.isEmpty) return;
+    await _call('system.multicall', <Object?>[
+      <Object?>[
+        for (final int i in indexes)
+          <String, Object?>{
+            'methodName': 'f.priority.set',
+            'params': <Object?>['$hash:f$i', priority],
+          },
+      ],
+    ]);
+    await _call('d.update_priorities', <Object?>[hash]);
+  }
+
+  /// Writes the label where ruTorrent keeps it, so both UIs agree. An empty
+  /// label clears it.
+  Future<void> setLabel(String hash, String label) =>
+      _call('d.custom1.set', <Object?>[hash, label.trim()]);
+
+  /// The folder the torrent's content sits in, as a person thinks of it.
+  ///
+  /// For a multi-file torrent `d.directory` is the torrent's own folder
+  /// (`parent/name`), and `d.directory.set` takes the parent and appends the
+  /// name again, so the parent is what has to be shown and sent back.
+  Future<String> location(String hash) async {
+    final bool multi = _asInt(await _call('d.is_multi_file', <Object?>[hash])) != 0;
+    final String dir = '${await _call('d.directory', <Object?>[hash]) ?? ''}';
+    if (!multi) return dir;
+    final String trimmed =
+        dir.length > 1 && dir.endsWith('/') ? dir.substring(0, dir.length - 1) : dir;
+    final int cut = trimmed.lastIndexOf('/');
+    if (cut < 0) return trimmed;
+    return cut == 0 ? '/' : trimmed.substring(0, cut);
+  }
+
+  /// Points the torrent at another folder. rTorrent cannot move files, so
+  /// this only changes where it looks: the files must already be there.
+  ///
+  /// The directory can only change while the torrent is closed, so it is
+  /// stopped and closed first and started again only if it was running. No
+  /// recheck is run; the user can ask for one.
+  Future<void> setLocation(String hash, String folder) async {
+    final bool wasStarted = _asInt(await _call('d.state', <Object?>[hash])) == 1;
+    await _call('d.stop', <Object?>[hash]);
+    await _call('d.close', <Object?>[hash]);
+    await _call('d.directory.set', <Object?>[hash, folder]);
+    if (wasStarted) await _call('d.start', <Object?>[hash]);
+  }
+
+  static int _asInt(Object? v) =>
+      v is int ? v : (v is num ? v.toInt() : int.tryParse('$v') ?? 0);
+
   // ------------------------------------------------------------------- add
 
   /// Adds a magnet link or an http(s) `.torrent` URL.
