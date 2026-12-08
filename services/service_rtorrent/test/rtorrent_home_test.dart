@@ -129,6 +129,8 @@ void main() {
         ...rtOverrides(torrents: <RtorrentTorrent>[rtSeeding(name: 'ubuntu')]),
         rtorrentDetailProvider(const RtorrentDetailArgs(rtInstance, 'HASH'))
             .overrideWith((Ref ref) async => const RtorrentDetail()),
+        rtorrentTimesProvider(const RtorrentDetailArgs(rtInstance, 'HASH'))
+            .overrideWith((Ref ref) async => const RtorrentTimes()),
       ],
     );
     await tester.tap(find.byType(RtorrentTorrentRow));

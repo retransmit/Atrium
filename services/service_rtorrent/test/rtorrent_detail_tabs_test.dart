@@ -1,0 +1,250 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:dio/dio.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
+import 'package:flutter_test/flutter_test.dart';
+import 'package:service_rtorrent/service_rtorrent.dart';
+
+import 'support/rt_fixtures.dart';
+import 'support/rt_harness.dart';
+
+class _Recorder implements HttpClientAdapter {
+  final List<String> sent = <String>[];
+
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<Uint8List>? requestStream,
+    Future<void>? cancelFuture,
+  ) async {
+    sent.add(options.data as String);
+    return ResponseBody.fromBytes(
+      utf8.encode(
+        '<?xml version="1.0"?><methodResponse><params><param><value>'
+        '<i8>0</i8></value></param></params></methodResponse>',
+      ),
+      200,
+    );
+  }
+
+  @override
+  void close({bool force = false}) {}
+}
+
+Widget _wrap(Widget tab) => Scaffold(body: tab);
+
+final DateTime _now = DateTime(2026, 12, 9, 12);
+int _ago(Duration d) => _now.subtract(d).millisecondsSinceEpoch ~/ 1000;
+
+RtorrentFile _file(String path, {int priority = 1, int size = 100}) => RtorrentFile(
+      path: path,
+      sizeBytes: size,
+      sizeChunks: 1,
+      priority: priority,
+    );
+
+void main() {
+  group('Info', () {
+    testWidgets('shows six tiles with their values', (WidgetTester tester) async {
+      await pumpRt(
+        tester,
+        _wrap(
+          RtorrentInfoTab(
+            torrent: rtTorrent(
+              state: 1,
+              open: true,
+              active: true,
+              ratio: 70,
+              peersComplete: 14,
+              peersConnected: 52,
+            ),
+            times: RtorrentTimes(
+              addedAt: DateTime(2026, 12, 8).millisecondsSinceEpoch ~/ 1000,
+              startedAt: _ago(const Duration(hours: 2, minutes: 10)),
+            ),
+            now: _now,
+          ),
+        ),
+      );
+      for (final String s in <String>[
+        '0.07',
+        'Ratio',
+        '14 / 52',
+        'Seeds / peers',
+        'Normal',
+        'Priority',
+        'Uploaded',
+        '2h 10m',
+        'Active',
+        '8 Dec',
+        'Added',
+        'Save path',
+        '/downloads',
+        'Hash',
+        'HASH',
+      ]) {
+        expect(find.text(s), findsOneWidget, reason: s);
+      }
+    });
+
+    testWidgets('Active and Added are dashes when not known', (WidgetTester tester) async {
+      await pumpRt(
+        tester,
+        _wrap(RtorrentInfoTab(torrent: rtTorrent(), times: const RtorrentTimes(), now: _now)),
+      );
+      expect(find.text('-'), findsNWidgets(2));
+    });
+  });
+
+  group('Files', () {
+    testWidgets('folders come first, expanded, and a single file has none',
+        (WidgetTester tester) async {
+      await pumpRt(
+        tester,
+        _wrap(
+          RtorrentFilesTab(
+            instance: rtInstance,
+            hash: 'HASH',
+            detail: RtorrentDetail(
+              files: <RtorrentFile>[_file('README'), _file('casper/vmlinuz')],
+            ),
+          ),
+        ),
+      );
+      expect(
+        tester.getTopLeft(find.text('casper')).dy,
+        lessThan(tester.getTopLeft(find.text('README')).dy),
+      );
+      expect(find.text('vmlinuz'), findsOneWidget);
+      await tester.tap(find.text('casper'));
+      await tester.pumpAndSettle();
+      expect(find.text('vmlinuz'), findsNothing);
+    });
+
+    testWidgets('a folder pill sets every file below', (WidgetTester tester) async {
+      final _Recorder rec = _Recorder();
+      final Dio dio = Dio(BaseOptions(baseUrl: 'http://host:8000/'))..httpClientAdapter = rec;
+      await pumpRt(
+        tester,
+        _wrap(
+          RtorrentFilesTab(
+            instance: rtInstance,
+            hash: 'HASH',
+            detail: RtorrentDetail(
+              files: <RtorrentFile>[_file('d/a'), _file('d/b'), _file('x')],
+            ),
+          ),
+        ),
+        overrides: <Override>[
+          rtorrentApiProvider(rtInstance).overrideWith((Ref ref) async => RtorrentApi(dio)),
+        ],
+      );
+      await tester.tap(find.byTooltip('Priority for d'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('High').last);
+      await tester.pumpAndSettle();
+      expect(rec.sent.first, contains('system.multicall'));
+      expect(rec.sent.first, contains('HASH:f0'));
+      expect(rec.sent.first, contains('HASH:f1'));
+      expect(rec.sent.first, isNot(contains('HASH:f2')));
+    });
+
+    testWidgets('a mixed folder says Mixed', (WidgetTester tester) async {
+      await pumpRt(
+        tester,
+        _wrap(
+          RtorrentFilesTab(
+            instance: rtInstance,
+            hash: 'HASH',
+            detail: RtorrentDetail(
+              files: <RtorrentFile>[_file('d/a', priority: 2), _file('d/b', priority: 0)],
+            ),
+          ),
+        ),
+      );
+      expect(find.text('Mixed'), findsOneWidget);
+    });
+  });
+
+  group('Peers', () {
+    testWidgets('shows client and rates, and Unknown client when blank',
+        (WidgetTester tester) async {
+      await pumpRt(
+        tester,
+        _wrap(
+          const RtorrentPeersTab(
+            detail: RtorrentDetail(
+              peers: <RtorrentPeer>[
+                RtorrentPeer(address: '10.0.0.5', client: 'qBittorrent 5.0', downRate: 2048),
+                RtorrentPeer(address: '10.0.0.6'),
+              ],
+            ),
+          ),
+        ),
+      );
+      expect(find.text('qBittorrent 5.0'), findsOneWidget);
+      expect(find.text('Unknown client'), findsOneWidget);
+      expect(find.textContaining('2.0 KB/s'), findsOneWidget);
+    });
+  });
+
+  group('Trackers', () {
+    Future<void> pumpTracker(WidgetTester tester, RtorrentTracker t) => pumpRt(
+          tester,
+          _wrap(RtorrentTrackersTab(detail: RtorrentDetail(trackers: <RtorrentTracker>[t]), now: _now)),
+        );
+
+    testWidgets('a working tracker shows seeds, leechers and last announce',
+        (WidgetTester tester) async {
+      await pumpTracker(
+        tester,
+        RtorrentTracker(
+          url: 'http://t/a',
+          isEnabled: true,
+          seeds: 14,
+          leechers: 52,
+          successes: 3,
+          lastActivity: _ago(const Duration(minutes: 12)),
+        ),
+      );
+      expect(find.textContaining('Working'), findsOneWidget);
+      expect(find.textContaining('14 seeds · 52 leechers'), findsOneWidget);
+      expect(find.textContaining('Last announce 12m ago'), findsOneWidget);
+    });
+
+    testWidgets('a failing tracker says Failing', (WidgetTester tester) async {
+      await pumpTracker(tester, const RtorrentTracker(url: 'u', isEnabled: true, failures: 2));
+      expect(find.textContaining('Failing'), findsOneWidget);
+    });
+
+    testWidgets('a disabled tracker says Disabled', (WidgetTester tester) async {
+      await pumpTracker(tester, const RtorrentTracker(url: 'u'));
+      expect(find.textContaining('Disabled'), findsOneWidget);
+    });
+  });
+
+  testWidgets('each tab fits a small phone at large text', (WidgetTester tester) async {
+    final String long = 'x' * 160;
+    for (final Widget tab in <Widget>[
+      RtorrentInfoTab(torrent: rtTorrent(name: long), times: const RtorrentTimes(), now: _now),
+      RtorrentFilesTab(
+        instance: rtInstance,
+        hash: 'HASH',
+        detail: RtorrentDetail(files: <RtorrentFile>[_file('$long/$long')]),
+      ),
+      RtorrentPeersTab(
+        detail: RtorrentDetail(peers: <RtorrentPeer>[RtorrentPeer(address: long, client: long)]),
+      ),
+      RtorrentTrackersTab(
+        detail: RtorrentDetail(trackers: <RtorrentTracker>[RtorrentTracker(url: 'http://$long')]),
+        now: _now,
+      ),
+    ]) {
+      await pumpRt(tester, _wrap(tab), size: const Size(360, 780), textScale: 1.3);
+      expect(tester.takeException(), isNull);
+    }
+  });
+}
