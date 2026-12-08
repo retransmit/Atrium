@@ -47,9 +47,13 @@ class _RtorrentFilesTabState extends ConsumerState<RtorrentFilesTab> {
       } else {
         await api.setFilePriority(widget.hash, n.fileIndex!, priority);
       }
-      ref.invalidate(
-        rtorrentDetailProvider(RtorrentDetailArgs(widget.instance, widget.hash)),
-      );
+      // The user may have left the tab while this ran; the change went
+      // through, and the next poll shows it.
+      if (mounted) {
+        ref.invalidate(
+          rtorrentDetailProvider(RtorrentDetailArgs(widget.instance, widget.hash)),
+        );
+      }
     } catch (e) {
       messenger.showSnackBar(SnackBar(content: Text('Could not update: $e')));
     } finally {
@@ -95,6 +99,9 @@ class _RtorrentFilesTabState extends ConsumerState<RtorrentFilesTab> {
   }
 }
 
+/// Levels of indentation shown; deeper folders line up with the last one.
+const int _maxIndent = 5;
+
 class _Row extends StatelessWidget {
   const _Row({
     required this.node,
@@ -122,8 +129,10 @@ class _Row extends StatelessWidget {
     return InkWell(
       onTap: onToggle,
       child: Padding(
+        // Indentation stops growing past a few levels, so a deeply nested
+        // torrent still leaves room for the name and the pill.
         padding: EdgeInsets.fromLTRB(
-          Insets.lg + depth * 20.0,
+          Insets.lg + (depth < _maxIndent ? depth : _maxIndent) * 16.0,
           Insets.sm,
           Insets.sm,
           Insets.sm,

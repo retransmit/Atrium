@@ -188,4 +188,43 @@ void main() {
       expect(trackers, contains('t.scrape_complete='));
     });
   });
+
+  test('a transport failure is not remembered as an empty method list', () async {
+    final _QueueAdapter rpc = _QueueAdapter(<String>[_strings(<String>['d.load_date'])]);
+    int calls = 0;
+    final Dio dio = Dio(BaseOptions(baseUrl: 'http://host:8000/'))
+      ..httpClientAdapter = _FailFirst(rpc, () => calls++);
+    final RtorrentApi api = RtorrentApi(dio);
+    expect(await api.methods(), isEmpty);
+    expect(await api.methods(), contains('d.load_date'));
+  });
+}
+
+/// Fails the first request at the transport level, then hands over to [inner].
+class _FailFirst implements HttpClientAdapter {
+  _FailFirst(this.inner, this.onCall);
+
+  final HttpClientAdapter inner;
+  final void Function() onCall;
+  bool _failed = false;
+
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<Uint8List>? requestStream,
+    Future<void>? cancelFuture,
+  ) async {
+    onCall();
+    if (!_failed) {
+      _failed = true;
+      throw DioException.connectionError(
+        requestOptions: options,
+        reason: 'down',
+      );
+    }
+    return inner.fetch(options, requestStream, cancelFuture);
+  }
+
+  @override
+  void close({bool force = false}) {}
 }

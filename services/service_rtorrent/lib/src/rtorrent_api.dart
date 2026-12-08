@@ -75,27 +75,34 @@ class RtorrentApi {
     return RtorrentGlobal.fromRows(result);
   }
 
-  Set<String>? _methods;
+  Future<Set<String>>? _methods;
 
   /// Every command this rTorrent knows, fetched once per connection.
   ///
   /// Used to ask for optional values only where they exist: an unknown command
   /// faults the whole call it is in. `system.methodExist` is not defined on
-  /// rTorrent (0.16.22 answers -506), so the full list is the probe. A server
-  /// that will not list them counts as knowing nothing optional.
-  Future<Set<String>> methods() async {
-    final Set<String>? cached = _methods;
-    if (cached != null) return cached;
-    Set<String> out;
+  /// rTorrent (0.16.22 answers -506), so the full list is the probe.
+  ///
+  /// The pending fetch is shared, so screens asking at once send one request.
+  /// A server that answers with a fault genuinely will not list them, and
+  /// counts as knowing nothing optional for good; a transport failure is only
+  /// a bad moment, so it is not remembered and the next call asks again.
+  Future<Set<String>> methods() => _methods ??= _fetchMethods();
+
+  Future<Set<String>> _fetchMethods() async {
     try {
       final Object? result = await _call('system.listMethods', <Object?>[]);
-      out = result is List<Object?>
+      return result is List<Object?>
           ? <String>{for (final Object? m in result) '$m'}
           : <String>{};
+    } on NetworkServerException catch (e) {
+      // _call reports an XML-RPC fault as a server error with status 200.
+      if (e.status != 200) _methods = null;
+      return <String>{};
     } on NetworkException {
-      out = <String>{};
+      _methods = null;
+      return <String>{};
     }
-    return _methods = out;
   }
 
   /// When the torrent was added and last started, asking only for what the

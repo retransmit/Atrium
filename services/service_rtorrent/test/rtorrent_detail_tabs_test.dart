@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -12,6 +13,10 @@ import 'support/rt_fixtures.dart';
 import 'support/rt_harness.dart';
 
 class _Recorder implements HttpClientAdapter {
+  _Recorder({this.gate});
+
+  /// When set, every answer waits for it.
+  final Future<void>? gate;
   final List<String> sent = <String>[];
 
   @override
@@ -21,6 +26,7 @@ class _Recorder implements HttpClientAdapter {
     Future<void>? cancelFuture,
   ) async {
     sent.add(options.data as String);
+    if (gate != null) await gate;
     return ResponseBody.fromBytes(
       utf8.encode(
         '<?xml version="1.0"?><methodResponse><params><param><value>'
@@ -246,5 +252,67 @@ void main() {
       await pumpRt(tester, _wrap(tab), size: const Size(360, 780), textScale: 1.3);
       expect(tester.takeException(), isNull);
     }
+  });
+
+  testWidgets('a deep folder tree fits a small phone at large text', (WidgetTester tester) async {
+    final String deep = List<String>.generate(14, (int i) => 'folder$i').join('/');
+    await pumpRt(
+      tester,
+      _wrap(
+        RtorrentFilesTab(
+          instance: rtInstance,
+          hash: 'HASH',
+          detail: RtorrentDetail(files: <RtorrentFile>[_file('$deep/file.bin')]),
+        ),
+      ),
+      size: const Size(360, 780),
+      textScale: 1.3,
+    );
+    // Open every folder down to the file.
+    for (int i = 1; i < 14; i++) {
+      // The list builds lazily, so scroll the row into being first.
+      await tester.scrollUntilVisible(find.text('folder$i'), 200);
+      await tester.ensureVisible(find.text('folder$i'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('folder$i'));
+      await tester.pumpAndSettle();
+    }
+    await tester.scrollUntilVisible(find.text('file.bin'), 200);
+    expect(find.text('file.bin'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('leaving the tab mid-update shows no false error', (WidgetTester tester) async {
+    final Completer<void> gate = Completer<void>();
+    final _Recorder rec = _Recorder(gate: gate.future);
+    final Dio dio = Dio(BaseOptions(baseUrl: 'http://host:8000/'))..httpClientAdapter = rec;
+    final ValueNotifier<bool> show = ValueNotifier<bool>(true);
+    await pumpRt(
+      tester,
+      Scaffold(
+        body: ValueListenableBuilder<bool>(
+          valueListenable: show,
+          builder: (BuildContext context, bool on, Widget? _) => on
+              ? RtorrentFilesTab(
+                  instance: rtInstance,
+                  hash: 'HASH',
+                  detail: RtorrentDetail(files: <RtorrentFile>[_file('x')]),
+                )
+              : const SizedBox.shrink(),
+        ),
+      ),
+      overrides: <Override>[
+        rtorrentApiProvider(rtInstance).overrideWith((Ref ref) async => RtorrentApi(dio)),
+      ],
+    );
+    await tester.tap(find.byTooltip('Priority for x'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('High').last);
+    await tester.pump();
+    show.value = false;
+    await tester.pump();
+    gate.complete();
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Could not update'), findsNothing);
   });
 }
