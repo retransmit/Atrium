@@ -18,7 +18,6 @@ Future<int?> showRtorrentSpeedDialog(
 }) {
   return showDialog<int>(
     context: context,
-    useRootNavigator: true,
     builder: (BuildContext context) => _SpeedDialogContent(
       title: title,
       currentBytesPerSec: currentBytesPerSec,
