@@ -13,6 +13,8 @@ RtorrentRowActions _noop() => RtorrentRowActions(
       onRecheck: () {},
       onReannounce: () {},
       onPriority: () {},
+      onLabel: () {},
+      onSetLocation: () {},
     );
 
 Widget _row(RtorrentTorrent t, {RtorrentRowPosition p = RtorrentRowPosition.only}) =>
@@ -97,5 +99,40 @@ void main() {
       textScale: 1.3,
     );
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('row menu offers Label and Set location', (WidgetTester tester) async {
+    int label = 0;
+    int location = 0;
+    await pumpRt(
+      tester,
+      Scaffold(
+        body: RtorrentTorrentRow(
+          torrent: rtSeeding(),
+          position: RtorrentRowPosition.only,
+          onTap: () {},
+          actions: RtorrentRowActions(
+            onStartStop: () {},
+            onClose: () {},
+            onRemove: () {},
+            onRecheck: () {},
+            onReannounce: () {},
+            onPriority: () {},
+            onLabel: () => label++,
+            onSetLocation: () => location++,
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.byTooltip('Torrent actions'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Label'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Torrent actions'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Set location'));
+    await tester.pumpAndSettle();
+    expect(label, 1);
+    expect(location, 1);
   });
 }

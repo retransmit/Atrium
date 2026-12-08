@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import 'models/rtorrent_torrent.dart';
+import 'rtorrent_actions.dart';
 import 'rtorrent_add_sheet.dart';
 import 'rtorrent_api.dart';
 import 'rtorrent_detail_screen.dart';
@@ -189,65 +190,13 @@ class _RtorrentHomeState extends ConsumerState<RtorrentHome> {
   }
 
   Future<void> _confirmRemove(RtorrentTorrent t) async {
-    final bool? go = await showDialog<bool>(
-      context: context,
-      builder: (BuildContext context) => AlertDialog(
-        title: const Text('Remove torrent'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: <Widget>[
-            Text(t.name),
-            const SizedBox(height: Insets.md),
-            // Said plainly because it is the one place rTorrent differs from
-            // every other client Atrium talks to: there is no delete-with-data.
-            Text(
-              'rTorrent cannot delete the downloaded files. They stay in\n'
-              '${t.directory}\n'
-              'until you remove them on the server.',
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
-          ],
-        ),
-        actions: <Widget>[
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(context).pop(true),
-            child: const Text('Remove'),
-          ),
-        ],
-      ),
-    );
-    if (go != true) return;
+    if (!await confirmRtorrentRemove(context, t)) return;
     await _run((RtorrentApi api) => api.erase(t.hash));
   }
 
   Future<void> _pickPriority(RtorrentTorrent t) async {
-    final int? priority = await showDialog<int>(
-      context: context,
-      builder: (BuildContext context) => SimpleDialog(
-        title: const Text('Priority'),
-        children: <Widget>[
-          for (final (int value, String label) in const <(int, String)>[
-            (0, 'Off'),
-            (1, 'Low'),
-            (2, 'Normal'),
-            (3, 'High'),
-          ])
-            ListTile(
-              selected: value == t.priority,
-              title: Text(label),
-              trailing:
-                  value == t.priority ? const Icon(Icons.check) : null,
-              onTap: () => Navigator.of(context).pop(value),
-            ),
-        ],
-      ),
-    );
-    if (priority == null || priority == t.priority) return;
+    final int? priority = await pickRtorrentPriority(context, t.priority);
+    if (priority == null) return;
     await _run((RtorrentApi api) => api.setPriority(t.hash, priority));
   }
 
@@ -416,6 +365,15 @@ class _RtorrentHomeState extends ConsumerState<RtorrentHome> {
                   onReannounce: () =>
                       _run((RtorrentApi api) => api.reannounce(t.hash)),
                   onPriority: () => _pickPriority(t),
+                  onLabel: () =>
+                      runRtorrentLabel(context, ref, widget.instance, t, _run),
+                  onSetLocation: () => runRtorrentSetLocation(
+                    context,
+                    ref,
+                    widget.instance,
+                    t,
+                    _run,
+                  ),
                 ),
               );
             },

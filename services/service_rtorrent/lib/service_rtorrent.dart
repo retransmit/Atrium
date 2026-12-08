@@ -6,6 +6,7 @@ library;
 export 'src/models/rtorrent_detail.dart';
 export 'src/models/rtorrent_times.dart';
 export 'src/models/rtorrent_torrent.dart';
+export 'src/rtorrent_actions.dart';
 export 'src/rtorrent_add_sheet.dart';
 export 'src/rtorrent_api.dart';
 export 'src/rtorrent_detail_screen.dart';
