@@ -244,11 +244,15 @@ class _RtorrentHomeState extends ConsumerState<RtorrentHome> {
           child: const Icon(Icons.add),
         ),
         body: EasyRefresh(
-          header: const ClassicHeader(),
+          // The indicator is drawn at the locator under the app bar, where the
+          // pull opens its gap. Left in its default spot it painted over the
+          // toolbar while the gap opened lower down.
+          header: const ClassicHeader(position: IndicatorPosition.locator),
           onRefresh: () async => _refresh(),
           child: CustomScrollView(
             slivers: <Widget>[
               _appBar(),
+              const HeaderLocator.sliver(),
               // Polls reload the list every few seconds. Keeping the data on
               // screen while they do stops the body (and the speed graph's
               // history, which lives only while the tiles are mounted) from

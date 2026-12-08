@@ -74,6 +74,20 @@ void main() {
     expect(tester.widget<TabBar>(find.byType(TabBar)).isScrollable, isFalse);
   });
 
+  testWidgets('the refresh indicator sits under the app bar', (WidgetTester tester) async {
+    await pumpRt(
+      tester,
+      const RtorrentHome(instance: rtInstance),
+      overrides: rtOverrides(torrents: <RtorrentTorrent>[rtSeeding(name: 'a')]),
+    );
+    final EasyRefresh refresh = tester.widget<EasyRefresh>(find.byType(EasyRefresh));
+    expect(refresh.header!.position, IndicatorPosition.locator);
+    final List<Widget> slivers =
+        tester.widget<CustomScrollView>(find.byType(CustomScrollView)).slivers;
+    expect(slivers[0], isA<SliverAppBar>());
+    expect(slivers[1], isA<HeaderLocator>());
+  });
+
   testWidgets('no torrents shows the empty state', (WidgetTester tester) async {
     await pumpRt(tester, const RtorrentHome(instance: rtInstance), overrides: rtOverrides());
     expect(find.text('No torrents'), findsOneWidget);
