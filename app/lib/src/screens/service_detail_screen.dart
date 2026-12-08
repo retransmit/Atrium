@@ -138,6 +138,15 @@ class _ServiceDetailScreenState extends ConsumerState<ServiceDetailScreen> {
         ),
       );
     }
+    if (instance.kind == ServiceKind.rtorrent) {
+      return RtorrentHome(
+        instance: instance,
+        drawer: ServicesDrawer(
+          instances: ref.watch(activeInstancesProvider),
+          profile: ref.watch(activeProfileProvider),
+        ),
+      );
+    }
     if (instance.kind == ServiceKind.transmission) {
       return TransmissionHome(
         instance: instance,
@@ -400,7 +409,8 @@ class _ServiceDetailScreenState extends ConsumerState<ServiceDetailScreen> {
       ServiceKind.deluge => DelugeHome(instance: instance),
       // Owns its own scaffold, handled above.
       ServiceKind.transmission => const SizedBox.shrink(),
-      ServiceKind.rtorrent => RtorrentHome(instance: instance),
+      // Owns its own scaffold, handled above.
+      ServiceKind.rtorrent => const SizedBox.shrink(),
       ServiceKind.glances => GlancesHome(instance: instance),
       ServiceKind.beszel => BeszelHome(instance: instance),
       ServiceKind.dashdot => DashdotHome(instance: instance),

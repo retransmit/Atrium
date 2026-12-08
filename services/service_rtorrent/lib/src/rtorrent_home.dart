@@ -1,7 +1,9 @@
 import 'package:core_models/core_models.dart';
+import 'package:core_router/core_router.dart';
 import 'package:core_ui/core_ui.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:progress_indicator_m3e/progress_indicator_m3e.dart';
 
 import 'models/rtorrent_detail.dart';
@@ -13,20 +15,93 @@ import 'rtorrent_format.dart';
 import 'rtorrent_providers.dart';
 import 'rtorrent_speed_dialog.dart';
 
-/// rTorrent's per-instance UI: the torrent list plus global controls.
+/// rTorrent's per-instance screen: the torrent list plus global controls.
 ///
-/// No tabs: rTorrent keeps finished torrents in the same view as running ones,
-/// so there is no separate history to show.
+/// Owns its whole scaffold (app bar, search, Add button) rather than sitting
+/// inside the shell's generic one, so the list can have a large title and,
+/// later, its own bottom bar.
 class RtorrentHome extends ConsumerStatefulWidget {
-  const RtorrentHome({required this.instance, super.key});
+  const RtorrentHome({required this.instance, this.drawer, super.key});
 
   final Instance instance;
+
+  /// The app's services drawer. The shell passes it; tests leave it out.
+  final Widget? drawer;
 
   @override
   ConsumerState<RtorrentHome> createState() => _RtorrentHomeState();
 }
 
 class _RtorrentHomeState extends ConsumerState<RtorrentHome> {
+  final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
+  final TextEditingController _search = TextEditingController();
+  bool _searching = false;
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
+  void _setQuery(String query) {
+    ref
+        .read(rtorrentFilterProvider(widget.instance).notifier)
+        .update((RtorrentFilter f) => f.copyWith(query: query));
+  }
+
+  void _closeSearch() {
+    _search.clear();
+    _setQuery('');
+    setState(() => _searching = false);
+  }
+
+  void _onBack() {
+    final ScaffoldState? scaffold = _scaffoldKey.currentState;
+    if (scaffold?.isDrawerOpen ?? false) {
+      scaffold!.closeDrawer();
+      return;
+    }
+    if (_searching) {
+      _closeSearch();
+      return;
+    }
+    context.goNamed(AtriumRoutes.dashboardName);
+  }
+
+  Widget _appBar() {
+    if (_searching) {
+      return SliverAppBar(
+        pinned: true,
+        automaticallyImplyLeading: false,
+        leading: IconButton(
+          tooltip: 'Close search',
+          icon: const Icon(Icons.arrow_back),
+          onPressed: _closeSearch,
+        ),
+        title: TextField(
+          controller: _search,
+          autofocus: true,
+          decoration: const InputDecoration(
+            hintText: 'Search torrents',
+            border: InputBorder.none,
+          ),
+          onChanged: _setQuery,
+        ),
+      );
+    }
+    return SliverAppBar.large(
+      title: Text(widget.instance.name),
+      actions: <Widget>[
+        IconButton(
+          tooltip: 'Search',
+          icon: const Icon(Icons.search),
+          onPressed: () => setState(() => _searching = true),
+        ),
+        _SortButton(instance: widget.instance),
+      ],
+    );
+  }
+
   void _refresh() {
     // The raw provider owns the fetch; invalidating only the derived filtered
     // one would re-filter stale data without going back to the server.
@@ -128,58 +203,100 @@ class _RtorrentHomeState extends ConsumerState<RtorrentHome> {
   Widget build(BuildContext context) {
     final AsyncValue<List<RtorrentTorrent>> torrents =
         ref.watch(rtorrentTorrentsProvider(widget.instance));
-    return AsyncValueView<List<RtorrentTorrent>>(
-      value: torrents,
-      onRetry: _refresh,
-      data: (List<RtorrentTorrent> list) {
-        return EasyRefresh(
+    return PopScope<Object?>(
+      canPop: false,
+      onPopInvokedWithResult: (bool didPop, Object? result) {
+        if (!didPop) _onBack();
+      },
+      child: Scaffold(
+        key: _scaffoldKey,
+        drawerEdgeDragWidth: widget.drawer != null ? 32 : null,
+        drawer: widget.drawer,
+        floatingActionButton: FloatingActionButton(
+          tooltip: 'Add torrent',
+          onPressed: () => showRtorrentAddSheet(context, widget.instance),
+          child: const Icon(Icons.add),
+        ),
+        body: EasyRefresh(
           header: const ClassicHeader(),
           onRefresh: () async => _refresh(),
-          child: ListView(
-            padding: Insets.page,
-            children: <Widget>[
-              _GlobalSummary(
-                instance: widget.instance,
-                onAdd: () => showRtorrentAddSheet(context, widget.instance),
-                onSetDown: (int bytesPerSec) =>
-                    _run((RtorrentApi api) => api.setDownLimit(bytesPerSec)),
-                onSetUp: (int bytesPerSec) =>
-                    _run((RtorrentApi api) => api.setUpLimit(bytesPerSec)),
-              ),
-              const SizedBox(height: Insets.md),
-              _FilterBar(instance: widget.instance),
-              const SizedBox(height: Insets.sm),
-              if (list.isEmpty)
-                const Padding(
-                  padding: EdgeInsets.only(top: Insets.xl),
-                  child: EmptyView(
-                    icon: Icons.download_done_outlined,
-                    title: 'No torrents',
-                    message: 'Nothing here yet. Use Add to start one.',
+          child: CustomScrollView(
+            slivers: <Widget>[
+              _appBar(),
+              ...torrents.when(
+                data: (List<RtorrentTorrent> list) => <Widget>[
+                  SliverPadding(
+                    padding: Insets.page,
+                    sliver: SliverList.list(children: _content(list)),
                   ),
-                )
-              else
-                for (final RtorrentTorrent t in list)
-                  _TorrentRow(
-                    torrent: t,
-                    onTap: () => _openDetail(t),
-                    onStartStop: () => _run(
-                      (RtorrentApi api) =>
-                          t.state == 0 ? api.start(t.hash) : api.stop(t.hash),
+                ],
+                loading: () => <Widget>[
+                  SliverFillRemaining(
+                    hasScrollBody: false,
+                    child: AsyncValueView<List<RtorrentTorrent>>(
+                      value: torrents,
+                      onRetry: _refresh,
+                      data: (_) => const SizedBox.shrink(),
                     ),
-                    onClose: () => _run((RtorrentApi api) => api.close(t.hash)),
-                    onRemove: () => _confirmRemove(t),
-                    onRecheck: () =>
-                        _run((RtorrentApi api) => api.recheck(t.hash)),
-                    onReannounce: () =>
-                        _run((RtorrentApi api) => api.reannounce(t.hash)),
-                    onPriority: () => _pickPriority(t),
                   ),
+                ],
+                error: (Object e, StackTrace s) => <Widget>[
+                  SliverFillRemaining(
+                    hasScrollBody: false,
+                    child: AsyncValueView<List<RtorrentTorrent>>(
+                      value: torrents,
+                      onRetry: _refresh,
+                      data: (_) => const SizedBox.shrink(),
+                    ),
+                  ),
+                ],
+              ),
             ],
           ),
-        );
-      },
+        ),
+      ),
     );
+  }
+
+  List<Widget> _content(List<RtorrentTorrent> list) {
+    return <Widget>[
+      _GlobalSummary(
+        instance: widget.instance,
+        onAdd: () => showRtorrentAddSheet(context, widget.instance),
+        onSetDown: (int bytesPerSec) =>
+            _run((RtorrentApi api) => api.setDownLimit(bytesPerSec)),
+        onSetUp: (int bytesPerSec) =>
+            _run((RtorrentApi api) => api.setUpLimit(bytesPerSec)),
+      ),
+      const SizedBox(height: Insets.md),
+      _FilterBar(instance: widget.instance),
+      const SizedBox(height: Insets.sm),
+      if (list.isEmpty)
+        const Padding(
+          padding: EdgeInsets.only(top: Insets.xl),
+          child: EmptyView(
+            icon: Icons.download_done_outlined,
+            title: 'No torrents',
+            message: 'Nothing here yet. Use Add to start one.',
+          ),
+        )
+      else
+        for (final RtorrentTorrent t in list)
+          _TorrentRow(
+            torrent: t,
+            onTap: () => _openDetail(t),
+            onStartStop: () => _run(
+              (RtorrentApi api) =>
+                  t.state == 0 ? api.start(t.hash) : api.stop(t.hash),
+            ),
+            onClose: () => _run((RtorrentApi api) => api.close(t.hash)),
+            onRemove: () => _confirmRemove(t),
+            onRecheck: () => _run((RtorrentApi api) => api.recheck(t.hash)),
+            onReannounce: () =>
+                _run((RtorrentApi api) => api.reannounce(t.hash)),
+            onPriority: () => _pickPriority(t),
+          ),
+    ];
   }
 }
 
@@ -455,23 +572,19 @@ class _FilterBar extends ConsumerWidget {
             ),
           ),
         ],
-        const SizedBox(height: Insets.xs),
-        Row(
-          children: <Widget>[
-            const Icon(Icons.sort, size: 18),
-            const SizedBox(width: Insets.xs),
-            Expanded(child: _SortMenu(instance: instance)),
-          ],
-        ),
       ],
     );
   }
 }
 
-class _SortMenu extends ConsumerWidget {
-  const _SortMenu({required this.instance});
+/// Sort field and direction, as one app-bar menu: the fields as checked items,
+/// then a direction toggle.
+class _SortButton extends ConsumerWidget {
+  const _SortButton({required this.instance});
 
   final Instance instance;
+
+  static const String _direction = 'direction';
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -479,36 +592,37 @@ class _SortMenu extends ConsumerWidget {
         ref.watch(rtorrentSortFieldProvider(instance));
     final bool descending =
         ref.watch(rtorrentSortDescendingProvider(instance));
-    return Row(
-      children: <Widget>[
-        Expanded(
-          child: DropdownButton<RtorrentSortField>(
-            isExpanded: true,
-            value: field,
-            underline: const SizedBox.shrink(),
-            items: <DropdownMenuItem<RtorrentSortField>>[
-              for (final RtorrentSortField f in RtorrentSortField.values)
-                DropdownMenuItem<RtorrentSortField>(
-                  value: f,
-                  child: Text(f.displayName),
-                ),
-            ],
-            onChanged: (RtorrentSortField? f) {
-              if (f != null) {
-                ref.read(rtorrentSortFieldProvider(instance).notifier).state =
-                    f;
-              }
-            },
+    return PopupMenuButton<Object>(
+      tooltip: 'Sort',
+      icon: const Icon(Icons.sort),
+      useRootNavigator: true,
+      itemBuilder: (BuildContext context) => <PopupMenuEntry<Object>>[
+        for (final RtorrentSortField f in RtorrentSortField.values)
+          CheckedPopupMenuItem<Object>(
+            value: f,
+            checked: f == field,
+            child: Text(f.displayName),
+          ),
+        const PopupMenuDivider(),
+        PopupMenuItem<Object>(
+          value: _direction,
+          child: ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: Icon(
+              descending ? Icons.arrow_downward : Icons.arrow_upward,
+            ),
+            title: Text(descending ? 'Descending' : 'Ascending'),
           ),
         ),
-        IconButton(
-          tooltip: descending ? 'Descending' : 'Ascending',
-          icon: Icon(descending ? Icons.arrow_downward : Icons.arrow_upward),
-          onPressed: () => ref
-              .read(rtorrentSortDescendingProvider(instance).notifier)
-              .state = !descending,
-        ),
       ],
+      onSelected: (Object value) {
+        if (value is RtorrentSortField) {
+          ref.read(rtorrentSortFieldProvider(instance).notifier).state = value;
+        } else if (value == _direction) {
+          ref.read(rtorrentSortDescendingProvider(instance).notifier).state =
+              !descending;
+        }
+      },
     );
   }
 }
