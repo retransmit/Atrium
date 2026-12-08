@@ -8,6 +8,13 @@ import '../models/technitium_settings.dart';
 import '../technitium_api.dart';
 import '../technitium_providers.dart';
 
+/// Maximum number of characters shown in the inline log preview.
+///
+/// The whole preview is one `SelectableText`, so an unbounded string costs a
+/// single enormous text layout. Technitium caps the download at 1 MiB, which
+/// is still far more than a phone can lay out comfortably.
+const int _maxLogPreviewChars = 20000;
+
 /// Server log files & query logging configuration screen.
 class TechnitiumLogsScreen extends ConsumerWidget {
   const TechnitiumLogsScreen({
@@ -31,14 +38,37 @@ class TechnitiumLogsScreen extends ConsumerWidget {
       content = 'Failed to load log: $e';
     }
     if (!context.mounted) return;
+    final bool truncated = content.length > _maxLogPreviewChars;
+    final String preview = truncated
+        ? content.substring(content.length - _maxLogPreviewChars)
+        : content;
     await showDialog<void>(
       context: context,
       builder: (BuildContext ctx) => AlertDialog(
         title: Text(fileName),
-        content: SingleChildScrollView(
-          child: SelectableText(
-            content.isEmpty ? '(empty log file)' : content,
-            style: Theme.of(ctx).textTheme.bodySmall,
+        content: SizedBox(
+          width: 560,
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                if (truncated) ...<Widget>[
+                  Text(
+                    'Showing the last ${_maxLogPreviewChars ~/ 1000}k '
+                    'characters.',
+                    style: Theme.of(ctx).textTheme.labelSmall?.copyWith(
+                          color: Theme.of(ctx).colorScheme.onSurfaceVariant,
+                        ),
+                  ),
+                  const SizedBox(height: Insets.sm),
+                ],
+                SelectableText(
+                  preview.isEmpty ? '(empty log file)' : preview,
+                  style: Theme.of(ctx).textTheme.bodySmall,
+                ),
+              ],
+            ),
           ),
         ),
         actions: <Widget>[

@@ -121,6 +121,61 @@ void main() {
       ]);
     });
 
+    test('importBlockedZones posts comma-separated blockedZones', () async {
+      final Dio dio = Dio()
+        ..httpClientAdapter = _MockAdapter((RequestOptions opt) {
+          expect(opt.path, 'api/blocked/import');
+          // Technitium splits this field on commas and ignores any other name,
+          // so a newline-separated `domains` field imports nothing.
+          expect(opt.data, <String, dynamic>{
+            'blockedZones': 'ads.example.com,tracker.example.com',
+          });
+          return _json(<String, dynamic>{'status': 'ok'});
+        });
+
+      final TechnitiumApi api = TechnitiumApi(dio);
+      await api.importBlockedZones(<String>[
+        'ads.example.com',
+        'tracker.example.com',
+      ]);
+    });
+
+    test('importAllowedZones posts comma-separated allowedZones', () async {
+      final Dio dio = Dio()
+        ..httpClientAdapter = _MockAdapter((RequestOptions opt) {
+          expect(opt.path, 'api/allowed/import');
+          expect(opt.data, <String, dynamic>{
+            'allowedZones': 'cdn.example.com,api.example.com',
+          });
+          return _json(<String, dynamic>{'status': 'ok'});
+        });
+
+      final TechnitiumApi api = TechnitiumApi(dio);
+      await api.importAllowedZones(<String>[
+        'cdn.example.com',
+        'api.example.com',
+      ]);
+    });
+
+    test('downloadLog sends a small MiB limit, not a line count', () async {
+      final Dio dio = Dio()
+        ..httpClientAdapter = _MockAdapter((RequestOptions opt) {
+          expect(opt.path, 'api/logs/download');
+          // Technitium reads `limit` in MiB; 200 would be a 200 MiB download.
+          expect(opt.queryParameters['limit'], 1);
+          return ResponseBody.fromString(
+            'log line',
+            200,
+            headers: <String, List<String>>{
+              Headers.contentTypeHeader: <String>['text/plain'],
+            },
+          );
+        });
+
+      final TechnitiumApi api = TechnitiumApi(dio);
+      expect(await api.downloadLog('server.log'), 'log line');
+    });
+
     test('listBlockedZones parses api/blocked/export plain text', () async {
       final Dio dio = Dio()
         ..httpClientAdapter = _MockAdapter((RequestOptions opt) {

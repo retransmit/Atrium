@@ -30,6 +30,20 @@ class _TechnitiumBlockListsScreenState
   TechnitiumActions get _actions =>
       ref.read(technitiumActionsProvider(_instance));
 
+  /// Waits for the post-save settings reload to land.
+  ///
+  /// `updateSettings` invalidates the provider but does not await the reload,
+  /// so Riverpod keeps serving the previous value. Clearing the busy flag
+  /// before the fresh settings arrive lets a second edit build on that stale
+  /// snapshot and undo the first one.
+  Future<void> _awaitSettingsReload() async {
+    try {
+      await ref.read(technitiumSettingsProvider(_instance).future);
+    } on Object {
+      // Surfaced through the provider's error state.
+    }
+  }
+
   Future<void> _saveUrls(List<String> urls, int intervalHours) async {
     if (_saving) return;
     setState(() => _saving = true);
@@ -38,6 +52,7 @@ class _TechnitiumBlockListsScreenState
         'blockListUrls': urls.isEmpty ? 'false' : urls.join(','),
         'blockListUpdateIntervalHours': intervalHours,
       });
+      await _awaitSettingsReload();
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Block lists updated')),

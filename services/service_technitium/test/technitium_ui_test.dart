@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:ui' as ui;
 
@@ -41,6 +42,25 @@ class _RecordingActions extends TechnitiumActions {
     calls.add('deleteBlockedZone($domain)');
   }
 }
+
+/// Captures the parameters the DNS settings screen submits.
+class _RecordingSettingsActions extends TechnitiumActions {
+  _RecordingSettingsActions()
+      : super(_sharedContainer.read(_refProvider), technitiumTestInstance);
+
+  Map<String, dynamic>? lastParams;
+
+  @override
+  Future<void> updateSettings(Map<String, dynamic> params) async {
+    lastParams = params;
+  }
+}
+
+/// Hands out a real [Ref] for tests that need a `TechnitiumActions` whose
+/// methods are all overridden.
+final ProviderContainer _sharedContainer = ProviderContainer();
+
+final Provider<Ref> _refProvider = Provider<Ref>((Ref ref) => ref);
 
 Future<void> _loadRealFontsIfCapturing() async {
   if (!Platform.environment.containsKey('TECHNITIUM_SCREENSHOTS_DIR')) return;
@@ -368,6 +388,127 @@ void main() {
     await tester.tap(find.text('Retry'));
     await tester.pumpAndSettle();
     expect(find.text('recovered.example.com'), findsOneWidget);
+  });
+
+  testWidgets('DNS settings keeps host (ip) forwarders intact on save', (
+    WidgetTester tester,
+  ) async {
+    final _RecordingSettingsActions actions = _RecordingSettingsActions();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          technitiumSettingsProvider(technitiumTestInstance).overrideWith(
+            (_) async => const TechnitiumSettings(
+              dnsServerDomain: 'dns.example.com',
+              forwarders: <String>['cloudflare-dns.com (1.1.1.1)'],
+            ),
+          ),
+          technitiumActionsProvider(
+            technitiumTestInstance,
+          ).overrideWith((Ref ref) => actions),
+        ],
+        child: const MaterialApp(
+          home: TechnitiumDnsSettingsScreen(instance: technitiumTestInstance),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+
+    // Splitting on whitespace turned this into `cloudflare-dns.com,(1.1.1.1)`,
+    // which the server reads as two forwarders and drops the bootstrap IP.
+    expect(actions.lastParams?['forwarders'], 'cloudflare-dns.com (1.1.1.1)');
+    expect(actions.lastParams?['dnsServerDomain'], 'dns.example.com');
+  });
+
+  testWidgets('DNS settings Save is disabled until settings load', (
+    WidgetTester tester,
+  ) async {
+    final _RecordingSettingsActions actions = _RecordingSettingsActions();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          // Never completes: the screen stays in its loading state.
+          technitiumSettingsProvider(technitiumTestInstance).overrideWith(
+            (Ref ref) async {
+              await Completer<void>().future;
+              return const TechnitiumSettings();
+            },
+          ),
+          technitiumActionsProvider(
+            technitiumTestInstance,
+          ).overrideWith((Ref ref) => actions),
+        ],
+        child: const MaterialApp(
+          home: TechnitiumDnsSettingsScreen(instance: technitiumTestInstance),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    final TextButton saveButton = tester.widget<TextButton>(
+      find.ancestor(of: find.text('Save'), matching: find.byType(TextButton)),
+    );
+    expect(saveButton.onPressed, isNull);
+    expect(actions.lastParams, isNull);
+  });
+
+  testWidgets('Zones tab pages past the first server page', (
+    WidgetTester tester,
+  ) async {
+    // The server reports two pages; before the pager existed the tab could
+    // only ever render page 1, so page 2 zones were unreachable.
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          technitiumZonesProvider(technitiumTestInstance).overrideWith(
+            (Ref ref) async {
+              final int page = ref.watch(
+                technitiumZonesPageProvider(technitiumTestInstance),
+              );
+              return TechnitiumZonePage(
+                pageNumber: page,
+                totalPages: 2,
+                totalZones: 2,
+                zones: <TechnitiumZone>[
+                  TechnitiumZone(
+                    name: 'page$page.example.com',
+                    type: 'Primary',
+                    dnssecStatus: 'Signed',
+                  ),
+                ],
+              );
+            },
+          ),
+        ],
+        child: const MaterialApp(
+          home: Scaffold(
+            body: TechnitiumZonesTab(instance: technitiumTestInstance),
+          ),
+        ),
+      ),
+    );
+
+    await tester.pumpAndSettle();
+    expect(find.text('page1.example.com'), findsOneWidget);
+    expect(find.textContaining('Page 1 of 2'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Next page'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('page2.example.com'), findsOneWidget);
+    expect(find.textContaining('Page 2 of 2'), findsOneWidget);
+
+    // The next control is disabled on the last page.
+    final IconButton next = tester.widget<IconButton>(
+      find.ancestor(
+        of: find.byIcon(Icons.chevron_right),
+        matching: find.byType(IconButton),
+      ),
+    );
+    expect(next.onPressed, isNull);
   });
 
   testWidgets('Query detail modal scrolls without overflow on short landscape',

@@ -53,7 +53,7 @@ class _TechnitiumBlockingModeScreenState
   }
 
   Future<void> _save() async {
-    if (_saving) return;
+    if (_saving || !_initialized) return;
     setState(() => _saving = true);
     try {
       final int ttl = int.tryParse(_ttlController.text.trim()) ?? 30;
@@ -97,13 +97,15 @@ class _TechnitiumBlockingModeScreenState
     final ColorScheme cs = theme.colorScheme;
     final AsyncValue<TechnitiumSettings> settingsAsync =
         ref.watch(technitiumSettingsProvider(_instance));
+    // Seed before the AppBar reads `_initialized`; the body builds too late.
+    settingsAsync.whenData(_syncFromSettings);
 
     return Scaffold(
       appBar: AppBar(
         title: const Text('Blocking mode'),
         actions: <Widget>[
           TextButton(
-            onPressed: _saving ? null : _save,
+            onPressed: _saving || !_initialized ? null : _save,
             child: _saving
                 ? const SizedBox(
                     width: 16,

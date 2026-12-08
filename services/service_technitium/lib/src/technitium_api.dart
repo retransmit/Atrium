@@ -400,10 +400,13 @@ class TechnitiumApi {
   }
 
   /// Imports a list of domains into Blocked Zones.
+  ///
+  /// Technitium reads a comma-separated `blockedZones` field here; sending the
+  /// domains under any other name (or newline-separated) is silently ignored.
   Future<void> importBlockedZones(List<String> domains) async {
     await _postForm(
       'api/blocked/import',
-      <String, dynamic>{'allowedZones': '', 'domains': domains.join('\n')},
+      <String, dynamic>{'blockedZones': domains.join(',')},
     );
   }
 
@@ -480,10 +483,12 @@ class TechnitiumApi {
   }
 
   /// Imports a list of domains into Allowed Zones.
+  ///
+  /// Technitium reads a comma-separated `allowedZones` field here.
   Future<void> importAllowedZones(List<String> domains) async {
     await _postForm(
       'api/allowed/import',
-      <String, dynamic>{'domains': domains.join('\n')},
+      <String, dynamic>{'allowedZones': domains.join(',')},
     );
   }
 
@@ -905,14 +910,18 @@ class TechnitiumApi {
     ];
   }
 
-  /// Downloads the tail/contents of a server log file.
-  Future<String> downloadLog(String fileName, {int limit = 200}) async {
+  /// Downloads the tail of a server log file.
+  ///
+  /// Technitium interprets `limit` in **MiB**, not lines, so the default is
+  /// deliberately small: the log screen renders the whole returned string and
+  /// a larger value would download and lay out an enormous block of text.
+  Future<String> downloadLog(String fileName, {int limitMiB = 1}) async {
     try {
       final Response<dynamic> resp = await _dio.get<dynamic>(
         'api/logs/download',
         queryParameters: <String, dynamic>{
           'fileName': fileName,
-          'limit': limit,
+          'limit': limitMiB,
         },
         options: Options(
           responseType: ResponseType.plain,

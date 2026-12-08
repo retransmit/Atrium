@@ -58,10 +58,15 @@ class _TechnitiumDnsSettingsScreenState
   }
 
   Future<void> _save() async {
+    // Saving before the controllers are hydrated would post empty strings and
+    // blank the server's domain and forwarders.
+    if (_saving || !_hydrated) return;
     setState(() => _saving = true);
     try {
+      // Split on newlines and commas only, so a `host (ip)` forwarder such as
+      // `cloudflare-dns.com (1.1.1.1)` survives as one entry.
       final List<String> forwarders = _forwardersController.text
-          .split(RegExp(r'[\s,]+'))
+          .split(RegExp(r'[,\r\n]+'))
           .map((String s) => s.trim())
           .where((String s) => s.isNotEmpty)
           .toList();
@@ -95,13 +100,17 @@ class _TechnitiumDnsSettingsScreenState
   Widget build(BuildContext context) {
     final AsyncValue<TechnitiumSettings> settingsAsync =
         ref.watch(technitiumSettingsProvider(_instance));
+    // Hydrate here rather than in the body's `data` callback: the AppBar is
+    // built first, so seeding from the body would leave Save disabled for one
+    // frame and enabled-but-empty in the reverse case.
+    settingsAsync.whenData(_hydrate);
 
     return Scaffold(
       appBar: AppBar(
         title: const Text('DNS & Forwarders'),
         actions: <Widget>[
           TextButton.icon(
-            onPressed: _saving ? null : _save,
+            onPressed: _saving || !_hydrated ? null : _save,
             icon: _saving
                 ? const SizedBox(
                     width: 16,

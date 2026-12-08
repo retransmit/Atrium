@@ -137,48 +137,60 @@ class _TechnitiumZonesTabState extends ConsumerState<TechnitiumZonesTab> {
                       ],
                     );
                   }
-                  return ListView.separated(
-                    physics: const AlwaysScrollableScrollPhysics(),
-                    padding: const EdgeInsets.only(bottom: 88),
-                    itemCount: filtered.length,
-                    separatorBuilder: (_, __) => const Divider(height: 1),
-                    itemBuilder: (BuildContext ctx, int index) {
-                      final TechnitiumZone zone = filtered[index];
-                      return ListTile(
-                        leading: CircleAvatar(
-                          backgroundColor: zone.disabled
-                              ? cs.surfaceContainerHighest
-                              : cs.primaryContainer,
-                          child: Icon(
-                            Icons.public_rounded,
-                            size: 20,
-                            color: zone.disabled
-                                ? cs.onSurfaceVariant
-                                : cs.primary,
-                          ),
+                  return Column(
+                    children: <Widget>[
+                      // Above the list, not below it: the "New zone" FAB
+                      // floats over the bottom-right corner and would cover
+                      // the next-page button.
+                      _ZonesPager(page: page, instance: _instance),
+                      Expanded(
+                        child: ListView.separated(
+                          physics: const AlwaysScrollableScrollPhysics(),
+                          padding: const EdgeInsets.only(bottom: 88),
+                          itemCount: filtered.length,
+                          separatorBuilder: (_, __) => const Divider(height: 1),
+                          itemBuilder: (BuildContext ctx, int index) {
+                            final TechnitiumZone zone = filtered[index];
+                            return ListTile(
+                              leading: CircleAvatar(
+                                backgroundColor: zone.disabled
+                                    ? cs.surfaceContainerHighest
+                                    : cs.primaryContainer,
+                                child: Icon(
+                                  Icons.public_rounded,
+                                  size: 20,
+                                  color: zone.disabled
+                                      ? cs.onSurfaceVariant
+                                      : cs.primary,
+                                ),
+                              ),
+                              title: Text(
+                                zone.displayName,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              subtitle: Text(
+                                '${zone.type} • ${zone.dnssecStatus}'
+                                '${zone.disabled ? ' • Disabled' : ''}',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                              trailing: const Icon(Icons.chevron_right),
+                              onTap: () => pushScreen<void>(
+                                context,
+                                TechnitiumZoneDetailScreen(
+                                  instance: _instance,
+                                  zone: zone,
+                                ),
+                              ),
+                            );
+                          },
                         ),
-                        title: Text(
-                          zone.displayName,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontWeight: FontWeight.w600),
-                        ),
-                        subtitle: Text(
-                          '${zone.type} • ${zone.dnssecStatus}'
-                          '${zone.disabled ? ' • Disabled' : ''}',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        trailing: const Icon(Icons.chevron_right),
-                        onTap: () => pushScreen<void>(
-                          context,
-                          TechnitiumZoneDetailScreen(
-                            instance: _instance,
-                            zone: zone,
-                          ),
-                        ),
-                      );
-                    },
+                      ),
+                    ],
                   );
                 },
                 loading: () =>
@@ -218,6 +230,70 @@ class _TechnitiumZonesTabState extends ConsumerState<TechnitiumZonesTab> {
         onPressed: _createZone,
         icon: const Icon(Icons.add),
         label: const Text('New zone'),
+      ),
+    );
+  }
+}
+
+/// Page controls for the zones list.
+///
+/// Without this the tab can only ever show the first page of
+/// `/api/zones/list`, so any zone beyond the server's page size was
+/// unreachable.
+class _ZonesPager extends ConsumerWidget {
+  const _ZonesPager({required this.page, required this.instance});
+
+  final TechnitiumZonePage page;
+  final Instance instance;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final ThemeData theme = Theme.of(context);
+    final ColorScheme cs = theme.colorScheme;
+    final int currentPage = page.pageNumber;
+    final int totalPages = page.totalPages.clamp(1, 9999);
+    if (totalPages <= 1) return const SizedBox.shrink();
+
+    void goTo(int next) {
+      ref.read(technitiumZonesPageProvider(instance).notifier).state = next;
+    }
+
+    return Material(
+      color: cs.surfaceContainerHigh,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(
+          horizontal: Insets.md,
+          vertical: Insets.xs,
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: <Widget>[
+            Text(
+              'Page $currentPage of $totalPages'
+              '${page.totalZones > 0 ? ' (${page.totalZones} zones)' : ''}',
+              style: theme.textTheme.labelMedium?.copyWith(
+                color: cs.onSurfaceVariant,
+              ),
+            ),
+            Row(
+              children: <Widget>[
+                IconButton(
+                  tooltip: 'Previous page',
+                  icon: const Icon(Icons.chevron_left),
+                  onPressed:
+                      currentPage > 1 ? () => goTo(currentPage - 1) : null,
+                ),
+                IconButton(
+                  tooltip: 'Next page',
+                  icon: const Icon(Icons.chevron_right),
+                  onPressed: currentPage < totalPages
+                      ? () => goTo(currentPage + 1)
+                      : null,
+                ),
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }
