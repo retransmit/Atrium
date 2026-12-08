@@ -19,6 +19,20 @@ class _FakeApi extends TechnitiumApi {
   String? deletedDomain;
   Completer<void>? statusGate;
 
+  /// Set by [_FakeApi.setBlocking]; drives what `getSettings` reports.
+  bool lastEnableBlocking = true;
+
+  /// Set by [_FakeApi.temporaryDisableBlocking] and cleared only by
+  /// `setBlocking(enabled: true)`, mirroring the server's timer.
+  DateTime? pendingPauseUntil;
+
+  /// One-shot: arms a pause right after the next `setBlocking(true)`, which is
+  /// the interleaving a concurrent client would produce.
+  bool injectPauseAfterNextEnable = false;
+
+  /// Number of `setBlocking(true)` calls that dispose the timer.
+  int pauseTimerDisposals = 0;
+
   @override
   Future<TechnitiumStatus> getStatus() async {
     final Completer<void>? gate = statusGate;
@@ -32,7 +46,12 @@ class _FakeApi extends TechnitiumApi {
 
   @override
   Future<TechnitiumSettings> getSettings() async {
-    return const TechnitiumSettings();
+    // Mirrors the server: the deadline is reported only while blocking is off
+    // and it is still in the future.
+    final DateTime? until = pendingPauseUntil;
+    return TechnitiumSettings(
+      temporaryDisableBlockingTill: lastEnableBlocking ? null : until,
+    );
   }
 
   @override
@@ -51,11 +70,22 @@ class _FakeApi extends TechnitiumApi {
   Future<void> setBlocking({required bool enabled}) async {
     setBlockingCalled = true;
     setBlockingHistory.add(enabled);
+    lastEnableBlocking = enabled;
+    if (enabled) {
+      // The server disposes its timer only on enable.
+      if (pendingPauseUntil != null) pauseTimerDisposals++;
+      pendingPauseUntil = null;
+      if (injectPauseAfterNextEnable) {
+        injectPauseAfterNextEnable = false;
+        pendingPauseUntil = DateTime.now().add(const Duration(minutes: 5));
+      }
+    }
   }
 
   @override
   Future<void> temporaryDisableBlocking({required num minutes}) async {
     tempDisableMinutes = minutes;
+    pendingPauseUntil = DateTime.now().add(Duration(minutes: minutes.toInt()));
   }
 
   @override
@@ -104,6 +134,17 @@ void main() {
       // Test disable (clears pending pause via enable=true before disable)
       await actions.setProtection(enabled: false);
       expect(fakeApi.setBlockingHistory, <bool>[true, false]);
+      expect(fakeApi.pendingPauseUntil, isNull);
+
+      // A pause armed by another client between the enable and the disable
+      // would leave a live timer that re-enables blocking later.
+      fakeApi.pendingPauseUntil = null;
+      fakeApi.setBlockingHistory.clear();
+      fakeApi.injectPauseAfterNextEnable = true;
+      await actions.setProtection(enabled: false);
+      // Retried: enable/disable had to run twice to clear the injected pause.
+      expect(fakeApi.setBlockingHistory, <bool>[true, false, true, false]);
+      expect(fakeApi.pendingPauseUntil, isNull);
 
       // Test resume (enable=true disposes pause timer directly)
       fakeApi.setBlockingCalled = false;
@@ -111,7 +152,6 @@ void main() {
       await actions.setProtection(enabled: true);
       expect(fakeApi.setBlockingHistory, <bool>[true]);
       expect(fakeApi.setBlockingCalled, isTrue);
-
       // Test flush cache
       await actions.flushDnsCache();
       expect(fakeApi.flushCacheCalled, isTrue);

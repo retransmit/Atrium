@@ -328,10 +328,7 @@ class TechnitiumActions {
         // Enabling blocking disposes any pending temporary-disable timer.
         await api.setBlocking(enabled: true);
       } else {
-        // Cancel any pending temporary-disable timer without creating a
-        // new resume callback, then disable indefinitely.
-        await api.setBlocking(enabled: true);
-        await api.setBlocking(enabled: false);
+        await _disableIndefinitely(api);
       }
     } finally {
       _ref.invalidate(technitiumStatusProvider(_instance));
@@ -339,6 +336,28 @@ class TechnitiumActions {
       _ref.invalidate(technitiumStatsProvider(_instance));
       _ref.invalidate(technitiumDashboardStatsProvider(_instance));
     }
+  }
+
+  /// Disables blocking and makes sure no pause timer survives the call.
+  ///
+  /// Technitium only disposes `_temporaryDisableBlockingTimer` on
+  /// `enableBlocking=true`; `false` leaves it armed. So the cancel has to
+  /// happen while blocking is enabled, which is why this enables and then
+  /// disables. A pause started by another client *between* those two calls
+  /// would leave a live timer that re-enables blocking later, so the sequence
+  /// is repeated until the server reports no pending
+  /// `temporaryDisableBlockingTill` - which `/api/settings/get` emits exactly
+  /// when blocking is off and the deadline is still in the future.
+  Future<void> _disableIndefinitely(TechnitiumApi api) async {
+    const int maxAttempts = 3;
+    for (int attempt = 0; attempt < maxAttempts; attempt++) {
+      await api.setBlocking(enabled: true);
+      await api.setBlocking(enabled: false);
+      final TechnitiumSettings settings = await api.getSettings();
+      if (settings.temporaryDisableBlockingTill == null) return;
+    }
+    // Still armed after several tries: leave the state as the server reports
+    // it rather than looping forever. The caller's reloads surface this.
   }
 
   /// Flushes DNS server cache.
