@@ -26,6 +26,11 @@ class _TechnitiumDnsSettingsScreenState
   final TextEditingController _serverDomainController = TextEditingController();
   bool _hydrated = false;
   bool _saving = false;
+
+  /// Set once the user edits anything, so a refresh that lands mid-edit does
+  /// not silently overwrite their input.
+  bool _dirty = false;
+  bool _refreshing = false;
   String _forwarderProtocol = 'Udp';
   String _recursion = 'AllowOnlyForPrivateNetworks';
   bool _concurrentForwarding = false;
@@ -66,6 +71,12 @@ class _TechnitiumDnsSettingsScreenState
     _preferIPv6 = s.preferIPv6;
     _qnameMinimization = s.qnameMinimization;
     _dnssecValidation = s.dnssecValidation;
+  }
+
+  /// Marks the form dirty from a control's change callback.
+  void _markDirty() {
+    if (_dirty) return;
+    _dirty = true;
   }
 
   Future<void> _save() async {
@@ -135,14 +146,20 @@ class _TechnitiumDnsSettingsScreenState
       ),
       body: EasyRefresh(
         onRefresh: () async {
-          await _actions.refreshSettings();
-          if (!mounted) return;
-          // Re-seed from whatever the refresh actually settled on, not from
-          // the retained pre-refresh snapshot.
-          final AsyncValue<TechnitiumSettings> refreshed =
-              ref.read(technitiumSettingsProvider(_instance));
-          if (refreshed is AsyncData<TechnitiumSettings>) {
-            setState(() => _applySettings(refreshed.value));
+          setState(() => _refreshing = true);
+          try {
+            await _actions.refreshSettings();
+            if (!mounted) return;
+            // Re-seed from what the refresh actually settled on, but never
+            // clobber input the user typed while the refresh was in flight.
+            if (_dirty) return;
+            final AsyncValue<TechnitiumSettings> refreshed =
+                ref.read(technitiumSettingsProvider(_instance));
+            if (refreshed is AsyncData<TechnitiumSettings>) {
+              setState(() => _applySettings(refreshed.value));
+            }
+          } finally {
+            if (mounted) setState(() => _refreshing = false);
           }
         },
         child: settingsAsync.when(
@@ -164,6 +181,8 @@ class _TechnitiumDnsSettingsScreenState
                         const SizedBox(height: Insets.sm),
                         TextField(
                           controller: _serverDomainController,
+                          enabled: !_refreshing,
+                          onChanged: (_) => _markDirty(),
                           decoration: const InputDecoration(
                             labelText: 'DNS Server Domain',
                             hintText: 'ns1.example.com',
@@ -193,9 +212,14 @@ class _TechnitiumDnsSettingsScreenState
                               child: Text('Use Specified Network ACL'),
                             ),
                           ],
-                          onChanged: (String? v) {
-                            if (v != null) setState(() => _recursion = v);
-                          },
+                          onChanged: _refreshing
+                              ? null
+                              : (String? v) {
+                                  if (v != null) {
+                                    _markDirty();
+                                    setState(() => _recursion = v);
+                                  }
+                                },
                         ),
                       ],
                     ),
@@ -215,6 +239,8 @@ class _TechnitiumDnsSettingsScreenState
                         const SizedBox(height: Insets.sm),
                         TextField(
                           controller: _forwardersController,
+                          enabled: !_refreshing,
+                          onChanged: (_) => _markDirty(),
                           maxLines: 4,
                           decoration: const InputDecoration(
                             labelText: 'Forwarder Addresses (one per line)',
@@ -249,18 +275,25 @@ class _TechnitiumDnsSettingsScreenState
                               child: Text('DNS-over-QUIC (DoQ)'),
                             ),
                           ],
-                          onChanged: (String? v) {
-                            if (v != null) {
-                              setState(() => _forwarderProtocol = v);
-                            }
-                          },
+                          onChanged: _refreshing
+                              ? null
+                              : (String? v) {
+                                  if (v != null) {
+                                    _markDirty();
+                                    setState(() => _forwarderProtocol = v);
+                                  }
+                                },
                         ),
                         SwitchListTile(
                           contentPadding: EdgeInsets.zero,
                           title: const Text('Concurrent Forwarding'),
                           value: _concurrentForwarding,
-                          onChanged: (bool v) =>
-                              setState(() => _concurrentForwarding = v),
+                          onChanged: _refreshing
+                              ? null
+                              : (bool v) {
+                                  _markDirty();
+                                  setState(() => _concurrentForwarding = v);
+                                },
                         ),
                       ],
                     ),
@@ -276,8 +309,12 @@ class _TechnitiumDnsSettingsScreenState
                           'Validate DNSSEC signatures for recursive & forwarded queries',
                         ),
                         value: _dnssecValidation,
-                        onChanged: (bool v) =>
-                            setState(() => _dnssecValidation = v),
+                        onChanged: _refreshing
+                            ? null
+                            : (bool v) {
+                                _markDirty();
+                                setState(() => _dnssecValidation = v);
+                              },
                       ),
                       const Divider(height: 1),
                       SwitchListTile(
@@ -286,14 +323,23 @@ class _TechnitiumDnsSettingsScreenState
                           'Send minimum query name to authoritative servers',
                         ),
                         value: _qnameMinimization,
-                        onChanged: (bool v) =>
-                            setState(() => _qnameMinimization = v),
+                        onChanged: _refreshing
+                            ? null
+                            : (bool v) {
+                                _markDirty();
+                                setState(() => _qnameMinimization = v);
+                              },
                       ),
                       const Divider(height: 1),
                       SwitchListTile(
                         title: const Text('Prefer IPv6'),
                         value: _preferIPv6,
-                        onChanged: (bool v) => setState(() => _preferIPv6 = v),
+                        onChanged: _refreshing
+                            ? null
+                            : (bool v) {
+                                _markDirty();
+                                setState(() => _preferIPv6 = v);
+                              },
                       ),
                     ],
                   ),

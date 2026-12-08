@@ -50,9 +50,21 @@ class _RecordingSettingsActions extends TechnitiumActions {
 
   Map<String, dynamic>? lastParams;
 
+  /// Number of times the screen asked for a refresh.
+  int refreshCount = 0;
+
+  /// Optional gate so a test can hold the refresh open.
+  Future<void> Function()? onRefresh;
+
   @override
   Future<void> updateSettings(Map<String, dynamic> params) async {
     lastParams = params;
+  }
+
+  @override
+  Future<void> refreshSettings() async {
+    refreshCount++;
+    if (onRefresh != null) await onRefresh!();
   }
 }
 
@@ -421,6 +433,59 @@ void main() {
     // which the server reads as two forwarders and drops the bootstrap IP.
     expect(actions.lastParams?['forwarders'], 'cloudflare-dns.com (1.1.1.1)');
     expect(actions.lastParams?['dnsServerDomain'], 'dns.example.com');
+  });
+
+  testWidgets('DNS settings locks the form while a refresh is in flight', (
+    WidgetTester tester,
+  ) async {
+    final _RecordingSettingsActions actions = _RecordingSettingsActions();
+    final Completer<void> reload = Completer<void>();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          technitiumSettingsProvider(technitiumTestInstance).overrideWith(
+            (_) async => const TechnitiumSettings(
+              dnsServerDomain: 'old.example.com',
+            ),
+          ),
+          technitiumActionsProvider(
+            technitiumTestInstance,
+          ).overrideWith((Ref ref) => actions),
+        ],
+        child: const MaterialApp(
+          home: TechnitiumDnsSettingsScreen(instance: technitiumTestInstance),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // A refresh reloads settings *and* status; settings can land first.
+    actions.onRefresh = () => reload.future;
+    final EasyRefresh refreshable = tester.widget<EasyRefresh>(
+      find.byType(EasyRefresh),
+    );
+    unawaited(Future<void>.sync(() => refreshable.onRefresh!()));
+    await tester.pump();
+
+    // Edits made in this window would be overwritten when the reload lands,
+    // so the form is locked rather than silently losing input.
+    final TextField domain = tester.widget<TextField>(
+      find.widgetWithText(TextField, 'DNS Server Domain'),
+    );
+    expect(domain.enabled, isFalse);
+    expect(find.text('old.example.com'), findsOneWidget);
+
+    reload.complete();
+    await tester.pumpAndSettle();
+
+    expect(
+      tester
+          .widget<TextField>(
+            find.widgetWithText(TextField, 'DNS Server Domain'),
+          )
+          .enabled,
+      isTrue,
+    );
   });
 
   testWidgets('DNS settings Save is disabled until settings load', (

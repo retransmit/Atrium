@@ -30,6 +30,11 @@ class _TechnitiumBlockingModeScreenState
   bool _initialized = false;
   bool _saving = false;
 
+  /// Set once the user edits anything, so a refresh that lands mid-edit does
+  /// not silently overwrite their input.
+  bool _dirty = false;
+  bool _refreshing = false;
+
   Instance get _instance => widget.instance;
   TechnitiumActions get _actions =>
       ref.read(technitiumActionsProvider(_instance));
@@ -61,6 +66,12 @@ class _TechnitiumBlockingModeScreenState
     _ttlController.text = '${s.blockingAnswerTtl}';
     _customAddrsController.text = s.customBlockingAddresses.join(', ');
     _bypassController.text = s.blockingBypassList.join('\n');
+  }
+
+  /// Marks the form dirty from a control's change callback.
+  void _markDirty() {
+    if (_dirty) return;
+    _dirty = true;
   }
 
   Future<void> _save() async {
@@ -129,14 +140,20 @@ class _TechnitiumBlockingModeScreenState
       ),
       body: EasyRefresh(
         onRefresh: () async {
-          await _actions.refreshSettings();
-          if (!mounted) return;
-          // Re-seed from whatever the refresh actually settled on, not from
-          // the retained pre-refresh snapshot.
-          final AsyncValue<TechnitiumSettings> refreshed =
-              ref.read(technitiumSettingsProvider(_instance));
-          if (refreshed is AsyncData<TechnitiumSettings>) {
-            setState(() => _applySettings(refreshed.value));
+          setState(() => _refreshing = true);
+          try {
+            await _actions.refreshSettings();
+            if (!mounted) return;
+            // Re-seed from what the refresh actually settled on, but never
+            // clobber input the user typed while the refresh was in flight.
+            if (_dirty) return;
+            final AsyncValue<TechnitiumSettings> refreshed =
+                ref.read(technitiumSettingsProvider(_instance));
+            if (refreshed is AsyncData<TechnitiumSettings>) {
+              setState(() => _applySettings(refreshed.value));
+            }
+          } finally {
+            if (mounted) setState(() => _refreshing = false);
           }
         },
         child: settingsAsync.when(
@@ -179,6 +196,8 @@ class _TechnitiumBlockingModeScreenState
                         const SizedBox(height: Insets.md),
                         TextField(
                           controller: _ttlController,
+                          enabled: !_refreshing,
+                          onChanged: (_) => _markDirty(),
                           keyboardType: TextInputType.number,
                           decoration: const InputDecoration(
                             border: OutlineInputBorder(),
@@ -189,6 +208,8 @@ class _TechnitiumBlockingModeScreenState
                           const SizedBox(height: Insets.md),
                           TextField(
                             controller: _customAddrsController,
+                            enabled: !_refreshing,
+                            onChanged: (_) => _markDirty(),
                             decoration: const InputDecoration(
                               border: OutlineInputBorder(),
                               labelText: 'Custom Blocking Addresses',
@@ -204,8 +225,12 @@ class _TechnitiumBlockingModeScreenState
                             'Include blocking reason in TXT record for blocked queries',
                           ),
                           value: _allowTxtReport ?? false,
-                          onChanged: (bool v) =>
-                              setState(() => _allowTxtReport = v),
+                          onChanged: _refreshing
+                              ? null
+                              : (bool v) {
+                                  _markDirty();
+                                  setState(() => _allowTxtReport = v);
+                                },
                         ),
                       ],
                     ),
@@ -236,6 +261,8 @@ class _TechnitiumBlockingModeScreenState
                         const SizedBox(height: Insets.sm),
                         TextField(
                           controller: _bypassController,
+                          enabled: !_refreshing,
+                          onChanged: (_) => _markDirty(),
                           maxLines: 5,
                           decoration: const InputDecoration(
                             border: OutlineInputBorder(),
