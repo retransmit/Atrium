@@ -121,12 +121,33 @@ abstract class RtorrentTracker with _$RtorrentTracker {
     @Default('') String url,
     @Default(0) int group,
     @Default(false) bool isEnabled,
+
+    /// Seeds and leechers from the tracker's last scrape.
+    @Default(0) int seeds,
+    @Default(0) int leechers,
+
+    /// Announces that worked and that failed since the torrent was loaded.
+    @Default(0) int successes,
+    @Default(0) int failures,
+
+    /// When the tracker was last contacted, epoch seconds; 0 when never.
+    @Default(0) int lastActivity,
   }) = _RtorrentTracker;
 
   static const List<String> fields = <String>[
     't.url=',
     't.group=',
     't.is_enabled=',
+  ];
+
+  /// Asked for only when the server has every one of them: an unknown
+  /// command faults the whole `t.multicall`, which would blank the tab.
+  static const List<String> statFields = <String>[
+    't.scrape_complete=',
+    't.scrape_incomplete=',
+    't.success_counter=',
+    't.failed_counter=',
+    't.activity_time_last=',
   ];
 
   factory RtorrentTracker.fromRow(List<Object?> row) {
@@ -140,6 +161,11 @@ abstract class RtorrentTracker with _$RtorrentTracker {
       url: row.isNotEmpty ? (row[0]?.toString() ?? '') : '',
       group: intAt(1),
       isEnabled: intAt(2) != 0,
+      seeds: intAt(3),
+      leechers: intAt(4),
+      successes: intAt(5),
+      failures: intAt(6),
+      lastActivity: intAt(7),
     );
   }
 }

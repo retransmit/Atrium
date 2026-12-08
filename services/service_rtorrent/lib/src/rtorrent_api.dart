@@ -4,6 +4,7 @@ import 'package:core_networking/core_networking.dart';
 import 'package:dio/dio.dart';
 
 import 'models/rtorrent_detail.dart';
+import 'models/rtorrent_times.dart';
 import 'models/rtorrent_torrent.dart';
 import 'xmlrpc.dart';
 
@@ -74,7 +75,64 @@ class RtorrentApi {
     return RtorrentGlobal.fromRows(result);
   }
 
+  Set<String>? _methods;
+
+  /// Every command this rTorrent knows, fetched once per connection.
+  ///
+  /// Used to ask for optional values only where they exist: an unknown command
+  /// faults the whole call it is in. `system.methodExist` is not defined on
+  /// rTorrent (0.16.22 answers -506), so the full list is the probe. A server
+  /// that will not list them counts as knowing nothing optional.
+  Future<Set<String>> methods() async {
+    final Set<String>? cached = _methods;
+    if (cached != null) return cached;
+    Set<String> out;
+    try {
+      final Object? result = await _call('system.listMethods', <Object?>[]);
+      out = result is List<Object?>
+          ? <String>{for (final Object? m in result) '$m'}
+          : <String>{};
+    } on NetworkException {
+      out = <String>{};
+    }
+    return _methods = out;
+  }
+
+  /// When the torrent was added and last started, asking only for what the
+  /// server supports; nothing supported means no call at all.
+  Future<RtorrentTimes> getTimes(String hash) async {
+    final Set<String> known = await methods();
+    final List<String> asked = <String>[
+      RtorrentTimes.addedCommand,
+      RtorrentTimes.startedCommand,
+    ].where(known.contains).toList();
+    if (asked.isEmpty) return const RtorrentTimes();
+    final Object? result = await _call('system.multicall', <Object?>[
+      <Object?>[
+        for (final String m in asked)
+          <String, Object?>{
+            'methodName': m,
+            'params': <Object?>[hash],
+          },
+      ],
+    ]);
+    int valueOf(String command) {
+      final int i = asked.indexOf(command);
+      if (i < 0 || result is! List<Object?> || i >= result.length) return 0;
+      final Object? v = result[i];
+      return _asInt(v is List<Object?> && v.isNotEmpty ? v.first : v);
+    }
+
+    return RtorrentTimes(
+      addedAt: valueOf(RtorrentTimes.addedCommand),
+      startedAt: valueOf(RtorrentTimes.startedCommand),
+    );
+  }
+
   Future<RtorrentDetail> getDetail(String hash) async {
+    final Set<String> known = await methods();
+    final bool stats = RtorrentTracker.statFields
+        .every((String f) => known.contains(f.substring(0, f.length - 1)));
     final List<RtorrentFile> files = await _rows(
       'f.multicall',
       <Object?>[hash, '', ...RtorrentFile.fields],
@@ -82,7 +140,12 @@ class RtorrentApi {
     );
     final List<RtorrentTracker> trackers = await _rows(
       't.multicall',
-      <Object?>[hash, '', ...RtorrentTracker.fields],
+      <Object?>[
+        hash,
+        '',
+        ...RtorrentTracker.fields,
+        if (stats) ...RtorrentTracker.statFields,
+      ],
       RtorrentTracker.fromRow,
     );
     // A stopped torrent has no peers and rTorrent faults rather than returning

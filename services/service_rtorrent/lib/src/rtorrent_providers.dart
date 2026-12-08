@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/legacy.dart';
 import 'package:meta/meta.dart';
 
 import 'models/rtorrent_detail.dart';
+import 'models/rtorrent_times.dart';
 import 'models/rtorrent_torrent.dart';
 import 'rtorrent_api.dart';
 
@@ -197,6 +198,21 @@ final rtorrentDetailProvider =
     final RtorrentApi api =
         await ref.watch(rtorrentApiProvider(args.instance).future);
     return api.getDetail(args.hash);
+  }),
+);
+
+/// When a torrent was added and last started. Its own provider so that a
+/// failure here only blanks those two values, never the whole detail screen.
+final rtorrentTimesProvider =
+    FutureProvider.autoDispose.family<RtorrentTimes, RtorrentDetailArgs>(
+  (
+    Ref ref,
+    RtorrentDetailArgs args,
+  ) =>
+      ref.polled(rtorrentSlowPollInterval, () async {
+    final RtorrentApi api =
+        await ref.watch(rtorrentApiProvider(args.instance).future);
+    return api.getTimes(args.hash);
   }),
 );
 

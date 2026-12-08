@@ -298,6 +298,26 @@ void main() {
       );
     });
 
+    test('tracker row with stats reads seeds, leechers, counters and last activity', () {
+      final RtorrentTracker tr = RtorrentTracker.fromRow(
+        <Object?>['http://t/a', 0, 1, 14, 52, 3, 1, 1700000000],
+      );
+      expect(tr.seeds, 14);
+      expect(tr.leechers, 52);
+      expect(tr.successes, 3);
+      expect(tr.failures, 1);
+      expect(tr.lastActivity, 1700000000);
+    });
+
+    test('tracker row without stats defaults them to 0', () {
+      final RtorrentTracker tr = RtorrentTracker.fromRow(<Object?>['x', 0, 1]);
+      expect(tr.seeds, 0);
+      expect(tr.leechers, 0);
+      expect(tr.successes, 0);
+      expect(tr.failures, 0);
+      expect(tr.lastActivity, 0);
+    });
+
     test('a peer s completed_percent becomes a 0-1 fraction', () {
       final RtorrentPeer p = RtorrentPeer.fromRow(
         <Object?>['10.0.0.5', 'qBittorrent 4.6', 100, 200, 40, 1],

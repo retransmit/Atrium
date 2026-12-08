@@ -127,4 +127,65 @@ void main() {
     expect(r.rpc.sent.first, contains('$_hash:f3'));
     expect(r.rpc.sent.first, contains('f.priority.set'));
   });
+
+  group('methods and times', () {
+    test('methods is fetched once and cached', () async {
+      final r = _build(<String>[_strings(<String>['d.load_date'])]);
+      expect(await r.api.methods(), contains('d.load_date'));
+      await r.api.methods();
+      expect(r.rpc.methods, <String>['system.listMethods']);
+    });
+
+    test('a server without listMethods counts as knowing nothing', () async {
+      final r = _build(<String>[
+        '<?xml version="1.0"?><methodResponse><fault><value><struct>'
+            '<member><name>faultCode</name><value><i8>-506</i8></value></member>'
+            '<member><name>faultString</name><value><string>nope</string></value></member>'
+            '</struct></value></fault></methodResponse>',
+      ]);
+      expect(await r.api.methods(), isEmpty);
+    });
+
+    test('getTimes asks only for commands the server has', () async {
+      final r = _build(<String>[
+        _strings(<String>['d.timestamp.started']),
+        _value('<array><data><value><array><data><value><i8>1700000000</i8></value>'
+            '</data></array></value></data></array>'),
+      ]);
+      final RtorrentTimes t = await r.api.getTimes(_hash);
+      expect(r.rpc.methods, <String>['system.listMethods', 'system.multicall']);
+      expect(r.rpc.sent[1], contains('d.timestamp.started'));
+      expect(r.rpc.sent[1], isNot(contains('d.load_date')));
+      expect(t, const RtorrentTimes(startedAt: 1700000000));
+    });
+
+    test('getTimes makes no call when neither command exists', () async {
+      final r = _build(<String>[_strings(<String>['d.name'])]);
+      expect(await r.api.getTimes(_hash), const RtorrentTimes());
+      expect(r.rpc.methods, <String>['system.listMethods']);
+    });
+
+    test('getDetail leaves tracker stats out on an older server', () async {
+      final String empty = _value('<array><data></data></array>');
+      final r = _build(<String>[_strings(<String>['t.url']), empty, empty, empty]);
+      await r.api.getDetail(_hash);
+      final String trackers =
+          r.rpc.sent.firstWhere((String s) => s.contains('t.multicall'));
+      expect(trackers, isNot(contains('t.scrape_complete')));
+    });
+
+    test('getDetail asks for tracker stats when the server has them', () async {
+      final String empty = _value('<array><data></data></array>');
+      final r = _build(<String>[
+        _strings(RtorrentTracker.statFields.map((String f) => f.replaceAll('=', '')).toList()),
+        empty,
+        empty,
+        empty,
+      ]);
+      await r.api.getDetail(_hash);
+      final String trackers =
+          r.rpc.sent.firstWhere((String s) => s.contains('t.multicall'));
+      expect(trackers, contains('t.scrape_complete='));
+    });
+  });
 }
