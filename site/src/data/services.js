@@ -30,7 +30,6 @@ export const servicesList = [
   'dashdot',
   'gluetun',
   'adguard-home',
-  'technitium',
   'unraid'
 ];
 
@@ -493,26 +492,6 @@ export const servicesData = {
       'Query Log with One-Tap Block & Unblock',
       'Blocklists, Custom Rules, Blocked Services & Rewrites',
       'Client, DNS, Cache, Access & Retention Settings'
-    ]
-  },
-  technitium: {
-    name: 'Technitium DNS',
-    category: 'Downloads & Utilities',
-    icon: asset('assets/service_icons/technitium.png'),
-    screenshots: [
-      asset('assets/service_previews/technitium/technitium_1.png'),
-      asset('assets/service_previews/technitium/technitium_2.png'),
-      asset('assets/service_previews/technitium/technitium_3.png'),
-      asset('assets/service_previews/technitium/technitium_4.png'),
-      asset('assets/service_previews/technitium/technitium_5.png')
-    ],
-    description: 'Full control of your Technitium DNS Server. Pause protection, inspect query logs, manage block/allow lists and DNS zones, and configure forwarders, cache, DHCP, and DNS apps.',
-    features: [
-      'Protection Switch with Timed Pauses & Top-1000 Stats',
-      'Query Log with One-Tap Block & Allow',
-      'Blocked & Allowed Zones, Block Lists & Blocking Mode',
-      'Authoritative & Forwarder Zones with Record CRUD & DNSSEC',
-      'DNS & Forwarders, Cache Browser, DHCP, DNS Client, Apps & Admin'
     ]
   },
   unraid: {
