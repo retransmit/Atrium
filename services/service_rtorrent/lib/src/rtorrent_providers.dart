@@ -32,33 +32,46 @@ final rtorrentApiProvider = FutureProvider.family<RtorrentApi, Instance>((
 /// Which torrents the list is narrowed to.
 @immutable
 class RtorrentFilter {
-  const RtorrentFilter({this.status, this.label = ''});
+  const RtorrentFilter({this.status, this.label = '', this.query = ''});
 
   /// Null means every status.
   final RtorrentStatus? status;
 
-  /// Empty means every label.
+  /// Empty means every label; [rtorrentNoLabel] means torrents without one.
   final String label;
 
-  bool get isActive => status != null || label.isNotEmpty;
+  /// Text the torrent name must contain, ignoring case. Blank means any name.
+  final String query;
+
+  bool get isActive =>
+      status != null || label.isNotEmpty || query.trim().isNotEmpty;
 
   RtorrentFilter copyWith({
     RtorrentStatus? status,
     bool clearStatus = false,
     String? label,
+    String? query,
   }) =>
       RtorrentFilter(
         status: clearStatus ? null : (status ?? this.status),
         label: label ?? this.label,
+        query: query ?? this.query,
       );
 
   @override
   bool operator ==(Object other) =>
-      other is RtorrentFilter && other.status == status && other.label == label;
+      other is RtorrentFilter &&
+      other.status == status &&
+      other.label == label &&
+      other.query == query;
 
   @override
-  int get hashCode => Object.hash(status, label);
+  int get hashCode => Object.hash(status, label, query);
 }
+
+/// The label filter value that keeps only torrents without a label. A
+/// character no real label can start with, so it never collides with one.
+const String rtorrentNoLabel = '\u0000no-label';
 
 final rtorrentFilterProvider =
     StateProvider.family<RtorrentFilter, Instance>((Ref ref, Instance _) {
@@ -129,7 +142,10 @@ final rtorrentTorrentsProvider =
 ) async {
   final List<RtorrentTorrent> all =
       await ref.watch(rtorrentRawTorrentsProvider(instance).future);
-  final RtorrentFilter filter = ref.watch(rtorrentFilterProvider(instance));
+  final RtorrentFilter filter = effectiveRtorrentFilter(
+    ref.watch(rtorrentFilterProvider(instance)),
+    all,
+  );
   final RtorrentSortField sort = ref.watch(rtorrentSortFieldProvider(instance));
   final bool descending = ref.watch(rtorrentSortDescendingProvider(instance));
   return sortRtorrentTorrents(
@@ -204,13 +220,42 @@ List<RtorrentTorrent> filterRtorrentTorrents(
   List<RtorrentTorrent> torrents,
   RtorrentFilter filter,
 ) {
+  final String query = filter.query.trim().toLowerCase();
   return torrents
       .where(
         (RtorrentTorrent t) =>
             (filter.status == null || t.status == filter.status) &&
-            (filter.label.isEmpty || t.label == filter.label),
+            (filter.label.isEmpty ||
+                (filter.label == rtorrentNoLabel
+                    ? t.label.isEmpty
+                    : t.label == filter.label)) &&
+            (query.isEmpty || t.name.toLowerCase().contains(query)),
       )
       .toList();
+}
+
+/// How many torrents are in each status. Every status is a key, so a menu
+/// built from it lists them all and the counts add up to the whole list.
+Map<RtorrentStatus, int> rtorrentStatusCounts(List<RtorrentTorrent> torrents) {
+  final Map<RtorrentStatus, int> out = <RtorrentStatus, int>{
+    for (final RtorrentStatus s in RtorrentStatus.values) s: 0,
+  };
+  for (final RtorrentTorrent t in torrents) {
+    out[t.status] = out[t.status]! + 1;
+  }
+  return out;
+}
+
+/// [filter] as it can actually apply to [all]: a label that no torrent carries
+/// any more (its last torrent was removed or relabelled) falls back to every
+/// label, so the list cannot sit empty behind a chip that no longer exists.
+RtorrentFilter effectiveRtorrentFilter(
+  RtorrentFilter filter,
+  List<RtorrentTorrent> all,
+) {
+  if (filter.label.isEmpty || filter.label == rtorrentNoLabel) return filter;
+  final bool present = all.any((RtorrentTorrent t) => t.label == filter.label);
+  return present ? filter : filter.copyWith(label: '');
 }
 
 /// Sorts a torrent list. Pulled out of the provider so it is directly testable.
