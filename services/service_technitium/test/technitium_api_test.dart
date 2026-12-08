@@ -157,6 +157,21 @@ void main() {
       ]);
     });
 
+    test('deleteLog sends the log name under `log`', () async {
+      final Dio dio = Dio()
+        ..httpClientAdapter = _MockAdapter((RequestOptions opt) {
+          expect(opt.path, 'api/logs/delete');
+          // Technitium's DeleteLog reads `log`; `fileName` only works for
+          // downloads, so sending it here deleted nothing.
+          expect(opt.queryParameters['log'], '2026-12-08');
+          expect(opt.queryParameters.containsKey('fileName'), isFalse);
+          return _json(<String, dynamic>{'status': 'ok'});
+        });
+
+      final TechnitiumApi api = TechnitiumApi(dio);
+      await api.deleteLog('2026-12-08');
+    });
+
     test('downloadLog sends a small MiB limit, not a line count', () async {
       final Dio dio = Dio()
         ..httpClientAdapter = _MockAdapter((RequestOptions opt) {

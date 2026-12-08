@@ -42,9 +42,20 @@ class _TechnitiumBlockingModeScreenState
     super.dispose();
   }
 
-  void _syncFromSettings(TechnitiumSettings s) {
+  /// Seeds the form once, and only from a settled successful value.
+  ///
+  /// Riverpod keeps serving the previous value while a refresh is in flight,
+  /// so seeding from a loading state would capture the *old* settings and then
+  /// ignore the fresh ones - letting a later Save write the stale values back.
+  void _syncFrom(AsyncValue<TechnitiumSettings> async) {
     if (_initialized) return;
+    if (async is! AsyncData<TechnitiumSettings>) return;
     _initialized = true;
+    _applySettings(async.value);
+  }
+
+  /// Writes [s] into the controls without touching [_initialized].
+  void _applySettings(TechnitiumSettings s) {
     _blockingType = s.blockingType;
     _allowTxtReport = s.allowTxtBlockingReport;
     _ttlController.text = '${s.blockingAnswerTtl}';
@@ -98,7 +109,7 @@ class _TechnitiumBlockingModeScreenState
     final AsyncValue<TechnitiumSettings> settingsAsync =
         ref.watch(technitiumSettingsProvider(_instance));
     // Seed before the AppBar reads `_initialized`; the body builds too late.
-    settingsAsync.whenData(_syncFromSettings);
+    _syncFrom(settingsAsync);
 
     return Scaffold(
       appBar: AppBar(
@@ -118,12 +129,18 @@ class _TechnitiumBlockingModeScreenState
       ),
       body: EasyRefresh(
         onRefresh: () async {
-          _initialized = false;
           await _actions.refreshSettings();
+          if (!mounted) return;
+          // Re-seed from whatever the refresh actually settled on, not from
+          // the retained pre-refresh snapshot.
+          final AsyncValue<TechnitiumSettings> refreshed =
+              ref.read(technitiumSettingsProvider(_instance));
+          if (refreshed is AsyncData<TechnitiumSettings>) {
+            setState(() => _applySettings(refreshed.value));
+          }
         },
         child: settingsAsync.when(
           data: (TechnitiumSettings settings) {
-            _syncFromSettings(settings);
             return ListView(
               physics: const AlwaysScrollableScrollPhysics(),
               padding: const EdgeInsets.all(Insets.md),

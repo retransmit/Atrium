@@ -26,6 +26,19 @@ class _TechnitiumBlockListsScreenState
   bool _saving = false;
   bool _updating = false;
 
+  /// Preset update intervals, in hours.
+  static const List<int> _intervalPresets = <int>[1, 6, 12, 24, 48, 168];
+
+  /// Presets plus the server's current value.
+  ///
+  /// Technitium accepts any value from 0 to 168, so a stored `0` (disabled) or
+  /// `2` is valid but absent from the presets. `DropdownButton` asserts when
+  /// its `value` has no matching item, so the current value must be included.
+  static List<int> _intervalChoices(int current) {
+    if (_intervalPresets.contains(current)) return _intervalPresets;
+    return <int>[..._intervalPresets, current]..sort();
+  }
+
   Instance get _instance => widget.instance;
   TechnitiumActions get _actions =>
       ref.read(technitiumActionsProvider(_instance));
@@ -151,11 +164,15 @@ class _TechnitiumBlockListsScreenState
                       DropdownButton<int>(
                         value: settings.blockListUpdateIntervalHours,
                         underline: const SizedBox.shrink(),
-                        items: const <int>[1, 6, 12, 24, 48, 168]
+                        items: _intervalChoices(
+                          settings.blockListUpdateIntervalHours,
+                        )
                             .map(
                               (int h) => DropdownMenuItem<int>(
                                 value: h,
-                                child: Text('$h hours'),
+                                child: Text(
+                                  h == 0 ? 'Disabled' : '$h hours',
+                                ),
                               ),
                             )
                             .toList(),

@@ -511,6 +511,52 @@ void main() {
     expect(next.onPressed, isNull);
   });
 
+  testWidgets('Zones pager stays reachable when the filter matches nothing', (
+    WidgetTester tester,
+  ) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          technitiumZonesProvider(technitiumTestInstance).overrideWith(
+            (Ref ref) async {
+              final int page = ref.watch(
+                technitiumZonesPageProvider(technitiumTestInstance),
+              );
+              return TechnitiumZonePage(
+                pageNumber: page,
+                totalPages: 2,
+                totalZones: 2,
+                zones: <TechnitiumZone>[
+                  TechnitiumZone(
+                    name: page == 1 ? 'aaa.example.com' : 'zzz.example.com',
+                    type: 'Primary',
+                    dnssecStatus: 'Signed',
+                  ),
+                ],
+              );
+            },
+          ),
+        ],
+        child: const MaterialApp(
+          home: Scaffold(
+            body: TechnitiumZonesTab(instance: technitiumTestInstance),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // `zzz` lives on page 2. Filtering from page 1 must not strand the user.
+    await tester.enterText(find.byType(TextField), 'zzz');
+    await tester.pumpAndSettle();
+    expect(find.textContaining('No matching zones'), findsOneWidget);
+    expect(find.byTooltip('Next page'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Next page'));
+    await tester.pumpAndSettle();
+    expect(find.text('zzz.example.com'), findsOneWidget);
+  });
+
   testWidgets('Query detail modal scrolls without overflow on short landscape',
       (WidgetTester tester) async {
     tester.view.physicalSize = const Size(640, 320);

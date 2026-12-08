@@ -11,9 +11,11 @@ import '../technitium_providers.dart';
 /// Maximum number of characters shown in the inline log preview.
 ///
 /// The whole preview is one `SelectableText`, so an unbounded string costs a
-/// single enormous text layout. Technitium caps the download at 1 MiB, which
-/// is still far more than a phone can lay out comfortably.
+/// single enormous text layout.
 const int _maxLogPreviewChars = 20000;
+
+/// Marker Technitium appends when it truncated the download.
+const String _logTruncationMarker = '####___TRUNCATED___####';
 
 /// Server log files & query logging configuration screen.
 class TechnitiumLogsScreen extends ConsumerWidget {
@@ -38,10 +40,25 @@ class TechnitiumLogsScreen extends ConsumerWidget {
       content = 'Failed to load log: $e';
     }
     if (!context.mounted) return;
-    final bool truncated = content.length > _maxLogPreviewChars;
-    final String preview = truncated
-        ? content.substring(content.length - _maxLogPreviewChars)
+    // Technitium returns the *start* of the file, not the tail, so the newest
+    // entries are the ones at the end of the download and the ones we drop.
+    final bool truncatedByServer = content.contains(_logTruncationMarker);
+    final String withoutMarker = truncatedByServer
+        ? content
+            .substring(0, content.indexOf(_logTruncationMarker))
+            .trimRight()
         : content;
+    final bool truncatedByPreview = withoutMarker.length > _maxLogPreviewChars;
+    final String preview = truncatedByPreview
+        ? '${withoutMarker.substring(0, _maxLogPreviewChars)}\n…'
+        : withoutMarker;
+    final String? notice = truncatedByServer || truncatedByPreview
+        ? 'Showing the beginning of this log file'
+            '${truncatedByServer ? ', which the server truncated at 1 MiB' : ''}'
+            '${truncatedByPreview ? ', limited to the first '
+                '${_maxLogPreviewChars ~/ 1000}k characters' : ''}.'
+            ' Newest entries may not be shown.'
+        : null;
     await showDialog<void>(
       context: context,
       builder: (BuildContext ctx) => AlertDialog(
@@ -53,10 +70,9 @@ class TechnitiumLogsScreen extends ConsumerWidget {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
-                if (truncated) ...<Widget>[
+                if (notice != null) ...<Widget>[
                   Text(
-                    'Showing the last ${_maxLogPreviewChars ~/ 1000}k '
-                    'characters.',
+                    notice,
                     style: Theme.of(ctx).textTheme.labelSmall?.copyWith(
                           color: Theme.of(ctx).colorScheme.onSurfaceVariant,
                         ),
@@ -91,6 +107,21 @@ class TechnitiumLogsScreen extends ConsumerWidget {
     final TechnitiumActions actions =
         ref.read(technitiumActionsProvider(instance));
 
+    /// Runs a mutation and surfaces any failure instead of discarding it.
+    Future<void> run(
+      String failureLabel,
+      Future<void> Function() action,
+    ) async {
+      try {
+        await action();
+      } catch (e) {
+        if (!context.mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('$failureLabel: $e')),
+        );
+      }
+    }
+
     return Scaffold(
       appBar: AppBar(
         title: const Text('Server Logs'),
@@ -98,14 +129,13 @@ class TechnitiumLogsScreen extends ConsumerWidget {
           IconButton(
             tooltip: 'Delete all logs',
             icon: Icon(Icons.delete_sweep_outlined, color: cs.error),
-            onPressed: () async {
+            onPressed: () => run('Failed to delete log files', () async {
               await actions.deleteAllLogFiles();
-              if (context.mounted) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('Deleted all log files')),
-                );
-              }
-            },
+              if (!context.mounted) return;
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(content: Text('Deleted all log files')),
+              );
+            }),
           ),
         ],
       ),
@@ -126,16 +156,22 @@ class TechnitiumLogsScreen extends ConsumerWidget {
                       title: const Text('Log DNS Queries'),
                       subtitle: Text('Logging type: ${s.loggingType}'),
                       value: s.logQueries,
-                      onChanged: (bool val) => actions.updateSettings(
-                        <String, dynamic>{'logQueries': val},
+                      onChanged: (bool val) => run(
+                        'Failed to update logging',
+                        () => actions.updateSettings(
+                          <String, dynamic>{'logQueries': val},
+                        ),
                       ),
                     ),
                     const Divider(height: 1),
                     SwitchListTile(
                       title: const Text('Use Local Time in Logs'),
                       value: s.useLocalTime,
-                      onChanged: (bool val) => actions.updateSettings(
-                        <String, dynamic>{'useLocalTime': val},
+                      onChanged: (bool val) => run(
+                        'Failed to update logging',
+                        () => actions.updateSettings(
+                          <String, dynamic>{'useLocalTime': val},
+                        ),
                       ),
                     ),
                   ],
@@ -173,8 +209,10 @@ class TechnitiumLogsScreen extends ConsumerWidget {
                           trailing: IconButton(
                             tooltip: 'Delete log',
                             icon: Icon(Icons.delete_outline, color: cs.error),
-                            onPressed: () =>
-                                actions.deleteLogFile(files[i].fileName),
+                            onPressed: () => run(
+                              'Failed to delete ${files[i].fileName}',
+                              () => actions.deleteLogFile(files[i].fileName),
+                            ),
                           ),
                         ),
                       ],

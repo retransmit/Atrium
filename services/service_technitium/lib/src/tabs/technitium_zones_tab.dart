@@ -121,22 +121,10 @@ class _TechnitiumZonesTabState extends ConsumerState<TechnitiumZonesTab> {
                                 z.type.toLowerCase().contains(q),
                           )
                           .toList();
-                  if (filtered.isEmpty) {
-                    return ListView(
-                      physics: const AlwaysScrollableScrollPhysics(),
-                      children: <Widget>[
-                        const SizedBox(height: Insets.xl * 2),
-                        Center(
-                          child: Text(
-                            q.isEmpty ? 'No DNS zones' : 'No matching zones',
-                            style: theme.textTheme.bodyMedium?.copyWith(
-                              color: cs.onSurfaceVariant,
-                            ),
-                          ),
-                        ),
-                      ],
-                    );
-                  }
+                  // The pager stays outside the empty-result branch: a filter
+                  // can legitimately match nothing on the current page while
+                  // matching zones on another, and hiding the controls would
+                  // leave those unreachable.
                   return Column(
                     children: <Widget>[
                       // Above the list, not below it: the "New zone" FAB
@@ -144,51 +132,70 @@ class _TechnitiumZonesTabState extends ConsumerState<TechnitiumZonesTab> {
                       // the next-page button.
                       _ZonesPager(page: page, instance: _instance),
                       Expanded(
-                        child: ListView.separated(
-                          physics: const AlwaysScrollableScrollPhysics(),
-                          padding: const EdgeInsets.only(bottom: 88),
-                          itemCount: filtered.length,
-                          separatorBuilder: (_, __) => const Divider(height: 1),
-                          itemBuilder: (BuildContext ctx, int index) {
-                            final TechnitiumZone zone = filtered[index];
-                            return ListTile(
-                              leading: CircleAvatar(
-                                backgroundColor: zone.disabled
-                                    ? cs.surfaceContainerHighest
-                                    : cs.primaryContainer,
-                                child: Icon(
-                                  Icons.public_rounded,
-                                  size: 20,
-                                  color: zone.disabled
-                                      ? cs.onSurfaceVariant
-                                      : cs.primary,
-                                ),
+                        child: filtered.isEmpty
+                            ? ListView(
+                                physics: const AlwaysScrollableScrollPhysics(),
+                                children: <Widget>[
+                                  const SizedBox(height: Insets.xl * 2),
+                                  Center(
+                                    child: Text(
+                                      q.isEmpty
+                                          ? 'No DNS zones'
+                                          : 'No matching zones on this page',
+                                      style:
+                                          theme.textTheme.bodyMedium?.copyWith(
+                                        color: cs.onSurfaceVariant,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              )
+                            : ListView.separated(
+                                physics: const AlwaysScrollableScrollPhysics(),
+                                padding: const EdgeInsets.only(bottom: 88),
+                                itemCount: filtered.length,
+                                separatorBuilder: (_, __) =>
+                                    const Divider(height: 1),
+                                itemBuilder: (BuildContext ctx, int index) {
+                                  final TechnitiumZone zone = filtered[index];
+                                  return ListTile(
+                                    leading: CircleAvatar(
+                                      backgroundColor: zone.disabled
+                                          ? cs.surfaceContainerHighest
+                                          : cs.primaryContainer,
+                                      child: Icon(
+                                        Icons.public_rounded,
+                                        size: 20,
+                                        color: zone.disabled
+                                            ? cs.onSurfaceVariant
+                                            : cs.primary,
+                                      ),
+                                    ),
+                                    title: Text(
+                                      zone.displayName,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                    subtitle: Text(
+                                      '${zone.type} • ${zone.dnssecStatus}'
+                                      '${zone.disabled ? ' • Disabled' : ''}',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                    trailing: const Icon(Icons.chevron_right),
+                                    onTap: () => pushScreen<void>(
+                                      context,
+                                      TechnitiumZoneDetailScreen(
+                                        instance: _instance,
+                                        zone: zone,
+                                      ),
+                                    ),
+                                  );
+                                },
                               ),
-                              title: Text(
-                                zone.displayName,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.w600,
-                                ),
-                              ),
-                              subtitle: Text(
-                                '${zone.type} • ${zone.dnssecStatus}'
-                                '${zone.disabled ? ' • Disabled' : ''}',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                              trailing: const Icon(Icons.chevron_right),
-                              onTap: () => pushScreen<void>(
-                                context,
-                                TechnitiumZoneDetailScreen(
-                                  instance: _instance,
-                                  zone: zone,
-                                ),
-                              ),
-                            );
-                          },
-                        ),
                       ),
                     ],
                   );

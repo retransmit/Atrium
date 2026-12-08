@@ -44,9 +44,20 @@ class _TechnitiumDnsSettingsScreenState
     super.dispose();
   }
 
-  void _hydrate(TechnitiumSettings s) {
+  /// Seeds the form once, and only from a settled successful value.
+  ///
+  /// Riverpod keeps serving the previous value while a refresh is in flight,
+  /// so seeding from a loading state would capture the *old* settings and then
+  /// ignore the fresh ones - letting a later Save write the stale values back.
+  void _hydrateFrom(AsyncValue<TechnitiumSettings> async) {
     if (_hydrated) return;
+    if (async is! AsyncData<TechnitiumSettings>) return;
     _hydrated = true;
+    _applySettings(async.value);
+  }
+
+  /// Writes [s] into the controllers and switches without touching [_hydrated].
+  void _applySettings(TechnitiumSettings s) {
     _forwardersController.text = s.forwarders.join('\n');
     _serverDomainController.text = s.dnsServerDomain;
     _forwarderProtocol = s.forwarderProtocol;
@@ -103,7 +114,7 @@ class _TechnitiumDnsSettingsScreenState
     // Hydrate here rather than in the body's `data` callback: the AppBar is
     // built first, so seeding from the body would leave Save disabled for one
     // frame and enabled-but-empty in the reverse case.
-    settingsAsync.whenData(_hydrate);
+    _hydrateFrom(settingsAsync);
 
     return Scaffold(
       appBar: AppBar(
@@ -124,12 +135,18 @@ class _TechnitiumDnsSettingsScreenState
       ),
       body: EasyRefresh(
         onRefresh: () async {
-          _hydrated = false;
           await _actions.refreshSettings();
+          if (!mounted) return;
+          // Re-seed from whatever the refresh actually settled on, not from
+          // the retained pre-refresh snapshot.
+          final AsyncValue<TechnitiumSettings> refreshed =
+              ref.read(technitiumSettingsProvider(_instance));
+          if (refreshed is AsyncData<TechnitiumSettings>) {
+            setState(() => _applySettings(refreshed.value));
+          }
         },
         child: settingsAsync.when(
           data: (TechnitiumSettings settings) {
-            _hydrate(settings);
             return ListView(
               physics: const AlwaysScrollableScrollPhysics(),
               padding: const EdgeInsets.all(Insets.md),

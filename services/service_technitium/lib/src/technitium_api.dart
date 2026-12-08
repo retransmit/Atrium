@@ -910,11 +910,13 @@ class TechnitiumApi {
     ];
   }
 
-  /// Downloads the tail of a server log file.
+  /// Downloads the first [limitMiB] MiB of a server log file.
   ///
-  /// Technitium interprets `limit` in **MiB**, not lines, so the default is
-  /// deliberately small: the log screen renders the whole returned string and
-  /// a larger value would download and lay out an enormous block of text.
+  /// Technitium interprets `limit` in **MiB**, not lines, and returns a
+  /// *prefix* of the file (`OffsetStream(fS, 0, limit)`) - not the tail. The
+  /// default is deliberately small because the log screen renders the whole
+  /// returned string; Technitium appends a `####___TRUNCATED___####` marker
+  /// when the file is longer.
   Future<String> downloadLog(String fileName, {int limitMiB = 1}) async {
     try {
       final Response<dynamic> resp = await _dio.get<dynamic>(
@@ -947,10 +949,13 @@ class TechnitiumApi {
   }
 
   /// Deletes a single server log file.
-  Future<void> deleteLog(String fileName) async {
+  ///
+  /// Technitium's `DeleteLog` reads the `log` field; `fileName` is only used by
+  /// the download endpoint, so sending it here silently deletes nothing.
+  Future<void> deleteLog(String logName) async {
     await _get(
       'api/logs/delete',
-      query: <String, dynamic>{'fileName': fileName},
+      query: <String, dynamic>{'log': logName},
     );
   }
 
