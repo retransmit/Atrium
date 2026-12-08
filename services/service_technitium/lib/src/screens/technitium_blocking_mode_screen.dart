@@ -203,8 +203,12 @@ class _TechnitiumBlockingModeScreenState
                             return ChoiceChip(
                               label: Text(type),
                               selected: _blockingType == type,
-                              onSelected: (_) =>
-                                  setState(() => _blockingType = type),
+                              onSelected: _refreshing
+                                  ? null
+                                  : (_) {
+                                      _markDirty();
+                                      setState(() => _blockingType = type);
+                                    },
                             );
                           }).toList(),
                         ),
