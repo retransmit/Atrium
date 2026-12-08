@@ -99,4 +99,21 @@ void main() {
     expect(more.height, 48);
     expect(more.width, 48);
   });
+
+  testWidgets('the two segments meet with square corners', (WidgetTester tester) async {
+    await _pump(tester, rtDownloading());
+    BorderRadius radius(Finder f) => (tester.widget<FilledButton>(f).style!.shape!
+                .resolve(<WidgetState>{})! as RoundedRectangleBorder)
+            .borderRadius as BorderRadius;
+    final BorderRadius main = radius(find.widgetWithText(FilledButton, 'Stop'));
+    final BorderRadius more = radius(
+      find.descendant(of: find.byTooltip('More actions'), matching: find.byType(FilledButton)),
+    );
+    expect(main.topRight, Radius.zero);
+    expect(main.bottomRight, Radius.zero);
+    expect(more.topLeft, Radius.zero);
+    expect(more.bottomLeft, Radius.zero);
+    expect(main.topLeft, isNot(Radius.zero));
+    expect(more.topRight, isNot(Radius.zero));
+  });
 }

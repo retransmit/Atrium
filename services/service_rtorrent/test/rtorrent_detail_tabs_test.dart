@@ -96,6 +96,33 @@ void main() {
       }
     });
 
+    testWidgets('grid tiles are square inside, rounded only at the outer corners',
+        (WidgetTester tester) async {
+      await pumpRt(
+        tester,
+        _wrap(RtorrentInfoTab(torrent: rtTorrent(), times: const RtorrentTimes(), now: _now)),
+      );
+      final List<BorderRadius> r = <BorderRadius>[
+        for (final DecoratedBox b in tester.widgetList<DecoratedBox>(
+          find.ancestor(of: find.text('Ratio'), matching: find.byType(DecoratedBox)),
+        ))
+          (b.decoration as BoxDecoration).borderRadius! as BorderRadius,
+      ];
+      // Ratio is the top-left tile: only its top-left corner is rounded.
+      final BorderRadius ratio = r.first;
+      expect(ratio.topLeft, isNot(Radius.zero));
+      expect(ratio.topRight, Radius.zero);
+      expect(ratio.bottomLeft, Radius.zero);
+      expect(ratio.bottomRight, Radius.zero);
+      final BorderRadius active = (tester
+              .widget<DecoratedBox>(
+                find.ancestor(of: find.text('Active'), matching: find.byType(DecoratedBox)).first,
+              )
+              .decoration as BoxDecoration)
+          .borderRadius! as BorderRadius;
+      expect(active, BorderRadius.zero);
+    });
+
     testWidgets('Active and Added are dashes when not known', (WidgetTester tester) async {
       await pumpRt(
         tester,

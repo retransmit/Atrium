@@ -62,11 +62,11 @@ class RtorrentInfoTab extends StatelessWidget {
     );
   }
 
-  /// The grid reads as one rounded block: large corners outside, small ones
-  /// between tiles.
+  /// The grid reads as one rounded block: rounded at its four outer corners,
+  /// square where tiles meet.
   static BorderRadius _corners(int row, int col) {
     const Radius outer = Radius.circular(18);
-    const Radius inner = Radius.circular(6);
+    const Radius inner = Radius.zero;
     return BorderRadius.only(
       topLeft: row == 0 && col == 0 ? outer : inner,
       topRight: row == 0 && col == 2 ? outer : inner,

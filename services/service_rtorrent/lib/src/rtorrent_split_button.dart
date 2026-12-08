@@ -17,7 +17,6 @@ class RtorrentSplitButton extends StatelessWidget {
 
   static const double _height = 48;
   static const Radius _outer = Radius.circular(22);
-  static const Radius _inner = Radius.circular(6);
 
   Future<void> _openMenu(BuildContext context) async {
     final ColorScheme scheme = Theme.of(context).colorScheme;
@@ -98,7 +97,8 @@ class RtorrentSplitButton extends StatelessWidget {
         Expanded(
           child: FilledButton.icon(
             style: style(
-              const BorderRadius.horizontal(left: _outer, right: _inner),
+              // Square where the two segments meet, so they read as one button.
+              const BorderRadius.horizontal(left: _outer),
             ),
             onPressed: actions.onStartStop,
             icon: Icon(stopped ? Icons.play_arrow : Icons.stop),
@@ -113,7 +113,7 @@ class RtorrentSplitButton extends StatelessWidget {
               width: _height,
               child: FilledButton(
                 style: style(
-                  const BorderRadius.horizontal(left: _inner, right: _outer),
+                  const BorderRadius.horizontal(right: _outer),
                   padding: EdgeInsets.zero,
                 ),
                 onPressed: () => _openMenu(buttonContext),
