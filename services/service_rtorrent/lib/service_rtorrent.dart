@@ -13,4 +13,5 @@ export 'src/rtorrent_format.dart';
 export 'src/rtorrent_home.dart';
 export 'src/rtorrent_providers.dart';
 export 'src/rtorrent_speed_dialog.dart';
+export 'src/rtorrent_speed_history.dart';
 export 'src/xmlrpc.dart';
