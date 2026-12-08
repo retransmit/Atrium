@@ -79,8 +79,10 @@ void main() {
       'linux',
     );
     expect(
-      effectiveRtorrentFilter(const RtorrentFilter(label: rtorrentNoLabel), all)
-          .label,
+      effectiveRtorrentFilter(
+        const RtorrentFilter(label: rtorrentNoLabel),
+        <RtorrentTorrent>[...all, rtTorrent()],
+      ).label,
       rtorrentNoLabel,
     );
   });
@@ -90,6 +92,25 @@ void main() {
     expect(const RtorrentFilter(query: 'a').isActive, isTrue);
     expect(
       const RtorrentFilter(query: 'a').copyWith(query: '').query,
+      '',
+    );
+  });
+
+  test('No label falls back once it no longer applies', () {
+    // Nothing unlabelled any more: the chip is gone, so the filter must go too.
+    expect(
+      effectiveRtorrentFilter(
+        const RtorrentFilter(label: rtorrentNoLabel),
+        <RtorrentTorrent>[rtTorrent(label: 'linux')],
+      ).label,
+      '',
+    );
+    // Nothing labelled at all: no chips are shown, so neither can this one be.
+    expect(
+      effectiveRtorrentFilter(
+        const RtorrentFilter(label: rtorrentNoLabel),
+        <RtorrentTorrent>[rtTorrent()],
+      ).label,
       '',
     );
   });

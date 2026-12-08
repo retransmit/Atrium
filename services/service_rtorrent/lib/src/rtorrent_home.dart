@@ -37,6 +37,19 @@ class _RtorrentHomeState extends ConsumerState<RtorrentHome> {
   bool _searching = false;
 
   @override
+  void initState() {
+    super.initState();
+    // The filter outlives this screen, so a search left running when the user
+    // went elsewhere is still narrowing the list. Show it rather than filter
+    // silently.
+    final String query = ref.read(rtorrentFilterProvider(widget.instance)).query;
+    if (query.isNotEmpty) {
+      _search.text = query;
+      _searching = true;
+    }
+  }
+
+  @override
   void dispose() {
     _search.dispose();
     super.dispose();
@@ -89,7 +102,18 @@ class _RtorrentHomeState extends ConsumerState<RtorrentHome> {
       );
     }
     return SliverAppBar.large(
-      title: Text(widget.instance.name),
+      title: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          Flexible(
+            child: Text(widget.instance.name, overflow: TextOverflow.ellipsis),
+          ),
+          if (widget.instance.kind.isBeta) ...<Widget>[
+            const SizedBox(width: Insets.sm),
+            const BetaBadge(),
+          ],
+        ],
+      ),
       actions: <Widget>[
         IconButton(
           tooltip: 'Search',
@@ -222,7 +246,12 @@ class _RtorrentHomeState extends ConsumerState<RtorrentHome> {
           child: CustomScrollView(
             slivers: <Widget>[
               _appBar(),
+              // Polls reload the list every few seconds. Keeping the data on
+              // screen while they do stops the body (and the speed graph's
+              // history, which lives only while the tiles are mounted) from
+              // being torn down on every poll.
               ...torrents.when(
+                skipLoadingOnReload: true,
                 data: _content,
                 loading: () => <Widget>[
                   SliverFillRemaining(
@@ -290,9 +319,14 @@ class _RtorrentHomeState extends ConsumerState<RtorrentHome> {
                       message: 'No torrent fits the current filters.',
                     ),
                     TextButton(
-                      onPressed: () => ref
-                          .read(rtorrentFilterProvider(widget.instance).notifier)
-                          .state = const RtorrentFilter(),
+                      onPressed: () {
+                        ref
+                            .read(
+                              rtorrentFilterProvider(widget.instance).notifier,
+                            )
+                            .state = const RtorrentFilter();
+                        if (_searching) _closeSearch();
+                      },
                       child: const Text('Clear filters'),
                     ),
                   ],

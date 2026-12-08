@@ -163,17 +163,25 @@ class RtorrentTorrentRow extends StatelessWidget {
                           ),
                           if (t.downRate > 0) ...<Widget>[
                             Icon(Icons.south, size: 12, color: color),
-                            Text(
-                              eta == '-'
-                                  ? rtFmtRate(t.downRate)
-                                  : '${rtFmtRate(t.downRate)} · $eta',
-                              style: meta?.copyWith(color: color),
+                            Flexible(
+                              child: Text(
+                                eta == '-'
+                                    ? rtFmtRate(t.downRate)
+                                    : '${rtFmtRate(t.downRate)} · $eta',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: meta?.copyWith(color: color),
+                              ),
                             ),
                           ] else if (t.upRate > 0) ...<Widget>[
                             Icon(Icons.north, size: 12, color: color),
-                            Text(
-                              rtFmtRate(t.upRate),
-                              style: meta?.copyWith(color: color),
+                            Flexible(
+                              child: Text(
+                                rtFmtRate(t.upRate),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: meta?.copyWith(color: color),
+                              ),
                             ),
                           ],
                         ],

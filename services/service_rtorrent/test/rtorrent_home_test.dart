@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:core_ui/core_ui.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
@@ -91,5 +94,98 @@ void main() {
     await tester.tap(find.byType(RtorrentTorrentRow));
     await tester.pumpAndSettle();
     expect(find.byType(RtorrentDetailScreen), findsOneWidget);
+  });
+
+  testWidgets('a slow poll keeps the list and graph in place', (WidgetTester tester) async {
+    int calls = 0;
+    final Completer<List<RtorrentTorrent>> slow = Completer<List<RtorrentTorrent>>();
+    final ProviderContainer c = await pumpRt(
+      tester,
+      const RtorrentHome(instance: rtInstance),
+      overrides: <Override>[
+        rtorrentRawTorrentsProvider(rtInstance).overrideWith((Ref ref) {
+          calls++;
+          return calls == 1
+              ? Future<List<RtorrentTorrent>>.value(<RtorrentTorrent>[rtSeeding(name: 'ubuntu')])
+              : slow.future;
+        }),
+        rtorrentGlobalProvider(rtInstance)
+            .overrideWith((Ref ref) async => const RtorrentGlobal(downRate: 7)),
+      ],
+    );
+    expect(c.read(rtorrentSpeedHistoryProvider(rtInstance)), isNotEmpty);
+    c.invalidate(rtorrentRawTorrentsProvider(rtInstance));
+    await tester.pump();
+    await tester.pump();
+    expect(find.byType(RtorrentTorrentRow), findsOneWidget);
+    expect(find.byType(RtorrentSpeedTiles), findsOneWidget);
+    expect(c.read(rtorrentSpeedHistoryProvider(rtInstance)), isNotEmpty);
+    slow.complete(<RtorrentTorrent>[rtSeeding(name: 'ubuntu')]);
+  });
+
+  testWidgets('Clear filters also closes search', (WidgetTester tester) async {
+    final ProviderContainer c = await pumpRt(
+      tester,
+      const RtorrentHome(instance: rtInstance),
+      overrides: rtOverrides(torrents: <RtorrentTorrent>[rtSeeding(name: 'ubuntu')]),
+    );
+    await tester.tap(find.byTooltip('Search'));
+    await tester.pump();
+    await tester.enterText(find.byType(TextField), 'zzz');
+    await tester.pump();
+    await tester.pump();
+    await tester.tap(find.text('Clear filters'));
+    await tester.pump();
+    expect(c.read(rtorrentFilterProvider(rtInstance)).query, '');
+    expect(find.byType(TextField), findsNothing);
+    expect(find.byTooltip('Search'), findsOneWidget);
+  });
+
+  testWidgets('a query kept from before reopens search', (WidgetTester tester) async {
+    final ProviderContainer c = ProviderContainer(
+      overrides: rtOverrides(torrents: <RtorrentTorrent>[rtSeeding(name: 'ubuntu')]),
+    );
+    addTearDown(c.dispose);
+    c.read(rtorrentFilterProvider(rtInstance).notifier).state =
+        const RtorrentFilter(query: 'ubu');
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: c,
+        child: const MaterialApp(home: RtorrentHome(instance: rtInstance)),
+      ),
+    );
+    await tester.pump();
+    expect(find.byType(TextField), findsOneWidget);
+    expect(tester.widget<TextField>(find.byType(TextField)).controller!.text, 'ubu');
+  });
+
+  testWidgets('shows the beta badge', (WidgetTester tester) async {
+    await pumpRt(tester, const RtorrentHome(instance: rtInstance), overrides: rtOverrides());
+    expect(find.byType(BetaBadge), findsWidgets);
+  });
+
+  testWidgets('fits a small phone at large text', (WidgetTester tester) async {
+    await pumpRt(
+      tester,
+      const RtorrentHome(instance: rtInstance),
+      overrides: rtOverrides(
+        torrents: <RtorrentTorrent>[
+          rtTorrent(
+            name: 'x' * 120,
+            label: 'linux',
+            state: 1,
+            open: true,
+            active: true,
+            size: 1000000000000,
+            completed: 10,
+            down: 1300000,
+          ),
+        ],
+        global: const RtorrentGlobal(downRate: 987654321, upLimit: 5000000),
+      ),
+      size: const Size(360, 780),
+      textScale: 2,
+    );
+    expect(tester.takeException(), isNull);
   });
 }

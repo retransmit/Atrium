@@ -145,9 +145,13 @@ class _SpeedTile extends StatelessWidget {
                   children: <Widget>[
                     Icon(icon, size: 14, color: foreground),
                     const SizedBox(width: Insets.xxs),
-                    Text(
-                      label,
-                      style: text.labelMedium?.copyWith(color: foreground),
+                    Flexible(
+                      child: Text(
+                        label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: text.labelMedium?.copyWith(color: foreground),
+                      ),
                     ),
                   ],
                 ),

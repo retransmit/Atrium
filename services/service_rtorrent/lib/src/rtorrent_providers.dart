@@ -253,7 +253,14 @@ RtorrentFilter effectiveRtorrentFilter(
   RtorrentFilter filter,
   List<RtorrentTorrent> all,
 ) {
-  if (filter.label.isEmpty || filter.label == rtorrentNoLabel) return filter;
+  if (filter.label.isEmpty) return filter;
+  if (filter.label == rtorrentNoLabel) {
+    // The "No label" chip only exists while there are both labelled and
+    // unlabelled torrents; once it is gone, so is the filter it set.
+    final bool chipShown = all.any((RtorrentTorrent t) => t.label.isEmpty) &&
+        all.any((RtorrentTorrent t) => t.label.isNotEmpty);
+    return chipShown ? filter : filter.copyWith(label: '');
+  }
   final bool present = all.any((RtorrentTorrent t) => t.label == filter.label);
   return present ? filter : filter.copyWith(label: '');
 }
