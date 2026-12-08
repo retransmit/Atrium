@@ -49,6 +49,11 @@ void main() {
     expect(_bar(tester).shape, ProgressM3EShape.flat);
   });
 
+  testWidgets('a finished torrent shows a full bar at any ratio', (WidgetTester tester) async {
+    await pumpRt(tester, _row(rtSeeding()));
+    expect(_bar(tester).value, 1.0);
+  });
+
   testWidgets('shows the error message', (WidgetTester tester) async {
     await pumpRt(tester, _row(rtTorrent(state: 1, message: 'Tracker: timed out')));
     expect(find.text('Tracker: timed out'), findsOneWidget);

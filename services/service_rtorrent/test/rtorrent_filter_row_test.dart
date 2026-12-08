@@ -61,6 +61,35 @@ void main() {
     expect(find.byType(FilterChip), findsNothing);
   });
 
+  testWidgets('status button and label chips are one height', (WidgetTester tester) async {
+    await pumpRt(tester, _row(), overrides: rtOverrides(torrents: _three));
+    // Sizes include any invisible tap padding, which hid a visible mismatch
+    // when both padded out to 48. Pin the drawn height instead.
+    final double button = tester.getSize(find.byType(FilledButton)).height;
+    expect(button, 40);
+    expect(tester.getSize(find.widgetWithText(FilterChip, 'linux')).height, button);
+    expect(tester.getSize(find.widgetWithText(FilterChip, 'No label')).height, button);
+  });
+
+  testWidgets('selecting a chip keeps its width', (WidgetTester tester) async {
+    await pumpRt(tester, _row(), overrides: rtOverrides(torrents: _three));
+    final double before = tester.getSize(find.widgetWithText(FilterChip, 'linux')).width;
+    await tester.tap(find.widgetWithText(FilterChip, 'linux'));
+    await tester.pumpAndSettle();
+    expect(tester.getSize(find.widgetWithText(FilterChip, 'linux')).width, before);
+  });
+
+  testWidgets('menu opens below the button with its names in one column',
+      (WidgetTester tester) async {
+    await pumpRt(tester, _row(), overrides: rtOverrides(torrents: _three));
+    final Rect button = tester.getRect(find.byType(FilledButton));
+    await tester.tap(find.text('All statuses · 3'));
+    await tester.pumpAndSettle();
+    final Offset all = tester.getTopLeft(find.text('All statuses'));
+    expect(all.dx, tester.getTopLeft(find.text('Seeding')).dx);
+    expect(all.dy, greaterThanOrEqualTo(button.bottom));
+  });
+
   testWidgets('fits a small phone at large text', (WidgetTester tester) async {
     await pumpRt(
       tester,

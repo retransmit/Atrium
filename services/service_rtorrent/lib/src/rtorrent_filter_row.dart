@@ -17,6 +17,10 @@ class RtorrentFilterRow extends ConsumerWidget {
   /// Menu value for "All statuses"; statuses use their enum index.
   static const int _all = -1;
 
+  /// The drawn height shared by the status button and the label chips, so
+  /// the row reads as one set of pills.
+  static const double _pillHeight = 40;
+
   void _update(WidgetRef ref, RtorrentFilter Function(RtorrentFilter) change) {
     ref.read(rtorrentFilterProvider(instance).notifier).update(change);
   }
@@ -39,24 +43,34 @@ class RtorrentFilterRow extends ConsumerWidget {
     final int? picked = await showMenu<int>(
       context: context,
       useRootNavigator: true,
+      // Anchored to the button's bottom edge so the menu drops below it
+      // instead of covering it.
       position: RelativeRect.fromRect(
-        topLeft & button.size,
+        Rect.fromLTWH(
+          topLeft.dx,
+          topLeft.dy + button.size.height,
+          button.size.width,
+          0,
+        ),
         Offset.zero & overlay.size,
       ),
       items: <PopupMenuEntry<int>>[
-        CheckedPopupMenuItem<int>(
+        PopupMenuItem<int>(
           value: _all,
-          checked: selected == null,
-          child: _MenuRow(label: 'All statuses', count: total),
+          child: _MenuRow(
+            label: 'All statuses',
+            count: total,
+            selected: selected == null,
+          ),
         ),
         for (final RtorrentStatus s in RtorrentStatus.values)
-          CheckedPopupMenuItem<int>(
+          PopupMenuItem<int>(
             value: s.index,
-            checked: selected == s,
             child: _MenuRow(
               label: s.label,
               count: counts[s] ?? 0,
               dot: rtStatusTint(scheme, s),
+              selected: selected == s,
             ),
           ),
       ],
@@ -89,11 +103,30 @@ class RtorrentFilterRow extends ConsumerWidget {
 
     Widget chip(String text, String value) => Padding(
           padding: const EdgeInsets.only(left: Insets.xs),
-          child: FilterChip(
+          child: SizedBox(
+            height: _pillHeight,
+            child: FilterChip(
             label: Text(text),
             selected: filter.label == value,
+            // The fill already marks the pick, and a checkmark would widen
+            // the chip and shove the rest of the row sideways.
+            showCheckmark: false,
+            materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            shape: const StadiumBorder(),
+            side: BorderSide.none,
+            backgroundColor: scheme.surfaceContainerHighest,
+            selectedColor: scheme.secondaryContainer,
+            labelStyle: TextStyle(
+              color: filter.label == value
+                  ? scheme.onSecondaryContainer
+                  : scheme.onSurface,
+            ),
+            padding: const EdgeInsets.symmetric(horizontal: Insets.xs),
+            labelPadding: const EdgeInsets.symmetric(horizontal: Insets.sm),
+            visualDensity: VisualDensity.standard,
             onSelected: (bool on) =>
                 _update(ref, (RtorrentFilter f) => f.copyWith(label: on ? value : '')),
+            ),
           ),
         );
 
@@ -110,7 +143,11 @@ class RtorrentFilterRow extends ConsumerWidget {
                 foregroundColor: status == null
                     ? scheme.onSurface
                     : scheme.onSecondaryContainer,
-                padding: const EdgeInsets.symmetric(horizontal: Insets.md),
+                padding: const EdgeInsets.symmetric(horizontal: Insets.lg),
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                minimumSize: const Size(0, _pillHeight),
+                maximumSize: const Size(double.infinity, _pillHeight),
+                shape: const StadiumBorder(),
               ),
               onPressed: () => _openMenu(
                 buttonContext,
@@ -146,23 +183,45 @@ class RtorrentFilterRow extends ConsumerWidget {
 }
 
 class _MenuRow extends StatelessWidget {
-  const _MenuRow({required this.label, required this.count, this.dot});
+  const _MenuRow({
+    required this.label,
+    required this.count,
+    required this.selected,
+    this.dot,
+  });
 
   final String label;
   final int count;
+  final bool selected;
   final Color? dot;
 
   @override
   Widget build(BuildContext context) {
     final ColorScheme scheme = Theme.of(context).colorScheme;
+    // One fixed slot ahead of every name, holding the check, the status dot
+    // or nothing, so all the names start in the same column.
     return Row(
       children: <Widget>[
-        if (dot != null) ...<Widget>[
-          _Dot(color: dot!),
-          const SizedBox(width: Insets.sm),
-        ],
-        Expanded(child: Text(label)),
+        SizedBox(
+          width: 20,
+          child: Center(
+            child: selected
+                ? Icon(Icons.check, size: 18, color: scheme.primary)
+                : dot == null
+                    ? null
+                    : _Dot(color: dot!),
+          ),
+        ),
         const SizedBox(width: Insets.md),
+        Expanded(
+          child: Text(
+            label,
+            style: selected
+                ? TextStyle(color: scheme.primary, fontWeight: FontWeight.w600)
+                : null,
+          ),
+        ),
+        const SizedBox(width: Insets.lg),
         Text(
           '$count',
           style: TextStyle(color: scheme.onSurfaceVariant),

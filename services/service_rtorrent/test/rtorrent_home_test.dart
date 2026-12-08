@@ -33,6 +33,47 @@ void main() {
     expect(c.read(rtorrentFilterProvider(rtInstance)).query, '');
   });
 
+  testWidgets('search is a rounded search bar', (WidgetTester tester) async {
+    await pumpRt(
+      tester,
+      const RtorrentHome(instance: rtInstance),
+      overrides: rtOverrides(torrents: <RtorrentTorrent>[rtSeeding(name: 'ubuntu')]),
+    );
+    await tester.tap(find.byTooltip('Search'));
+    await tester.pump();
+    expect(find.byType(SearchBar), findsOneWidget);
+  });
+
+  testWidgets('the filter row has even gaps above and below', (WidgetTester tester) async {
+    await pumpRt(
+      tester,
+      const RtorrentHome(instance: rtInstance),
+      overrides: rtOverrides(
+        torrents: <RtorrentTorrent>[rtSeeding(name: 'a', label: 'linux'), rtTorrent(name: 'b')],
+      ),
+    );
+    final Rect tiles = tester.getRect(find.byType(RtorrentSpeedTiles));
+    final Rect filters = tester.getRect(find.byType(RtorrentFilterRow));
+    final Rect row = tester.getRect(find.byType(RtorrentTorrentRow).first);
+    expect(filters.top - tiles.bottom, row.top - filters.bottom);
+  });
+
+  testWidgets('detail tabs spread across the full width', (WidgetTester tester) async {
+    await pumpRt(
+      tester,
+      const RtorrentDetailScreen(instance: rtInstance, hash: 'h', initialName: 'x'),
+      overrides: <Override>[
+        rtorrentDetailProvider.overrideWith(
+          (Ref ref, RtorrentDetailArgs a) => Completer<RtorrentDetail>().future,
+        ),
+        rtorrentTorrentProvider.overrideWith(
+          (Ref ref, RtorrentDetailArgs a) async => null,
+        ),
+      ],
+    );
+    expect(tester.widget<TabBar>(find.byType(TabBar)).isScrollable, isFalse);
+  });
+
   testWidgets('no torrents shows the empty state', (WidgetTester tester) async {
     await pumpRt(tester, const RtorrentHome(instance: rtInstance), overrides: rtOverrides());
     expect(find.text('No torrents'), findsOneWidget);

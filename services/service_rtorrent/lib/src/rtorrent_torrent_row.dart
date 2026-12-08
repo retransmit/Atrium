@@ -133,14 +133,12 @@ class RtorrentTorrentRow extends StatelessWidget {
                         ],
                       ),
                       const SizedBox(height: Insets.xs),
-                      // Once a torrent is finished its progress is pinned at
-                      // 100% and says nothing, so the bar shows share ratio
-                      // toward 1.0 instead, the one number still moving. The
+                      // A finished torrent keeps a full bar so the list says
+                      // "done" at a glance; its ratio is in the line below. A
+                      // ratio bar read as an empty, unstarted torrent. The
                       // wave is spent only on torrents shifting bytes.
                       LinearProgressIndicatorM3E(
-                        value: done
-                            ? t.ratio.clamp(0, 1).toDouble()
-                            : t.progress,
+                        value: done ? 1 : t.progress,
                         shape: moving
                             ? ProgressM3EShape.wavy
                             : ProgressM3EShape.flat,

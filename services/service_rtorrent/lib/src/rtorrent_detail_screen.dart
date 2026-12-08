@@ -46,7 +46,6 @@ class RtorrentDetailScreen extends ConsumerWidget {
         appBar: AppBar(
           title: Text(torrent?.name ?? initialName, maxLines: 1),
           bottom: const TabBar(
-            isScrollable: true,
             tabs: <Widget>[
               Tab(text: 'Overview'),
               Tab(text: 'Files'),

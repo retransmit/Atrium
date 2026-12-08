@@ -90,14 +90,17 @@ class _RtorrentHomeState extends ConsumerState<RtorrentHome> {
           icon: const Icon(Icons.arrow_back),
           onPressed: _closeSearch,
         ),
-        title: TextField(
-          controller: _search,
-          autofocus: true,
-          decoration: const InputDecoration(
+        titleSpacing: 0,
+        title: Padding(
+          padding: const EdgeInsets.only(right: Insets.md),
+          child: SearchBar(
+            controller: _search,
+            autoFocus: true,
             hintText: 'Search torrents',
-            border: InputBorder.none,
+            elevation: const WidgetStatePropertyAll<double>(0),
+            constraints: const BoxConstraints(minHeight: 48, maxHeight: 48),
+            onChanged: _setQuery,
           ),
-          onChanged: _setQuery,
         ),
       );
     }
@@ -287,11 +290,13 @@ class _RtorrentHomeState extends ConsumerState<RtorrentHome> {
             list.length;
     return <Widget>[
       SliverPadding(
+        // The same gap above and below the filter row keeps the header
+        // evenly spaced.
         padding: const EdgeInsets.fromLTRB(
           Insets.md,
-          Insets.xs,
-          Insets.md,
           Insets.sm,
+          Insets.md,
+          Insets.md,
         ),
         sliver: SliverList.list(
           children: <Widget>[
