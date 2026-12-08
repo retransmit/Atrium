@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/technitium_zone.dart';
 import '../screens/technitium_zone_detail_screen.dart';
 import '../technitium_providers.dart';
+import '../widgets/technitium_dialogs.dart';
 
 /// Authoritative and forwarder DNS zones list tab.
 class TechnitiumZonesTab extends ConsumerStatefulWidget {
@@ -34,93 +35,18 @@ class _TechnitiumZonesTabState extends ConsumerState<TechnitiumZonesTab> {
   }
 
   Future<void> _createZone() async {
-    final TextEditingController nameCtrl = TextEditingController();
-    final TextEditingController forwarderCtrl = TextEditingController();
-    String zoneType = 'Primary';
-
-    final bool? ok = await showDialog<bool>(
-      context: context,
-      builder: (BuildContext ctx) => StatefulBuilder(
-        builder: (BuildContext ctx, StateSetter setLocal) => AlertDialog(
-          title: const Text('Create DNS Zone'),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: <Widget>[
-                TextField(
-                  controller: nameCtrl,
-                  autofocus: true,
-                  decoration: const InputDecoration(
-                    border: OutlineInputBorder(),
-                    labelText: 'Zone name',
-                    hintText: 'e.g. home.arpa',
-                  ),
-                ),
-                const SizedBox(height: Insets.sm),
-                DropdownButtonFormField<String>(
-                  initialValue: zoneType,
-                  decoration: const InputDecoration(
-                    border: OutlineInputBorder(),
-                    labelText: 'Zone type',
-                  ),
-                  items: const <String>[
-                    'Primary',
-                    'Secondary',
-                    'Stub',
-                    'Forwarder',
-                  ]
-                      .map(
-                        (String t) =>
-                            DropdownMenuItem<String>(value: t, child: Text(t)),
-                      )
-                      .toList(),
-                  onChanged: (String? v) {
-                    if (v != null) setLocal(() => zoneType = v);
-                  },
-                ),
-                if (zoneType == 'Forwarder') ...<Widget>[
-                  const SizedBox(height: Insets.sm),
-                  TextField(
-                    controller: forwarderCtrl,
-                    decoration: const InputDecoration(
-                      border: OutlineInputBorder(),
-                      labelText: 'Forwarder address',
-                      hintText: '1.1.1.1',
-                    ),
-                  ),
-                ],
-              ],
-            ),
-          ),
-          actions: <Widget>[
-            TextButton(
-              onPressed: () => Navigator.of(ctx).pop(false),
-              child: const Text('Cancel'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.of(ctx).pop(true),
-              child: const Text('Create'),
-            ),
-          ],
-        ),
-      ),
-    );
-
-    final String name = nameCtrl.text.trim();
-    final String fwd = forwarderCtrl.text.trim();
-    nameCtrl.dispose();
-    forwarderCtrl.dispose();
-
-    if (ok != true || name.isEmpty) return;
+    final TechnitiumNewZone? zone =
+        await TechnitiumCreateZoneDialog.show(context);
+    if (zone == null) return;
     try {
       await _actions.createZone(
-        zone: name,
-        type: zoneType,
-        forwarder: fwd.isNotEmpty ? fwd : null,
+        zone: zone.name,
+        type: zone.type,
+        forwarder: zone.forwarder,
       );
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Created $zoneType zone $name')),
+          SnackBar(content: Text('Created ${zone.type} zone ${zone.name}')),
         );
       }
     } catch (e) {

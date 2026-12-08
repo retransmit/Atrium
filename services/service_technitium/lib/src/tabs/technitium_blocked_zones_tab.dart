@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../models/technitium_blocked_zone.dart';
 import '../technitium_providers.dart';
+import '../widgets/technitium_dialogs.dart';
 
 /// Blocked zones management: listing, adding, removing, and triggering updates.
 class TechnitiumBlockedZonesTab extends ConsumerStatefulWidget {
@@ -36,37 +37,13 @@ class _TechnitiumBlockedZonesTabState
   }
 
   Future<void> _addZone() async {
-    final TextEditingController controller = TextEditingController();
-    final String? domain = await showDialog<String>(
-      context: context,
-      builder: (BuildContext ctx) => AlertDialog(
-        title: const Text('Add Blocked Zone'),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          decoration: const InputDecoration(
-            labelText: 'Domain name',
-            hintText: 'e.g. ads.example.com',
-          ),
-        ),
-        actions: <Widget>[
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () {
-              final String val = controller.text.trim();
-              if (val.isNotEmpty) {
-                Navigator.of(ctx).pop(val);
-              }
-            },
-            child: const Text('Add'),
-          ),
-        ],
-      ),
+    final String? domain = await TechnitiumTextPromptDialog.show(
+      context,
+      title: 'Add Blocked Zone',
+      actionLabel: 'Add',
+      labelText: 'Domain name',
+      hintText: 'e.g. ads.example.com',
     );
-
     if (domain == null || domain.isEmpty) return;
     try {
       await _actions.addBlockedZone(domain);
@@ -145,30 +122,15 @@ class _TechnitiumBlockedZonesTabState
   }
 
   Future<void> _importZones() async {
-    final TextEditingController controller = TextEditingController();
-    final String? raw = await showDialog<String>(
-      context: context,
-      builder: (BuildContext ctx) => AlertDialog(
-        title: const Text('Import Blocked Domains'),
-        content: TextField(
-          controller: controller,
-          maxLines: 6,
-          decoration: const InputDecoration(
-            labelText: 'Domains (one per line or comma-separated)',
-            hintText: 'ads.example.com\ntracker.example.org',
-          ),
-        ),
-        actions: <Widget>[
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(ctx).pop(controller.text),
-            child: const Text('Import'),
-          ),
-        ],
-      ),
+    final String? raw = await TechnitiumTextPromptDialog.show(
+      context,
+      title: 'Import Blocked Domains',
+      actionLabel: 'Import',
+      labelText: 'Domains (one per line or comma-separated)',
+      hintText: 'ads.example.com\ntracker.example.org',
+      maxLines: 6,
+      trim: false,
+      requireNonEmpty: false,
     );
     if (raw == null || raw.trim().isEmpty) return;
     final List<String> domains = raw

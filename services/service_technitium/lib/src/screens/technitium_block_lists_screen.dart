@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../models/technitium_settings.dart';
 import '../technitium_providers.dart';
+import '../widgets/technitium_dialogs.dart';
 
 /// Manage blocklist URLs, update interval, and force updates.
 class TechnitiumBlockListsScreen extends ConsumerStatefulWidget {
@@ -54,36 +55,14 @@ class _TechnitiumBlockListsScreenState
   }
 
   Future<void> _addUrl(TechnitiumSettings settings) async {
-    final TextEditingController controller = TextEditingController();
-    final String? url = await showDialog<String>(
-      context: context,
-      builder: (BuildContext ctx) => AlertDialog(
-        title: const Text('Add Block List URL'),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          keyboardType: TextInputType.url,
-          decoration: const InputDecoration(
-            labelText: 'Block list URL',
-            hintText: 'https://big.oisd.nl/',
-          ),
-        ),
-        actions: <Widget>[
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () {
-              final String v = controller.text.trim();
-              if (v.isNotEmpty) Navigator.of(ctx).pop(v);
-            },
-            child: const Text('Add'),
-          ),
-        ],
-      ),
+    final String? url = await TechnitiumTextPromptDialog.show(
+      context,
+      title: 'Add Block List URL',
+      actionLabel: 'Add',
+      labelText: 'Block list URL',
+      hintText: 'https://big.oisd.nl/',
+      keyboardType: TextInputType.url,
     );
-    controller.dispose();
     if (url == null || url.isEmpty) return;
     final List<String> updated = <String>[...settings.blockLists, url];
     await _saveUrls(updated, settings.blockListUpdateIntervalHours);

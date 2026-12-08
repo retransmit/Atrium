@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../models/technitium_zone.dart';
 import '../technitium_providers.dart';
+import '../widgets/technitium_dialogs.dart';
 
 /// Zone detail screen: records CRUD, enable/disable, resync, DNSSEC, delete.
 class TechnitiumZoneDetailScreen extends ConsumerStatefulWidget {
@@ -33,111 +34,21 @@ class _TechnitiumZoneDetailScreenState
       (instance: _instance, zone: _zoneName);
 
   Future<void> _addRecord() async {
-    final TextEditingController domainCtrl = TextEditingController();
-    final TextEditingController valueCtrl = TextEditingController();
-    final TextEditingController ttlCtrl = TextEditingController(text: '3600');
-    String recordType = 'A';
-
-    final bool? confirmed = await showDialog<bool>(
-      context: context,
-      builder: (BuildContext ctx) => StatefulBuilder(
-        builder: (BuildContext ctx, StateSetter setLocal) => AlertDialog(
-          title: const Text('Add DNS Record'),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: <Widget>[
-                DropdownButtonFormField<String>(
-                  initialValue: recordType,
-                  decoration: const InputDecoration(
-                    border: OutlineInputBorder(),
-                    labelText: 'Type',
-                  ),
-                  items: const <String>[
-                    'A',
-                    'AAAA',
-                    'CNAME',
-                    'TXT',
-                    'MX',
-                    'PTR',
-                    'NS',
-                    'FWD',
-                  ]
-                      .map(
-                        (String t) =>
-                            DropdownMenuItem<String>(value: t, child: Text(t)),
-                      )
-                      .toList(),
-                  onChanged: (String? v) {
-                    if (v != null) setLocal(() => recordType = v);
-                  },
-                ),
-                const SizedBox(height: Insets.sm),
-                TextField(
-                  controller: domainCtrl,
-                  decoration: InputDecoration(
-                    border: const OutlineInputBorder(),
-                    labelText: 'Name / Subdomain',
-                    hintText: _zoneName.isEmpty ? '@' : _zoneName,
-                  ),
-                ),
-                const SizedBox(height: Insets.sm),
-                TextField(
-                  controller: valueCtrl,
-                  decoration: InputDecoration(
-                    border: const OutlineInputBorder(),
-                    labelText: switch (recordType) {
-                      'A' || 'AAAA' => 'IP Address',
-                      'CNAME' => 'Target Domain',
-                      'TXT' => 'Text Value',
-                      'MX' => 'Mail Exchange',
-                      'PTR' => 'PTR Name',
-                      'NS' => 'Name Server',
-                      'FWD' => 'Forwarder Address',
-                      _ => 'Value',
-                    },
-                  ),
-                ),
-                const SizedBox(height: Insets.sm),
-                TextField(
-                  controller: ttlCtrl,
-                  keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(
-                    border: OutlineInputBorder(),
-                    labelText: 'TTL (seconds)',
-                  ),
-                ),
-              ],
-            ),
-          ),
-          actions: <Widget>[
-            TextButton(
-              onPressed: () => Navigator.of(ctx).pop(false),
-              child: const Text('Cancel'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.of(ctx).pop(true),
-              child: const Text('Add'),
-            ),
-          ],
-        ),
-      ),
+    final TechnitiumNewRecord? record = await TechnitiumAddRecordDialog.show(
+      context,
+      zoneName: _zoneName,
     );
+    if (record == null) return;
 
-    final String sub = domainCtrl.text.trim();
-    final String value = valueCtrl.text.trim();
-    final int ttl = int.tryParse(ttlCtrl.text.trim()) ?? 3600;
-    domainCtrl.dispose();
-    valueCtrl.dispose();
-    ttlCtrl.dispose();
-
-    if (confirmed != true || value.isEmpty) return;
+    final String sub = record.domain;
+    final String value = record.value;
+    final int ttl = record.ttl;
 
     final String fqdn = sub.isEmpty || sub == '@'
         ? _zoneName
         : (sub.endsWith(_zoneName) ? sub : '$sub.$_zoneName');
 
-    final Map<String, dynamic> fields = switch (recordType) {
+    final Map<String, dynamic> fields = switch (record.type) {
       'A' || 'AAAA' => <String, dynamic>{'ipAddress': value},
       'CNAME' => <String, dynamic>{'cname': value},
       'TXT' => <String, dynamic>{'text': value},
@@ -152,13 +63,13 @@ class _TechnitiumZoneDetailScreenState
       await _actions.addRecord(
         domain: fqdn,
         zone: _zoneName,
-        type: recordType,
+        type: record.type,
         ttl: ttl,
         fields: fields,
       );
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Added $recordType record for $fqdn')),
+          SnackBar(content: Text('Added ${record.type} record for $fqdn')),
         );
       }
     } catch (e) {

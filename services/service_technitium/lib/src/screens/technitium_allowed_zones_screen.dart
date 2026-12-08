@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../models/technitium_blocked_zone.dart';
 import '../technitium_providers.dart';
+import '../widgets/technitium_dialogs.dart';
 
 /// Allowed zones (whitelist) management screen.
 class TechnitiumAllowedZonesScreen extends ConsumerStatefulWidget {
@@ -35,35 +36,13 @@ class _TechnitiumAllowedZonesScreenState
   }
 
   Future<void> _addZone() async {
-    final TextEditingController controller = TextEditingController();
-    final String? domain = await showDialog<String>(
-      context: context,
-      builder: (BuildContext ctx) => AlertDialog(
-        title: const Text('Allow Domain'),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          decoration: const InputDecoration(
-            labelText: 'Domain name',
-            hintText: 'e.g. analytics.example.com',
-          ),
-        ),
-        actions: <Widget>[
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () {
-              final String val = controller.text.trim();
-              if (val.isNotEmpty) Navigator.of(ctx).pop(val);
-            },
-            child: const Text('Allow'),
-          ),
-        ],
-      ),
+    final String? domain = await TechnitiumTextPromptDialog.show(
+      context,
+      title: 'Allow Domain',
+      actionLabel: 'Allow',
+      labelText: 'Domain name',
+      hintText: 'e.g. analytics.example.com',
     );
-    controller.dispose();
     if (domain == null || domain.isEmpty) return;
     try {
       await _actions.addAllowedZone(domain);
@@ -82,32 +61,15 @@ class _TechnitiumAllowedZonesScreenState
   }
 
   Future<void> _importZones() async {
-    final TextEditingController controller = TextEditingController();
-    final String? text = await showDialog<String>(
-      context: context,
-      builder: (BuildContext ctx) => AlertDialog(
-        title: const Text('Import Allowed Domains'),
-        content: TextField(
-          controller: controller,
-          maxLines: 6,
-          decoration: const InputDecoration(
-            border: OutlineInputBorder(),
-            hintText: 'One domain per line',
-          ),
-        ),
-        actions: <Widget>[
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(ctx).pop(controller.text),
-            child: const Text('Import'),
-          ),
-        ],
-      ),
+    final String? text = await TechnitiumTextPromptDialog.show(
+      context,
+      title: 'Import Allowed Domains',
+      actionLabel: 'Import',
+      hintText: 'One domain per line',
+      maxLines: 6,
+      trim: false,
+      requireNonEmpty: false,
     );
-    controller.dispose();
     if (text == null) return;
     final List<String> domains = text
         .split(RegExp(r'\r?\n'))

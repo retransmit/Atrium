@@ -5,7 +5,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../models/technitium_app.dart';
 import '../technitium_api.dart';
+import '../technitium_errors.dart';
 import '../technitium_providers.dart';
+import '../widgets/technitium_dialogs.dart';
 
 /// DNS Apps & App Store management screen.
 class TechnitiumAppsScreen extends ConsumerWidget {
@@ -25,45 +27,55 @@ class TechnitiumAppsScreen extends ConsumerWidget {
         await ref.read(technitiumApiProvider(instance).future);
     final TechnitiumActions actions =
         ref.read(technitiumActionsProvider(instance));
-    String initial = '';
+
+    // Never open the editor when the current config could not be read: saving
+    // an empty box would overwrite the app's real configuration.
+    final String initial;
     try {
       initial = await api.getAppConfig(app.name);
-    } catch (_) {}
-    if (!context.mounted) return;
-    final TextEditingController controller =
-        TextEditingController(text: initial);
-    final String? updated = await showDialog<String>(
-      context: context,
-      builder: (BuildContext ctx) => AlertDialog(
-        title: Text('${app.name} Config'),
-        content: SingleChildScrollView(
-          child: TextField(
-            controller: controller,
-            maxLines: 10,
-            decoration: const InputDecoration(
-              border: OutlineInputBorder(),
-              hintText: 'JSON configuration',
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'Could not load config for ${app.name}: '
+              '${describeTechnitiumError(e)}',
             ),
           ),
-        ),
-        actions: <Widget>[
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(ctx).pop(controller.text),
-            child: const Text('Save'),
-          ),
-        ],
-      ),
+        );
+      }
+      return;
+    }
+    if (!context.mounted) return;
+
+    final String? updated = await TechnitiumTextPromptDialog.show(
+      context,
+      title: '${app.name} Config',
+      hintText: 'JSON configuration',
+      initialValue: initial,
+      maxLines: 10,
+      trim: false,
+      requireNonEmpty: false,
     );
     if (updated == null) return;
-    await actions.setAppConfig(name: app.name, config: updated);
-    if (context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Updated config for ${app.name}')),
-      );
+    try {
+      await actions.setAppConfig(name: app.name, config: updated);
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Updated config for ${app.name}')),
+        );
+      }
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'Failed to update config for ${app.name}: '
+              '${describeTechnitiumError(e)}',
+            ),
+          ),
+        );
+      }
     }
   }
 
