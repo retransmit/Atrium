@@ -343,20 +343,29 @@ class TechnitiumActions {
   /// Technitium only disposes `_temporaryDisableBlockingTimer` on
   /// `enableBlocking=true`; `false` leaves it armed. So the cancel has to
   /// happen while blocking is enabled, which is why this enables and then
-  /// disables. A pause started by another client *between* those two calls
-  /// would leave a live timer that re-enables blocking later, so the sequence
-  /// is repeated until the server reports no pending
-  /// `temporaryDisableBlockingTill` - which `/api/settings/get` emits exactly
-  /// when blocking is off and the deadline is still in the future.
+  /// disables.
+  ///
+  /// A pause started by another client *between* those two calls leaves a live
+  /// timer that re-enables blocking later. Detecting it is not as simple as
+  /// checking whether `temporaryDisableBlockingTill` is still set: enabling
+  /// blocking disposes the timer but never clears that field, so a cancelled
+  /// pause keeps reporting its old deadline forever. What distinguishes a
+  /// retained deadline from a newly armed one is that a new pause computes its
+  /// deadline from a later `UtcNow`, so it is always strictly later. An equal
+  /// deadline therefore means "already cancelled".
   Future<void> _disableIndefinitely(TechnitiumApi api) async {
     const int maxAttempts = 3;
     for (int attempt = 0; attempt < maxAttempts; attempt++) {
+      final DateTime? before = (await api.getSettings())
+          .temporaryDisableBlockingTill;
       await api.setBlocking(enabled: true);
       await api.setBlocking(enabled: false);
-      final TechnitiumSettings settings = await api.getSettings();
-      if (settings.temporaryDisableBlockingTill == null) return;
+      final DateTime? after = (await api.getSettings())
+          .temporaryDisableBlockingTill;
+      // Unchanged (including both-null) means no new pause was armed.
+      if (after == null || after == before) return;
     }
-    // Still armed after several tries: leave the state as the server reports
+    // A pause kept landing mid-cancel: leave the state as the server reports
     // it rather than looping forever. The caller's reloads surface this.
   }
 

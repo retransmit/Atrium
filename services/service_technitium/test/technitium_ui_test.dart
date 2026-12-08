@@ -56,6 +56,10 @@ class _RecordingSettingsActions extends TechnitiumActions {
   /// Optional gate so a test can hold the refresh open.
   Future<void> Function()? onRefresh;
 
+  /// The widget scope's [Ref], so `refreshSettings` can invalidate the
+  /// settings provider the way the real implementation does.
+  Ref? widgetRef;
+
   @override
   Future<void> updateSettings(Map<String, dynamic> params) async {
     lastParams = params;
@@ -65,6 +69,12 @@ class _RecordingSettingsActions extends TechnitiumActions {
   Future<void> refreshSettings() async {
     refreshCount++;
     if (onRefresh != null) await onRefresh!();
+    final Ref? ref = widgetRef;
+    if (ref == null) return;
+    // The real implementation awaits the reload; invalidating alone would let
+    // the caller read the retained pre-refresh value.
+    ref.invalidate(technitiumSettingsProvider(technitiumTestInstance));
+    await ref.read(technitiumSettingsProvider(technitiumTestInstance).future);
   }
 }
 
@@ -433,6 +443,61 @@ void main() {
     // which the server reads as two forwarders and drops the bootstrap IP.
     expect(actions.lastParams?['forwarders'], 'cloudflare-dns.com (1.1.1.1)');
     expect(actions.lastParams?['dnsServerDomain'], 'dns.example.com');
+  });
+
+  testWidgets('DNS settings adopts server changes after a successful save', (
+    WidgetTester tester,
+  ) async {
+    final _RecordingSettingsActions actions = _RecordingSettingsActions();
+    final List<String> domain = <String>['old.example.com'];
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          technitiumSettingsProvider(technitiumTestInstance).overrideWith((
+            Ref ref,
+          ) async {
+            // Read the live value, not a snapshot taken when the override was
+            // installed: the test mutates it to simulate another client.
+            return TechnitiumSettings(dnsServerDomain: domain.single);
+          }),
+          technitiumActionsProvider(
+            technitiumTestInstance,
+          ).overrideWith((Ref ref) {
+            actions.widgetRef = ref;
+            return actions;
+          }),
+        ],
+        child: const MaterialApp(
+          home: TechnitiumDnsSettingsScreen(instance: technitiumTestInstance),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // Edit and save.
+    await tester.enterText(
+      find.widgetWithText(TextField, 'DNS Server Domain'),
+      'mine.example.com',
+    );
+    await tester.pump();
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    expect(actions.lastParams?['dnsServerDomain'], 'mine.example.com');
+
+    // Another client changes it, then the user pulls to refresh.
+    domain[0] = 'theirs.example.com';
+    final EasyRefresh refreshable = tester.widget<EasyRefresh>(
+      find.byType(EasyRefresh),
+    );
+    unawaited(Future<void>.sync(() => refreshable.onRefresh!()));
+    await tester.pumpAndSettle();
+
+    // A stale "has ever been edited" flag would keep the old value here,
+    // forcing a screen reopen to see the server's current state.
+    final TextField field = tester.widget<TextField>(
+      find.widgetWithText(TextField, 'DNS Server Domain'),
+    );
+    expect(field.controller?.text, 'theirs.example.com');
   });
 
   testWidgets('DNS settings locks the form while a refresh is in flight', (

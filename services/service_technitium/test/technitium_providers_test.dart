@@ -22,16 +22,17 @@ class _FakeApi extends TechnitiumApi {
   /// Set by [_FakeApi.setBlocking]; drives what `getSettings` reports.
   bool lastEnableBlocking = true;
 
-  /// Set by [_FakeApi.temporaryDisableBlocking] and cleared only by
-  /// `setBlocking(enabled: true)`, mirroring the server's timer.
-  DateTime? pendingPauseUntil;
+  /// The server's stored deadline. Enabling blocking disposes the *timer* but
+  /// never clears this value, so it survives a cancel and keeps being reported
+  /// while blocking is off - which is exactly the trap in `_disableIndefinitely`.
+  DateTime? storedPauseUntil;
+
+  /// Whether the timer is still armed. Cleared by `setBlocking(enabled: true)`.
+  bool pauseTimerArmed = false;
 
   /// One-shot: arms a pause right after the next `setBlocking(true)`, which is
   /// the interleaving a concurrent client would produce.
   bool injectPauseAfterNextEnable = false;
-
-  /// Number of `setBlocking(true)` calls that dispose the timer.
-  int pauseTimerDisposals = 0;
 
   @override
   Future<TechnitiumStatus> getStatus() async {
@@ -46,11 +47,13 @@ class _FakeApi extends TechnitiumApi {
 
   @override
   Future<TechnitiumSettings> getSettings() async {
-    // Mirrors the server: the deadline is reported only while blocking is off
-    // and it is still in the future.
-    final DateTime? until = pendingPauseUntil;
+    // Mirrors the server: the deadline is reported while blocking is off and
+    // it is still in the future - regardless of whether the timer still runs.
+    final DateTime? until = storedPauseUntil;
+    final bool reportable =
+        !lastEnableBlocking && until != null && until.isAfter(DateTime.now());
     return TechnitiumSettings(
-      temporaryDisableBlockingTill: lastEnableBlocking ? null : until,
+      temporaryDisableBlockingTill: reportable ? until : null,
     );
   }
 
@@ -72,12 +75,12 @@ class _FakeApi extends TechnitiumApi {
     setBlockingHistory.add(enabled);
     lastEnableBlocking = enabled;
     if (enabled) {
-      // The server disposes its timer only on enable.
-      if (pendingPauseUntil != null) pauseTimerDisposals++;
-      pendingPauseUntil = null;
+      // The server disposes its timer on enable, but leaves the stored
+      // deadline untouched, so `getSettings` keeps reporting it.
+      pauseTimerArmed = false;
       if (injectPauseAfterNextEnable) {
         injectPauseAfterNextEnable = false;
-        pendingPauseUntil = DateTime.now().add(const Duration(minutes: 5));
+        unawaited(temporaryDisableBlocking(minutes: 5));
       }
     }
   }
@@ -85,7 +88,16 @@ class _FakeApi extends TechnitiumApi {
   @override
   Future<void> temporaryDisableBlocking({required num minutes}) async {
     tempDisableMinutes = minutes;
-    pendingPauseUntil = DateTime.now().add(Duration(minutes: minutes.toInt()));
+    pauseTimerArmed = true;
+    // The server's temporaryDisableBlocking sets EnableBlocking=false too.
+    lastEnableBlocking = false;
+    // A new pause always computes a deadline strictly later than the old one.
+    final DateTime now = DateTime.now();
+    final DateTime? previous = storedPauseUntil;
+    final DateTime next = now.add(Duration(minutes: minutes.toInt()));
+    storedPauseUntil = previous != null && previous.isAfter(next)
+        ? previous.add(const Duration(microseconds: 1))
+        : next;
   }
 
   @override
@@ -133,18 +145,22 @@ void main() {
 
       // Test disable (clears pending pause via enable=true before disable)
       await actions.setProtection(enabled: false);
+      // One enable/disable pair is enough: the retained deadline must not be
+      // mistaken for a live timer, or every disable would retry needlessly.
       expect(fakeApi.setBlockingHistory, <bool>[true, false]);
-      expect(fakeApi.pendingPauseUntil, isNull);
+      expect(fakeApi.pauseTimerArmed, isFalse);
+      // The deadline survives on the server (it is never cleared), which is
+      // exactly why it cannot be used as a liveness signal.
+      expect(fakeApi.storedPauseUntil, isNotNull);
 
       // A pause armed by another client between the enable and the disable
       // would leave a live timer that re-enables blocking later.
-      fakeApi.pendingPauseUntil = null;
       fakeApi.setBlockingHistory.clear();
       fakeApi.injectPauseAfterNextEnable = true;
       await actions.setProtection(enabled: false);
       // Retried: enable/disable had to run twice to clear the injected pause.
       expect(fakeApi.setBlockingHistory, <bool>[true, false, true, false]);
-      expect(fakeApi.pendingPauseUntil, isNull);
+      expect(fakeApi.pauseTimerArmed, isFalse);
 
       // Test resume (enable=true disposes pause timer directly)
       fakeApi.setBlockingCalled = false;

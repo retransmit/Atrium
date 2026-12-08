@@ -30,8 +30,15 @@ class _TechnitiumBlockingModeScreenState
   bool _initialized = false;
   bool _saving = false;
 
-  /// Set once the user edits anything, so a refresh that lands mid-edit does
-  /// not silently overwrite their input.
+  /// Incremented on every edit, so a save can tell whether the form changed
+  /// again while the request was in flight.
+  int _editGeneration = 0;
+
+  /// True while the form holds edits that have not been saved.
+  ///
+  /// This tracks *unsaved* work, not "has ever been edited": it is cleared on a
+  /// successful save, so a later pull-to-refresh can adopt server changes made
+  /// by another client instead of being blocked forever by a stale flag.
   bool _dirty = false;
   bool _refreshing = false;
 
@@ -70,12 +77,14 @@ class _TechnitiumBlockingModeScreenState
 
   /// Marks the form dirty from a control's change callback.
   void _markDirty() {
+    _editGeneration++;
     if (_dirty) return;
     _dirty = true;
   }
 
   Future<void> _save() async {
     if (_saving || !_initialized) return;
+    final int generation = _editGeneration;
     setState(() => _saving = true);
     try {
       final int ttl = int.tryParse(_ttlController.text.trim()) ?? 30;
@@ -98,6 +107,12 @@ class _TechnitiumBlockingModeScreenState
         'blockingBypassList': bypass.isEmpty ? 'false' : bypass.join(','),
       });
       if (mounted) {
+        // These edits are now on the server, so a later refresh may adopt
+        // whatever the server holds instead of being blocked by this flag -
+        // but only if nothing was typed while the save was in flight.
+        if (_editGeneration == generation) {
+          setState(() => _dirty = false);
+        }
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Blocking mode saved')),
         );
