@@ -13,30 +13,50 @@ import 'models/seerr_service.dart';
 /// [AuthInterceptor]) or a user's own session, which the Dio from
 /// `createSeerrDio` signs in for. This client does not care which.
 class SeerrApi {
-  SeerrApi(this._dio);
+  SeerrApi(this._dio, {this.cacheImages = true});
+
+  /// A client whose artwork follows the server's Image Caching setting, read
+  /// once from its public settings. When that cannot be read, artwork keeps
+  /// coming from the image proxy, as it always did.
+  static Future<SeerrApi> connect(Dio dio) async {
+    bool cache = true;
+    try {
+      final Response<dynamic> resp = await dio.get<dynamic>('$_base/settings/public');
+      final Object? data = resp.data;
+      if (data is Map && data['cacheImages'] == false) cache = false;
+    } on Object {
+      // Not reachable or not Seerr's answer; the proxy stays.
+    }
+    return SeerrApi(dio, cacheImages: cache);
+  }
 
   final Dio _dio;
 
+  /// Whether the server's Image Caching is on, so its `/imageproxy` serves
+  /// artwork. Off, that proxy answers 404 for everything.
+  final bool cacheImages;
+
   static const String _base = 'api/v1';
 
-  /// Poster or backdrop URL for a TMDB image path, served by the Seerr instance
-  /// rather than fetched from TMDB directly.
+  /// Poster or backdrop URL for a TMDB image path.
   ///
-  /// Seerr caches this artwork and hands it back from `/imageproxy`, which sits
-  /// outside its API and takes no credentials. Reading `image.tmdb.org` instead
-  /// renders the same picture but tells TMDB the device's address and what it
-  /// is looking at, which is not something browsing a private request list
-  /// should broadcast.
+  /// With Image Caching on, Seerr serves the artwork from `/imageproxy`, which
+  /// sits outside its API and takes no credentials, and TMDB never hears from
+  /// the device. With it off that proxy answers 404, so the picture comes
+  /// straight from `image.tmdb.org`, as Seerr's own web UI does then.
   ///
-  /// The base comes from the Dio, so this follows whichever of the instance's
-  /// URLs the current network resolved to. Null for a null or empty [path],
-  /// which the caller renders as a placeholder.
+  /// The proxy's base comes from the Dio, so it follows whichever of the
+  /// instance's URLs the current network resolved to. Null for a null or empty
+  /// [path], which the caller renders as a placeholder.
   String? imageUrl(String? path, {String size = 'w342'}) {
     if (path == null || path.isEmpty) {
       return null;
     }
-    final Uri base = Uri.parse(_dio.options.baseUrl);
     final String rel = path.startsWith('/') ? path : '/$path';
+    if (!cacheImages) {
+      return 'https://image.tmdb.org/t/p/$size$rel';
+    }
+    final Uri base = Uri.parse(_dio.options.baseUrl);
     return base.resolve('imageproxy/tmdb/t/p/$size$rel').toString();
   }
 
