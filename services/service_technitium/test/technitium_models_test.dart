@@ -179,7 +179,7 @@ void main() {
               'responseType': 'Blocked',
               'rcode': 'NxDomain',
               'protocol': 'UDP',
-              'roundTripTime': 1.2,
+              'responseRtt': 1.2,
               'answer': '0.0.0.0',
             },
           ],
@@ -192,6 +192,40 @@ void main() {
       expect(page.entries.length, 1);
       expect(page.entries.first.qname, 'tracker.com');
       expect(page.entries.first.isBlocked, isTrue);
+    });
+
+    // An entry exactly as Query Logs (Sqlite) 9.1.3 returns it.
+    test('reads every field of a real Query Logs (Sqlite) entry', () {
+      final TechnitiumQueryEntry e =
+          TechnitiumQueryEntry.fromJson(<String, dynamic>{
+        'rowNumber': 8212,
+        'timestamp': '2026-12-09T04:00:04.8291308Z',
+        'clientIpAddress': '100.80.0.3',
+        'protocol': 'Udp',
+        'responseType': 'Recursive',
+        'responseRtt': 5.4061,
+        'rcode': 'NoError',
+        'qname': 'example.com',
+        'qtype': 'AAAA',
+        'qclass': 'IN',
+        'answer': 'AAAA 2001:db8::1',
+      });
+      expect(e.roundTripTimeMs, 5.4061);
+      expect(e.qname, 'example.com');
+      expect(e.qtype, 'AAAA');
+      expect(e.clientIp, '100.80.0.3');
+      expect(e.responseType, 'Recursive');
+      expect(e.rcode, 'NoError');
+      expect(e.protocol, 'Udp');
+      expect(e.answer, 'AAAA 2001:db8::1');
+      expect(e.timestamp, DateTime.utc(2026, 12, 9, 4, 0, 4, 829, 130));
+    });
+
+    test('a cached or blocked entry has no round trip time', () {
+      final TechnitiumQueryEntry e = TechnitiumQueryEntry.fromJson(
+        <String, dynamic>{'qname': 'example.com', 'responseType': 'Cached'},
+      );
+      expect(e.roundTripTimeMs, 0);
     });
   });
 

@@ -16,21 +16,17 @@ class TechnitiumQueryEntry {
   });
 
   factory TechnitiumQueryEntry.fromJson(Map<String, dynamic> json) {
-    final String qname = readString(
-      json['qname'] ?? json['question'] ?? json['domain'] ?? json['query'],
-    );
-    final String qtype = readString(json['qtype'] ?? json['type'] ?? 'A');
-    final String client = readString(
-      json['clientIpAddress'] ?? json['clientIp'] ?? json['client'] ?? '',
-    );
-    final String respType = readString(
-      json['responseType'] ?? json['status'] ?? 'Processed',
-    );
+    final String qname = readString(json['qname']);
+    final String qtype = readString(json['qtype'] ?? 'A');
+    final String client = readString(json['clientIpAddress'] ?? '');
+    final String respType = readString(json['responseType'] ?? 'Processed');
     final String rcode = readString(json['rcode'] ?? 'NoError');
     final String protocol = readString(json['protocol'] ?? 'UDP');
-    final double rtt = readDouble(json['roundTripTime'] ?? json['rtt'] ?? 0);
-    final String answer = readString(json['answer'] ?? json['answers'] ?? '');
-    final DateTime? ts = parseTechnitiumDate(json['timestamp'] ?? json['time']);
+    // Only sent for answers that went upstream; cached and blocked ones
+    // have none.
+    final double rtt = readDouble(json['responseRtt'] ?? 0);
+    final String answer = readString(json['answer'] ?? '');
+    final DateTime? ts = parseTechnitiumDate(json['timestamp']);
     final String? cName = json['clientName'] is String &&
             (json['clientName'] as String).isNotEmpty
         ? json['clientName'] as String
@@ -83,20 +79,11 @@ class TechnitiumQueryLogPage {
             ? json['response'] as Map<String, dynamic>
             : json;
 
-    final Object? rawEntries =
-        response['entries'] ?? response['logs'] ?? response['queries'];
+    final Object? rawEntries = response['entries'];
     final List<TechnitiumQueryEntry> list = <TechnitiumQueryEntry>[];
 
     if (rawEntries is List) {
       for (final Object? item in rawEntries) {
-        if (item is Map<String, dynamic>) {
-          list.add(TechnitiumQueryEntry.fromJson(item));
-        } else if (item is Map) {
-          list.add(TechnitiumQueryEntry.fromJson(item.cast<String, dynamic>()));
-        }
-      }
-    } else if (json['response'] is List) {
-      for (final Object? item in json['response'] as List) {
         if (item is Map<String, dynamic>) {
           list.add(TechnitiumQueryEntry.fromJson(item));
         } else if (item is Map) {

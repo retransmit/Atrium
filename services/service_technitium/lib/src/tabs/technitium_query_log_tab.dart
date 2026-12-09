@@ -110,7 +110,7 @@ class _TechnitiumQueryLogTabState extends ConsumerState<TechnitiumQueryLogTab> {
           child: TextField(
             controller: _searchController,
             decoration: InputDecoration(
-              hintText: 'Search domain or client...',
+              hintText: 'Exact domain, *.domain or client IP',
               prefixIcon: const Icon(Icons.search, size: 20),
               suffixIcon: _searchController.text.isNotEmpty
                   ? IconButton(

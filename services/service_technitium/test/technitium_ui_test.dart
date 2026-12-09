@@ -292,6 +292,9 @@ void main() {
     await tester.tap(find.text('Query log'));
     await tester.pumpAndSettle();
     expect(find.text('api.github.com'), findsOneWidget);
+    // The server matches whole names only, so the hint must not suggest a
+    // partial search.
+    expect(find.text('Exact domain, *.domain or client IP'), findsOneWidget);
     await _capture(tester, boundaryKey, 'technitium_query_log.png');
 
     // Open Query Detail Modal and block domain
