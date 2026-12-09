@@ -184,4 +184,9 @@ void main() {
     expect(ServiceKind.sonarr.defaultPort, 8989);
     expect(ServiceKind.glances.defaultPort, 61208);
   });
+
+  test('Glances takes an optional username and password', () {
+    // A Glances with a password set puts HTTP Basic in front of its API.
+    expect(ServiceKind.glances.authStyle, AuthStyle.userPass);
+  });
 }

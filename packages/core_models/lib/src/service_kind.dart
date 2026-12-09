@@ -224,7 +224,10 @@ extension ServiceKindX on ServiceKind {
         // Deluge's Web UI takes a password with no username; it is still a
         // login that hands back a session cookie.
         ServiceKind.qbittorrent || ServiceKind.deluge => AuthStyle.cookieLogin,
-        ServiceKind.glances => AuthStyle.none,
+        // A Glances with a password set (`-w --password` in 4, glances.conf
+        // in 5) puts HTTP Basic in front of its web server and API; without
+        // one it answers anyone, so the form must not demand credentials.
+        ServiceKind.glances => AuthStyle.userPass,
         ServiceKind.speedtestTracker => AuthStyle.bearerToken,
         ServiceKind.beszel => AuthStyle.userPass,
         ServiceKind.dashdot => AuthStyle.none,

@@ -117,9 +117,11 @@ class AuthInterceptor extends Interceptor {
           when kind == ServiceKind.nzbget ||
               kind == ServiceKind.transmission ||
               kind == ServiceKind.rtorrent ||
-              kind == ServiceKind.adguardHome:
-        // All four use plain HTTP Basic on every request; there is no login
-        // flow. Never log this header.
+              kind == ServiceKind.adguardHome ||
+              kind == ServiceKind.glances:
+        // All five use plain HTTP Basic on every request; there is no login
+        // flow. Never log this header. Glances asks for it only when a
+        // password is set.
         //
         // Transmission's RPC auth is optional and off by default, rTorrent
         // has no auth of its own at all (only whatever proxy fronts it), and
@@ -127,8 +129,13 @@ class AuthInterceptor extends Interceptor {
         // nothing when no credentials were entered - an empty `Basic :` is
         // worse than no header.
         if (username.isNotEmpty || password.isNotEmpty) {
+          // Glances' username defaults to `glances`, which the form hints;
+          // a password alone means that user, not an empty one.
+          final String user = username.isEmpty && kind == ServiceKind.glances
+              ? 'glances'
+              : username;
           options.headers['Authorization'] =
-              'Basic ${base64Encode(utf8.encode('$username:$password'))}';
+              'Basic ${base64Encode(utf8.encode('$user:$password'))}';
         }
       case InstanceAuthUserPass(
             :final String username,

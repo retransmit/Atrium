@@ -47,10 +47,11 @@ Set<String> serviceAuthHeaderNames(ServiceKind kind, InstanceAuth auth) {
         when kind == ServiceKind.nzbget ||
             kind == ServiceKind.transmission ||
             kind == ServiceKind.rtorrent ||
-            kind == ServiceKind.adguardHome:
-      // Transmission's auth is optional, rTorrent has none of its own and an
-      // AdGuard Home may have no user, so with no credentials entered the
-      // interceptor sends no header at all.
+            kind == ServiceKind.adguardHome ||
+            kind == ServiceKind.glances:
+      // Transmission's auth is optional, rTorrent has none of its own, and an
+      // AdGuard Home may have no user and a Glances no password, so with no
+      // credentials entered the interceptor sends no header at all.
       return username.isEmpty && password.isEmpty
           ? const <String>{}
           : const <String>{'Authorization'};
