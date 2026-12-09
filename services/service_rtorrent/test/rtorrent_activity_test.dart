@@ -2,10 +2,13 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:service_rtorrent/service_rtorrent.dart';
 
 import 'support/rt_fixtures.dart';
+import 'support/rt_harness.dart';
 
 class _Queue implements HttpClientAdapter {
   _Queue(this.bodies);
@@ -90,7 +93,9 @@ void main() {
       final times = await r.api.getActivityTimes();
       expect(times.hasTimes, isFalse);
       expect(times.times, isEmpty);
-      expect(r.rpc.sent, hasLength(1));
+      // Only the method list and a reachability check; no list call.
+      expect(r.rpc.sent.any((String b) => b.contains('d.multicall2')), isFalse);
+      expect(r.rpc.sent.last, contains('system.client_version'));
     });
 
     test('asks only the listed columns', () async {
@@ -108,4 +113,54 @@ void main() {
       expect(times.times['A'], (finished: 0, added: 100));
     });
   });
+
+  test('a list refresh does not ask rTorrent for the times again', () async {
+    final _Queue rpc = _Queue(<String>[
+      _strings(<String>['d.hash', 'd.load_date']),
+      _rows(<List<String>>[
+        <String>['<string>A</string>', '<i8>100</i8>'],
+      ]),
+    ]);
+    final Dio dio = Dio(BaseOptions(baseUrl: 'http://host:8000/'))..httpClientAdapter = rpc;
+    final ProviderContainer c = ProviderContainer(
+      overrides: <Override>[
+        rtorrentApiProvider(rtInstance).overrideWith((Ref ref) async => RtorrentApi(dio)),
+        rtorrentRawTorrentsProvider(rtInstance)
+            .overrideWith((Ref ref) async => <RtorrentTorrent>[_t('A')]),
+      ],
+    );
+    addTearDown(c.dispose);
+    final ProviderSubscription<AsyncValue<RtorrentActivity>> sub =
+        c.listen(rtorrentActivityProvider(rtInstance), (_, __) {});
+    addTearDown(sub.close);
+    await c.read(rtorrentActivityProvider(rtInstance).future);
+    final int before = rpc.sent.where((String b) => b.contains('d.multicall2')).length;
+    for (int i = 0; i < 3; i++) {
+      c.invalidate(rtorrentRawTorrentsProvider(rtInstance));
+      await c.read(rtorrentActivityProvider(rtInstance).future);
+    }
+    expect(rpc.sent.where((String b) => b.contains('d.multicall2')).length, before);
+  });
+
+  test('a server that cannot be reached is an error, not empty times', () async {
+    final RtorrentApi api = RtorrentApi(
+      Dio(BaseOptions(baseUrl: 'http://host:8000/'))..httpClientAdapter = _Down(),
+    );
+    await expectLater(api.getActivityTimes(), throwsA(anything));
+  });
 }
+
+/// A proxy in front of rTorrent answering 502 to everything.
+class _Down implements HttpClientAdapter {
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<Uint8List>? requestStream,
+    Future<void>? cancelFuture,
+  ) async =>
+      ResponseBody.fromBytes(utf8.encode('Bad Gateway'), 502);
+
+  @override
+  void close({bool force = false}) {}
+}
+

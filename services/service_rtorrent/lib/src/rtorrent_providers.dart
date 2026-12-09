@@ -318,19 +318,29 @@ final rtorrentSettingsProvider =
   return api.getSettings();
 });
 
+/// Each torrent's finish and add times, polled slowly on their own so the
+/// list's faster refresh does not ask for them again.
+final rtorrentActivityTimesProvider = FutureProvider.autoDispose
+    .family<({bool hasTimes, Map<String, ({int finished, int added})> times}), Instance>(
+  (Ref ref, Instance instance) => ref.polled(rtorrentSlowPollInterval, () async {
+    final RtorrentApi api = await ref.watch(rtorrentApiProvider(instance).future);
+    return api.getActivityTimes();
+  }),
+);
+
 /// The Activity tab: errors from the list, and a timeline from each
 /// torrent's finish and add times.
 final rtorrentActivityProvider =
-    FutureProvider.autoDispose.family<RtorrentActivity, Instance>(
-  (Ref ref, Instance instance) => ref.polled(rtorrentSlowPollInterval, () async {
-    final RtorrentApi api = await ref.watch(rtorrentApiProvider(instance).future);
-    final List<RtorrentTorrent> all =
-        await ref.watch(rtorrentRawTorrentsProvider(instance).future);
-    final ({bool hasTimes, Map<String, ({int finished, int added})> times}) t =
-        await api.getActivityTimes();
-    return buildRtorrentActivity(all, t.times, hasTimes: t.hasTimes);
-  }),
-);
+    FutureProvider.autoDispose.family<RtorrentActivity, Instance>((Ref ref, Instance instance) async {
+  // Both are watched before either is awaited: a watch after an await can
+  // land on a provider that was disposed meanwhile.
+  final Future<List<RtorrentTorrent>> list =
+      ref.watch(rtorrentRawTorrentsProvider(instance).future);
+  final Future<({bool hasTimes, Map<String, ({int finished, int added})> times})> times =
+      ref.watch(rtorrentActivityTimesProvider(instance).future);
+  final ({bool hasTimes, Map<String, ({int finished, int added})> times}) t = await times;
+  return buildRtorrentActivity(await list, t.times, hasTimes: t.hasTimes);
+});
 
 /// How many torrents are in each status. Every status is a key, so a menu
 /// built from it lists them all and the counts add up to the whole list.

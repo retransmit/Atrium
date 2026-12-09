@@ -122,4 +122,34 @@ void main() {
     expect(r.rpc.sent.single, contains('<methodName>dht.mode.set</methodName>'));
     expect(r.rpc.sent.single, contains('<string>off</string>'));
   });
+
+  test('a server that cannot be reached is an error, not empty settings', () async {
+    final _Queue rpc = _Queue(<String>['Bad Gateway']);
+    final RtorrentApi api = RtorrentApi(
+      Dio(BaseOptions(baseUrl: 'http://host:8000/'))..httpClientAdapter = _Status(rpc, 502),
+    );
+    await expectLater(api.getSettings(), throwsA(anything));
+  });
 }
+
+/// Wraps [_Queue] and answers with [status].
+class _Status implements HttpClientAdapter {
+  _Status(this.inner, this.status);
+
+  final _Queue inner;
+  final int status;
+
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<Uint8List>? requestStream,
+    Future<void>? cancelFuture,
+  ) async {
+    inner.sent.add(options.data as String);
+    return ResponseBody.fromBytes(utf8.encode('Bad Gateway'), status);
+  }
+
+  @override
+  void close({bool force = false}) {}
+}
+

@@ -755,6 +755,35 @@ void main() {
       expect(find.byType(FloatingActionButton), findsNothing);
     });
 
+    testWidgets('the torrent list keeps its scroll position across tabs',
+        (WidgetTester tester) async {
+      await pumpRt(
+        tester,
+        const RtorrentHome(instance: rtInstance),
+        overrides: <Override>[
+          ...rtOverrides(
+            torrents: <RtorrentTorrent>[
+              for (int i = 0; i < 60; i++) rtSeeding(name: 't$i').copyWith(hash: 'h$i'),
+            ],
+          ),
+          rtorrentSettingsProvider(rtInstance)
+              .overrideWith((Ref ref) async => const RtorrentSettings(maxPeers: 100)),
+          rtorrentActivityProvider(rtInstance)
+              .overrideWith((Ref ref) async => const RtorrentActivity(hasTimes: true)),
+        ],
+      );
+      await tester.drag(find.byType(CustomScrollView), const Offset(0, -1500));
+      await tester.pumpAndSettle();
+      final double before = tester.state<ScrollableState>(find.byType(Scrollable).first).position.pixels;
+      expect(before, greaterThan(500));
+      await tester.tap(dest('Settings'));
+      await tester.pumpAndSettle();
+      await tester.tap(dest('Torrents'));
+      await tester.pumpAndSettle();
+      final double after = tester.state<ScrollableState>(find.byType(Scrollable).first).position.pixels;
+      expect(after, before);
+    });
+
     testWidgets('fits a small phone at large text with the nav bar', (WidgetTester tester) async {
       await pumpNav(tester, size: const Size(360, 780), textScale: 2);
       expect(tester.takeException(), isNull);

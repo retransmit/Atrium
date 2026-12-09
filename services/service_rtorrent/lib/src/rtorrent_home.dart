@@ -45,6 +45,9 @@ class _RtorrentHomeState extends ConsumerState<RtorrentHome> {
   /// The bottom bar's tab: 0 Torrents, 1 Activity, 2 Settings.
   int _tab = 0;
 
+  /// Settings is kept once opened, so coming back does not fetch it again.
+  bool _settingsOpened = false;
+
   @override
   void initState() {
     super.initState();
@@ -383,7 +386,10 @@ class _RtorrentHomeState extends ConsumerState<RtorrentHome> {
               )
             : NavigationBar(
                 selectedIndex: _tab,
-                onDestinationSelected: (int i) => setState(() => _tab = i),
+                onDestinationSelected: (int i) => setState(() {
+                  _tab = i;
+                  if (i == 2) _settingsOpened = true;
+                }),
                 destinations: const <NavigationDestination>[
                   NavigationDestination(
                     icon: Icon(Icons.swap_vert),
@@ -400,14 +406,29 @@ class _RtorrentHomeState extends ConsumerState<RtorrentHome> {
                   ),
                 ],
               ),
-        body: _tab == 1
-            ? RtorrentActivityTab(
-                instance: widget.instance,
-                onOpen: _openDetail,
-              )
-            : _tab == 2
-                ? RtorrentSettingsTab(instance: widget.instance)
-                : EasyRefresh(
+        // Torrents stays mounted so its scroll position survives a visit to
+        // another tab; Settings stays once opened (it does not poll);
+        // Activity is only built while shown, so it never polls offstage.
+        body: IndexedStack(
+          index: _tab,
+          children: <Widget>[
+            _torrentsBody(torrents),
+            if (_tab == 1)
+              RtorrentActivityTab(instance: widget.instance, onOpen: _openDetail)
+            else
+              const SizedBox.shrink(),
+            if (_settingsOpened)
+              RtorrentSettingsTab(instance: widget.instance)
+            else
+              const SizedBox.shrink(),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _torrentsBody(AsyncValue<List<RtorrentTorrent>> torrents) =>
+      EasyRefresh(
           // The indicator is drawn at the locator under the app bar, where the
           // pull opens its gap. Left in its default spot it painted over the
           // toolbar while the gap opened lower down.
@@ -447,10 +468,7 @@ class _RtorrentHomeState extends ConsumerState<RtorrentHome> {
               ),
             ],
           ),
-        ),
-      ),
-    );
-  }
+        );
 
   List<Widget> _content(List<RtorrentTorrent> list) {
     final Set<String> selection =

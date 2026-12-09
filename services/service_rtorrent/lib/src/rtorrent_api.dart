@@ -416,6 +416,7 @@ class RtorrentApi {
       if (known.contains(RtorrentTimes.addedCommand)) RtorrentTimes.addedCommand,
     ];
     if (columns.isEmpty) {
+      await _reachable();
       return (hasTimes: false, times: const <String, ({int finished, int added})>{});
     }
     final Object? result = await _call('d.multicall2', <Object?>[
@@ -455,7 +456,10 @@ class RtorrentApi {
       if (known.contains(RtorrentSettings.dhtStatistics))
         RtorrentSettings.dhtStatistics,
     ];
-    if (asked.isEmpty) return const RtorrentSettings();
+    if (asked.isEmpty) {
+      await _reachable();
+      return const RtorrentSettings();
+    }
     final Object? result = await _call('system.multicall', <Object?>[
       <Object?>[
         for (final String m in asked)
@@ -479,6 +483,12 @@ class RtorrentApi {
     }
     return RtorrentSettings.fromCommands(values, dhtMode: dht);
   }
+
+  /// An empty command list means either an rTorrent without those commands
+  /// or one that could not be reached (the probe hides network errors so a
+  /// blip is retried). One cheap call tells them apart, so an unreachable
+  /// server is an error on screen, not empty settings.
+  Future<void> _reachable() => clientVersion();
 
   /// Sets a global setting through its `.set` command; rTorrent's global
   /// setters take an empty target first.
