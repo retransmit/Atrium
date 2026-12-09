@@ -55,6 +55,16 @@ const String _hash = 'ABCDEF0123456789ABCDEF0123456789ABCDEF01';
   return (api: RtorrentApi(dio), rpc: rpc);
 }
 
+
+String _okItem() => '<value><array><data><value><i8>0</i8></value></data></array></value>';
+const String _faultItem = '<value><struct>'
+    '<member><name>faultCode</name><value><i4>-501</i4></value></member>'
+    '<member><name>faultString</name><value><string>Could not find info-hash.</string></value></member>'
+    '</struct></value>';
+String _multicallWith(List<String> items) =>
+    _value('<array><data>${items.join()}</data></array>');
+String _multicallOk(int n) => _multicallWith(<String>[for (int i = 0; i < n; i++) _okItem()]);
+
 void main() {
   group('setLabel', () {
     test('sends d.custom1.set with the trimmed label', () async {
@@ -209,6 +219,72 @@ void main() {
     expect(await api.methods(), isEmpty);
     expect(await api.methods(), contains('d.load_date'));
   });
+
+  group('batch', () {
+    test('startAll sends one system.multicall with d.start per hash', () async {
+      final r = _build(<String>[_multicallOk(2)]);
+      await r.api.startAll(<String>['A', 'B']);
+      expect(r.rpc.methods, <String>['system.multicall']);
+      final String body = r.rpc.sent.single;
+      expect(
+        '<string>d.start</string>'.allMatches(body).length,
+        2,
+      );
+      expect(body, contains('<string>A</string>'));
+      expect(body, contains('<string>B</string>'));
+    });
+
+    test('stopAll, recheckAll and eraseAll use their commands', () async {
+      for (final (String method, Future<void> Function(RtorrentApi, List<String>) call)
+          in <(String, Future<void> Function(RtorrentApi, List<String>))>[
+        ('d.stop', (RtorrentApi a, List<String> h) => a.stopAll(h)),
+        ('d.check_hash', (RtorrentApi a, List<String> h) => a.recheckAll(h)),
+        ('d.erase', (RtorrentApi a, List<String> h) => a.eraseAll(h)),
+      ]) {
+        final r = _build(<String>[_multicallOk(1)]);
+        await call(r.api, <String>['A']);
+        expect(r.rpc.sent.single, contains('<string>$method</string>'), reason: method);
+      }
+    });
+
+    test('setLabelAll sends the trimmed label for every hash', () async {
+      final r = _build(<String>[_multicallOk(2)]);
+      await r.api.setLabelAll(<String>['A', 'B'], ' Linux ');
+      final String body = r.rpc.sent.single;
+      expect('<string>d.custom1.set</string>'.allMatches(body).length, 2);
+      expect('<string>Linux</string>'.allMatches(body).length, 2);
+    });
+
+    test('an empty list sends nothing', () async {
+      final r = _build(<String>[_multicallOk(0)]);
+      await r.api.eraseAll(<String>[]);
+      expect(r.rpc.sent, isEmpty);
+    });
+
+    test('a fault on one call throws RtorrentBatchException with the counts', () async {
+      final r = _build(<String>[
+        _multicallWith(<String>[_okItem(), _faultItem, _okItem()]),
+      ]);
+      await expectLater(
+        r.api.stopAll(<String>['A', 'B', 'C']),
+        throwsA(
+          isA<RtorrentBatchException>()
+              .having((RtorrentBatchException e) => e.failed, 'failed', 1)
+              .having((RtorrentBatchException e) => e.total, 'total', 3)
+              .having(
+                (RtorrentBatchException e) => e.firstMessage,
+                'firstMessage',
+                'Could not find info-hash.',
+              )
+              .having(
+                (RtorrentBatchException e) => e.toString(),
+                'toString',
+                '1 of 3 failed: Could not find info-hash.',
+              ),
+        ),
+      );
+    });
+  });
 }
 
 /// Fails the first request at the transport level, then hands over to [inner].
@@ -238,4 +314,6 @@ class _FailFirst implements HttpClientAdapter {
 
   @override
   void close({bool force = false}) {}
+
 }
+

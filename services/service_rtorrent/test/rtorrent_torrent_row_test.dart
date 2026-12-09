@@ -135,4 +135,65 @@ void main() {
     expect(label, 1);
     expect(location, 1);
   });
+
+  Widget sel(
+    RtorrentTorrent t, {
+    bool selected = false,
+    VoidCallback? onLongPress,
+  }) =>
+      Scaffold(
+        body: RtorrentTorrentRow(
+          torrent: t,
+          position: RtorrentRowPosition.only,
+          onTap: () {},
+          onLongPress: onLongPress,
+          selecting: true,
+          selected: selected,
+          actions: _noop(),
+        ),
+      );
+
+  testWidgets('a selecting row shows a check slot instead of the menu',
+      (WidgetTester tester) async {
+    await pumpRt(tester, sel(rtSeeding()));
+    expect(find.byIcon(Icons.radio_button_unchecked), findsOneWidget);
+    expect(find.byType(RtorrentRowMenu), findsNothing);
+  });
+
+  testWidgets('a selected row shows a filled check and the primary container',
+      (WidgetTester tester) async {
+    await pumpRt(tester, sel(rtSeeding(), selected: true));
+    expect(find.byIcon(Icons.check_circle), findsOneWidget);
+    final BuildContext ctx = tester.element(find.byType(RtorrentTorrentRow));
+    final Material m = tester.widget<Material>(
+      find.descendant(of: find.byType(RtorrentTorrentRow), matching: find.byType(Material)).first,
+    );
+    expect(m.color, Theme.of(ctx).colorScheme.primaryContainer);
+  });
+
+  testWidgets('long-press calls onLongPress', (WidgetTester tester) async {
+    int presses = 0;
+    await pumpRt(
+      tester,
+      Scaffold(
+        body: RtorrentTorrentRow(
+          torrent: rtSeeding(),
+          position: RtorrentRowPosition.only,
+          onTap: () {},
+          onLongPress: () => presses++,
+          actions: _noop(),
+        ),
+      ),
+    );
+    await tester.longPress(find.byType(RtorrentTorrentRow));
+    expect(presses, 1);
+  });
+
+  testWidgets('a screen reader hears that the row is selected', (WidgetTester tester) async {
+    final SemanticsHandle semantics = tester.ensureSemantics();
+    await pumpRt(tester, sel(rtSeeding(name: 'ubuntu'), selected: true));
+    expect(tester.getSemantics(find.text('ubuntu')), isSemantics(isSelected: true));
+    semantics.dispose();
+  });
 }
+

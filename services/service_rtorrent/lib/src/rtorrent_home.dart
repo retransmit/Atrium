@@ -9,9 +9,11 @@ import 'models/rtorrent_torrent.dart';
 import 'rtorrent_actions.dart';
 import 'rtorrent_add_sheet.dart';
 import 'rtorrent_api.dart';
+import 'rtorrent_bulk_actions.dart';
 import 'rtorrent_detail_screen.dart';
 import 'rtorrent_filter_row.dart';
 import 'rtorrent_providers.dart';
+import 'rtorrent_selection_bar.dart';
 import 'rtorrent_speed_history.dart';
 import 'rtorrent_speed_tiles.dart';
 import 'rtorrent_torrent_row.dart';
@@ -62,9 +64,13 @@ class _RtorrentHomeState extends ConsumerState<RtorrentHome> {
   void _dropGoneLabelAfterFrame() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      _dropGoneLabel(
-        ref.read(rtorrentRawTorrentsProvider(widget.instance)).value,
-      );
+      final List<RtorrentTorrent>? list =
+          ref.read(rtorrentRawTorrentsProvider(widget.instance)).value;
+      _dropGoneLabel(list);
+      if (list != null) {
+        final Set<String> kept = pruneRtorrentSelection(_selected, list);
+        if (!identical(kept, _selected)) _setSelection(kept);
+      }
     });
   }
 
@@ -114,6 +120,10 @@ class _RtorrentHomeState extends ConsumerState<RtorrentHome> {
       scaffold!.closeDrawer();
       return;
     }
+    if (_selected.isNotEmpty) {
+      _clearSelection();
+      return;
+    }
     if (_searching) {
       _closeSearch();
       return;
@@ -121,7 +131,51 @@ class _RtorrentHomeState extends ConsumerState<RtorrentHome> {
     context.goNamed(AtriumRoutes.dashboardName);
   }
 
+  Set<String> get _selected =>
+      ref.read(rtorrentSelectionProvider(widget.instance));
+
+  void _setSelection(Set<String> hashes) =>
+      ref.read(rtorrentSelectionProvider(widget.instance).notifier).state =
+          hashes;
+
+  void _clearSelection() => _setSelection(const <String>{});
+
+  void _toggle(RtorrentTorrent t) =>
+      _setSelection(toggleRtorrentSelection(_selected, t.hash));
+
+  /// Adds every torrent the current filters show to the selection.
+  void _selectAll() {
+    final List<RtorrentTorrent> visible =
+        ref.read(rtorrentTorrentsProvider(widget.instance)).value ??
+            const <RtorrentTorrent>[];
+    _setSelection(<String>{
+      ..._selected,
+      for (final RtorrentTorrent t in visible) t.hash,
+    });
+  }
+
+  Widget _selectionBar(int count) => SliverAppBar(
+        pinned: true,
+        automaticallyImplyLeading: false,
+        leading: IconButton(
+          tooltip: 'Clear selection',
+          icon: const Icon(Icons.close),
+          onPressed: _clearSelection,
+        ),
+        title: Text('$count selected'),
+        actions: <Widget>[
+          IconButton(
+            tooltip: 'Select all',
+            icon: const Icon(Icons.select_all),
+            onPressed: _selectAll,
+          ),
+        ],
+      );
+
   Widget _appBar() {
+    final int selected =
+        ref.watch(rtorrentSelectionProvider(widget.instance)).length;
+    if (selected > 0) return _selectionBar(selected);
     if (_searching) {
       return SliverAppBar(
         pinned: true,
@@ -183,10 +237,68 @@ class _RtorrentHomeState extends ConsumerState<RtorrentHome> {
           await ref.read(rtorrentApiProvider(widget.instance).future);
       await action(api);
     } catch (e) {
-      messenger.showSnackBar(SnackBar(content: Text('Action failed: $e')));
+      // A batch says how many of its calls failed; anything else is one
+      // failure.
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            e is RtorrentBatchException ? '$e' : 'Action failed: $e',
+          ),
+        ),
+      );
     } finally {
       if (mounted) _refresh();
     }
+  }
+
+  /// A bulk action is on its way; more taps on the bar are ignored until it
+  /// is back, so a slow server does not get the same batch twice.
+  bool _bulkRunning = false;
+
+  /// Runs [action] on every selected torrent, then ends the selection.
+  Future<void> _bulk(
+    Future<void> Function(RtorrentApi api, List<String> hashes) action,
+  ) async {
+    if (_bulkRunning) return;
+    _bulkRunning = true;
+    try {
+      final List<String> hashes = _selected.toList();
+      await _run((RtorrentApi api) => action(api, hashes));
+      if (mounted) _clearSelection();
+    } finally {
+      _bulkRunning = false;
+    }
+  }
+
+  /// The selected torrents, read from the whole list so ones a filter hides
+  /// are included.
+  List<RtorrentTorrent> _selectedTorrents() {
+    final Set<String> picked = _selected;
+    return <RtorrentTorrent>[
+      for (final RtorrentTorrent t
+          in ref.read(rtorrentRawTorrentsProvider(widget.instance)).value ??
+              const <RtorrentTorrent>[])
+        if (picked.contains(t.hash)) t,
+    ];
+  }
+
+  Future<void> _bulkLabel() async {
+    final List<RtorrentTorrent> all =
+        ref.read(rtorrentRawTorrentsProvider(widget.instance)).value ??
+            const <RtorrentTorrent>[];
+    final String? label = await pickRtorrentLabelForMany(
+      context,
+      _selectedTorrents(),
+      rtorrentLabels(all),
+    );
+    if (label == null || !mounted) return;
+    await _bulk((RtorrentApi api, List<String> h) => api.setLabelAll(h, label));
+  }
+
+  Future<void> _bulkRemove() async {
+    if (!await confirmRtorrentRemoveMany(context, _selectedTorrents())) return;
+    if (!mounted) return;
+    await _bulk((RtorrentApi api, List<String> h) => api.eraseAll(h));
   }
 
   Future<void> _confirmRemove(RtorrentTorrent t) async {
@@ -224,9 +336,14 @@ class _RtorrentHomeState extends ConsumerState<RtorrentHome> {
     ref.listen<AsyncValue<List<RtorrentTorrent>>>(
       rtorrentRawTorrentsProvider(widget.instance),
       (_, AsyncValue<List<RtorrentTorrent>> next) {
-        if (next is AsyncData<List<RtorrentTorrent>>) _dropGoneLabel(next.value);
+        if (next is! AsyncData<List<RtorrentTorrent>>) return;
+        _dropGoneLabel(next.value);
+        final Set<String> kept = pruneRtorrentSelection(_selected, next.value);
+        if (!identical(kept, _selected)) _setSelection(kept);
       },
     );
+    final bool selecting =
+        ref.watch(rtorrentSelectionProvider(widget.instance)).isNotEmpty;
     return PopScope<Object?>(
       canPop: false,
       onPopInvokedWithResult: (bool didPop, Object? result) {
@@ -236,11 +353,23 @@ class _RtorrentHomeState extends ConsumerState<RtorrentHome> {
         key: _scaffoldKey,
         drawerEdgeDragWidth: widget.drawer != null ? 32 : null,
         drawer: widget.drawer,
-        floatingActionButton: FloatingActionButton(
-          tooltip: 'Add torrent',
-          onPressed: () => showRtorrentAddSheet(context, widget.instance),
-          child: const Icon(Icons.add),
-        ),
+        floatingActionButton: selecting
+            ? null
+            : FloatingActionButton(
+                tooltip: 'Add torrent',
+                onPressed: () => showRtorrentAddSheet(context, widget.instance),
+                child: const Icon(Icons.add),
+              ),
+        bottomNavigationBar: selecting
+            ? RtorrentSelectionBar(
+                onStart: () => _bulk((RtorrentApi api, List<String> h) => api.startAll(h)),
+                onStop: () => _bulk((RtorrentApi api, List<String> h) => api.stopAll(h)),
+                onRecheck: () =>
+                    _bulk((RtorrentApi api, List<String> h) => api.recheckAll(h)),
+                onLabel: _bulkLabel,
+                onRemove: _bulkRemove,
+              )
+            : null,
         body: EasyRefresh(
           // The indicator is drawn at the locator under the app bar, where the
           // pull opens its gap. Left in its default spot it painted over the
@@ -287,6 +416,8 @@ class _RtorrentHomeState extends ConsumerState<RtorrentHome> {
   }
 
   List<Widget> _content(List<RtorrentTorrent> list) {
+    final Set<String> selection =
+        ref.watch(rtorrentSelectionProvider(widget.instance));
     final int total =
         ref.watch(rtorrentRawTorrentsProvider(widget.instance)).value?.length ??
             list.length;
@@ -352,7 +483,11 @@ class _RtorrentHomeState extends ConsumerState<RtorrentHome> {
                 key: ValueKey<String>(t.hash),
                 torrent: t,
                 position: rtorrentRowPosition(i, list.length),
-                onTap: () => _openDetail(t),
+                selecting: selection.isNotEmpty,
+                selected: selection.contains(t.hash),
+                onTap: () =>
+                    selection.isNotEmpty ? _toggle(t) : _openDetail(t),
+                onLongPress: () => _toggle(t),
                 actions: RtorrentRowActions(
                   onStartStop: () => _run(
                     (RtorrentApi api) =>

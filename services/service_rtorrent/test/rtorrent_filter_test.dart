@@ -114,4 +114,31 @@ void main() {
       '',
     );
   });
+
+  group('selection', () {
+    test('prune drops hashes no longer in the list', () {
+      expect(
+        pruneRtorrentSelection(<String>{'a', 'b'}, <RtorrentTorrent>[rtTorrent(hash: 'a')]),
+        <String>{'a'},
+      );
+    });
+
+    test('prune returns the same set when nothing is gone', () {
+      final Set<String> selected = <String>{'a'};
+      expect(
+        identical(
+          pruneRtorrentSelection(selected, <RtorrentTorrent>[rtTorrent(hash: 'a'), rtTorrent(hash: 'b')]),
+          selected,
+        ),
+        isTrue,
+      );
+    });
+
+    test('toggle adds then removes', () {
+      final Set<String> once = toggleRtorrentSelection(const <String>{}, 'a');
+      expect(once, <String>{'a'});
+      expect(toggleRtorrentSelection(once, 'a'), isEmpty);
+    });
+  });
 }
+
