@@ -200,6 +200,86 @@ void main() {
       );
       expect(find.text('Mixed'), findsOneWidget);
     });
+
+    Future<void> pumpFiles(WidgetTester tester, List<RtorrentFile> files) => pumpRt(
+          tester,
+          _wrap(
+            RtorrentFilesTab(
+              instance: rtInstance,
+              hash: 'HASH',
+              detail: RtorrentDetail(files: files),
+            ),
+          ),
+        );
+
+    testWidgets('folders show a folder icon and files an icon for their type',
+        (WidgetTester tester) async {
+      await pumpFiles(tester, <RtorrentFile>[
+        _file('d/movie.MKV'),
+        _file('d/movie.srt'),
+        _file('disc.iso'),
+        _file('notes.txt'),
+        _file('pack.zip'),
+        _file('song.flac'),
+        _file('cover.jpg'),
+        _file('weird.xyz'),
+      ]);
+      expect(find.byIcon(Icons.folder_open), findsOneWidget);
+      expect(find.byIcon(Icons.movie_outlined), findsOneWidget);
+      expect(find.byIcon(Icons.subtitles_outlined), findsOneWidget);
+      expect(find.byIcon(Icons.album_outlined), findsOneWidget);
+      expect(find.byIcon(Icons.description_outlined), findsOneWidget);
+      expect(find.byIcon(Icons.folder_zip_outlined), findsOneWidget);
+      expect(find.byIcon(Icons.music_note_outlined), findsOneWidget);
+      expect(find.byIcon(Icons.image_outlined), findsOneWidget);
+      expect(find.byIcon(Icons.insert_drive_file_outlined), findsOneWidget);
+      await tester.tap(find.text('d'));
+      await tester.pumpAndSettle();
+      expect(find.byIcon(Icons.folder_outlined), findsOneWidget);
+    });
+
+    testWidgets('a file name lines up with a folder name beside it',
+        (WidgetTester tester) async {
+      await pumpFiles(tester, <RtorrentFile>[_file('d/a'), _file('x')]);
+      expect(tester.getTopLeft(find.text('x')).dx, tester.getTopLeft(find.text('d')).dx);
+      // A child sits one level in from its folder.
+      expect(
+        tester.getTopLeft(find.text('a')).dx,
+        greaterThan(tester.getTopLeft(find.text('d')).dx),
+      );
+    });
+
+    testWidgets('a nested row draws one guide line per level', (WidgetTester tester) async {
+      await pumpFiles(tester, <RtorrentFile>[_file('d/e/f')]);
+      await tester.tap(find.text('e'));
+      await tester.pumpAndSettle();
+      Finder guides(String name) => find.descendant(
+            of: find.ancestor(of: find.text(name), matching: find.byType(InkWell)).first,
+            matching: find.byWidgetPredicate(
+              (Widget w) => w.key is ValueKey<String> &&
+                  (w.key! as ValueKey<String>).value.startsWith('rt-tree-guide'),
+            ),
+          );
+      expect(guides('d'), findsNothing);
+      expect(guides('e'), findsOneWidget);
+      expect(guides('f'), findsNWidgets(2));
+    });
+
+    testWidgets('a folder shows how far along its files are', (WidgetTester tester) async {
+      await pumpFiles(tester, <RtorrentFile>[
+        const RtorrentFile(path: 'd/a', sizeBytes: 100, sizeChunks: 4, completedChunks: 4),
+        const RtorrentFile(path: 'd/b', sizeBytes: 100, sizeChunks: 4),
+      ]);
+      expect(find.text('50% · 2 files · 200 B'), findsOneWidget);
+    });
+
+    testWidgets('a skipped file is dimmed', (WidgetTester tester) async {
+      await pumpFiles(tester, <RtorrentFile>[_file('a', priority: 0), _file('b')]);
+      final Color? skipped = tester.widget<Text>(find.text('a')).style?.color;
+      final Color? kept = tester.widget<Text>(find.text('b')).style?.color;
+      expect(skipped, isNotNull);
+      expect(skipped, isNot(kept));
+    });
   });
 
   group('Peers', () {

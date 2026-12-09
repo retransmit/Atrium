@@ -102,6 +102,29 @@ class _RtorrentFilesTabState extends ConsumerState<RtorrentFilesTab> {
 /// Levels of indentation shown; deeper folders line up with the last one.
 const int _maxIndent = 5;
 
+/// Width of one level of indentation, and of the chevron slot, so a guide
+/// line drawn under a folder's chevron runs down past its children.
+const double _step = 20;
+
+/// An icon for a file, picked from its extension.
+IconData _fileIcon(String name) {
+  final int dot = name.lastIndexOf('.');
+  final String ext = dot < 0 ? '' : name.substring(dot + 1).toLowerCase();
+  return switch (ext) {
+    'mkv' || 'mp4' || 'avi' || 'mov' || 'm4v' || 'wmv' || 'webm' || 'ts' || 'm2ts' =>
+      Icons.movie_outlined,
+    'mp3' || 'flac' || 'm4a' || 'aac' || 'ogg' || 'opus' || 'wav' || 'alac' =>
+      Icons.music_note_outlined,
+    'jpg' || 'jpeg' || 'png' || 'gif' || 'webp' || 'bmp' => Icons.image_outlined,
+    'srt' || 'ass' || 'ssa' || 'sub' || 'idx' || 'vtt' => Icons.subtitles_outlined,
+    'iso' || 'img' || 'bin' || 'cue' => Icons.album_outlined,
+    'zip' || 'rar' || '7z' || 'tar' || 'gz' || 'xz' || 'bz2' || 'zst' =>
+      Icons.folder_zip_outlined,
+    'txt' || 'nfo' || 'md' || 'pdf' || 'epub' || 'log' => Icons.description_outlined,
+    _ => Icons.insert_drive_file_outlined,
+  };
+}
+
 class _Row extends StatelessWidget {
   const _Row({
     required this.node,
@@ -126,66 +149,118 @@ class _Row extends StatelessWidget {
     final TextStyle? meta =
         theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant);
     final RtorrentFileNode n = node;
+    // Indentation stops growing past a few levels, so a deeply nested
+    // torrent still leaves room for the name and the pill.
+    final int levels = depth < _maxIndent ? depth : _maxIndent;
+    final bool skipped = !n.isFolder && n.priority == 0;
     return InkWell(
       onTap: onToggle,
-      child: Padding(
-        // Indentation stops growing past a few levels, so a deeply nested
-        // torrent still leaves room for the name and the pill.
-        padding: EdgeInsets.fromLTRB(
-          Insets.lg + (depth < _maxIndent ? depth : _maxIndent) * 16.0,
-          Insets.sm,
-          Insets.sm,
-          Insets.sm,
-        ),
-        child: Row(
-          children: <Widget>[
-            Icon(
-              n.isFolder
-                  ? (open ? Icons.expand_more : Icons.chevron_right)
-                  : Icons.insert_drive_file_outlined,
-              size: 20,
-              color: scheme.onSurfaceVariant,
+      child: Stack(
+        children: <Widget>[
+          // One line per level, under the chevron of each folder above.
+          for (int l = 0; l < levels; l++)
+            Positioned(
+              key: ValueKey<String>('rt-tree-guide-$l'),
+              left: Insets.md + l * _step + _step / 2,
+              top: 0,
+              bottom: 0,
+              width: 1,
+              child: ColoredBox(color: scheme.outlineVariant),
             ),
-            const SizedBox(width: Insets.sm),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: <Widget>[
-                  Text(n.name, maxLines: 2, overflow: TextOverflow.ellipsis),
-                  if (n.isFolder)
-                    Text(
-                      '${n.fileCount} ${n.fileCount == 1 ? 'file' : 'files'} · '
-                      '${rtFmtBytes(n.sizeBytes)}',
-                      style: meta,
-                    )
-                  else ...<Widget>[
-                    const SizedBox(height: Insets.xxs),
-                    LinearProgressIndicatorM3E(
-                      value: n.progress,
-                      // A file's own progress never animates, so it stays flat.
-                      shape: ProgressM3EShape.flat,
-                      size: LinearProgressM3ESize.s,
-                    ),
-                    const SizedBox(height: Insets.xxs),
-                    Text(
-                      '${(n.progress * 100).toStringAsFixed(0)}% · '
-                      '${rtFmtBytes(n.sizeBytes)}',
-                      style: meta,
-                    ),
-                  ],
-                ],
-              ),
+          Padding(
+            padding: EdgeInsets.fromLTRB(
+              Insets.md + levels * _step,
+              Insets.sm,
+              Insets.sm,
+              Insets.sm,
             ),
-            const SizedBox(width: Insets.sm),
-            _PriorityPill(
-              name: n.name,
-              priority: n.priority,
-              enabled: !busy,
-              onPicked: onPriority,
+            child: Row(
+              children: <Widget>[
+                // The chevron slot is kept for files too, so names line up.
+                SizedBox(
+                  width: _step,
+                  child: n.isFolder
+                      ? Icon(
+                          open ? Icons.expand_more : Icons.chevron_right,
+                          size: 20,
+                          color: scheme.onSurfaceVariant,
+                        )
+                      : null,
+                ),
+                const SizedBox(width: Insets.xxs),
+                Icon(
+                  n.isFolder
+                      ? (open ? Icons.folder_open : Icons.folder_outlined)
+                      : _fileIcon(n.name),
+                  size: 20,
+                  color: n.isFolder ? scheme.primary : scheme.onSurfaceVariant,
+                ),
+                const SizedBox(width: Insets.sm),
+                Expanded(
+                  child: _Text(node: n, skipped: skipped, meta: meta),
+                ),
+                const SizedBox(width: Insets.sm),
+                _PriorityPill(
+                  name: n.name,
+                  priority: n.priority,
+                  enabled: !busy,
+                  onPicked: onPriority,
+                ),
+              ],
             ),
-          ],
-        ),
+          ),
+        ],
       ),
+    );
+  }
+}
+
+/// The name, then for a folder its totals and for a file its own bar.
+class _Text extends StatelessWidget {
+  const _Text({required this.node, required this.skipped, required this.meta});
+
+  final RtorrentFileNode node;
+  final bool skipped;
+  final TextStyle? meta;
+
+  @override
+  Widget build(BuildContext context) {
+    final ColorScheme scheme = Theme.of(context).colorScheme;
+    final RtorrentFileNode n = node;
+    final String pct = '${(n.progress * 100).toStringAsFixed(0)}%';
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[
+        Text(
+          n.name,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+          // A skipped file is not downloaded, so it reads as faded.
+          style: TextStyle(
+            color: skipped
+                ? scheme.onSurface.withValues(alpha: 0.5)
+                : scheme.onSurface,
+            fontWeight: n.isFolder ? FontWeight.w500 : null,
+          ),
+        ),
+        if (n.isFolder)
+          Text(
+            '$pct · ${n.fileCount} ${n.fileCount == 1 ? 'file' : 'files'} · '
+            '${rtFmtBytes(n.sizeBytes)}',
+            style: meta,
+          )
+        else ...<Widget>[
+          const SizedBox(height: Insets.xxs),
+          LinearProgressIndicatorM3E(
+            value: n.progress,
+            // A file's own progress never animates, so it stays flat.
+            shape: ProgressM3EShape.flat,
+            size: LinearProgressM3ESize.s,
+          ),
+          const SizedBox(height: Insets.xxs),
+          Text('$pct · ${rtFmtBytes(n.sizeBytes)}', style: meta),
+        ],
+      ],
     );
   }
 }
