@@ -71,8 +71,9 @@ void main() {
               TechnitiumBlockedZone(domain: 'allowed.example.com'),
             ],
           ),
-          technitiumZonesProvider(technitiumTestInstance).overrideWith(
-            (_) async => const TechnitiumZonePage(
+          technitiumZonesLoaderProvider(technitiumTestInstance)
+              .overrideWithValue(
+            ({required int page}) async => const TechnitiumZonePage(
               zones: <TechnitiumZone>[
                 TechnitiumZone(
                   name: 'home.arpa',

@@ -121,6 +121,33 @@ class _FakeApi extends TechnitiumApi {
   }
 }
 
+/// Counts how often the zone list is read, so a mutation's effect on it can be
+/// observed.
+class _ZoneRecordingApi extends TechnitiumApi {
+  _ZoneRecordingApi() : super(Dio());
+
+  int zoneReads = 0;
+
+  @override
+  Future<TechnitiumZonePage> listZones({
+    int pageNumber = 1,
+    int zonesPerPage = 50,
+  }) async {
+    zoneReads++;
+    return const TechnitiumZonePage(zones: <TechnitiumZone>[]);
+  }
+
+  @override
+  Future<void> createZone({
+    required String zone,
+    required String type,
+    String? primaryNameServerAddresses,
+    String? forwarder,
+    String? protocol,
+    bool? dnssecValidation,
+  }) async {}
+}
+
 void main() {
   group('Technitium Providers and Actions', () {
     test('Actions trigger mutations and invalidate state', () async {
@@ -182,6 +209,39 @@ void main() {
 
       await actions.deleteBlockedZone('ad.tracker.com');
       expect(fakeApi.deletedDomain, 'ad.tracker.com');
+    });
+
+    test('Creating a zone reads a watched list again and leaves an unwatched '
+        'one alone', () async {
+      final _ZoneRecordingApi fakeApi = _ZoneRecordingApi();
+      final ProviderContainer container = ProviderContainer(
+        overrides: [
+          technitiumApiProvider(technitiumTestInstance)
+              .overrideWith((_) async => fakeApi),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      final TechnitiumActions actions =
+          container.read(technitiumActionsProvider(technitiumTestInstance));
+
+      // Nobody is showing the list, so there is nothing to read again.
+      await actions.createZone(zone: 'unwatched.example.com', type: 'Primary');
+      expect(fakeApi.zoneReads, 0);
+
+      // With the tab open, the new zone has to appear.
+      final ProviderSubscription<TechnitiumZonesState> watched =
+          container.listen(
+        technitiumZonesProvider(technitiumTestInstance),
+        (_, __) {},
+      );
+      addTearDown(watched.close);
+      await Future<void>.delayed(Duration.zero);
+      expect(fakeApi.zoneReads, 1);
+
+      await actions.createZone(zone: 'watched.example.com', type: 'Primary');
+      await Future<void>.delayed(Duration.zero);
+      expect(fakeApi.zoneReads, 2);
     });
 
     test('refreshOverview waits for provider reloads', () async {

@@ -55,8 +55,9 @@ Widget _host({
   return ProviderScope(
     overrides: [
       technitiumActionsProvider(technitiumTestInstance).overrideWith(actions),
-      technitiumZonesProvider(technitiumTestInstance).overrideWith(
-        (_) async => const TechnitiumZonePage(zones: <TechnitiumZone>[]),
+      technitiumZonesLoaderProvider(technitiumTestInstance).overrideWithValue(
+        ({required int page}) async =>
+            const TechnitiumZonePage(zones: <TechnitiumZone>[]),
       ),
       technitiumBlockedZonesProvider(technitiumTestInstance)
           .overrideWith((_) async => const <TechnitiumBlockedZone>[]),
@@ -196,7 +197,8 @@ void main() {
       expect(actions.calls, isEmpty);
     });
 
-    testWidgets('Zone detail: Cancel on Add record', (WidgetTester tester) async {
+    testWidgets('Zone detail: Cancel on Add record',
+        (WidgetTester tester) async {
       late _RecordingActions actions;
       await tester.pumpWidget(
         ProviderScope(

@@ -1,4 +1,4 @@
-library;
+﻿library;
 
 export 'src/models/technitium_admin.dart';
 export 'src/models/technitium_app.dart';
@@ -37,6 +37,7 @@ export 'src/technitium_providers.dart';
 export 'src/technitium_query_log_notifier.dart';
 export 'src/technitium_session.dart';
 export 'src/technitium_shell.dart';
+export 'src/technitium_zones_notifier.dart';
 export 'src/widgets/technitium_countdown.dart';
 export 'src/widgets/technitium_dialogs.dart';
 export 'src/widgets/technitium_protection_card.dart';

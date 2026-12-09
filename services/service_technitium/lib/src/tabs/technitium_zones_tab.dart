@@ -6,9 +6,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/technitium_zone.dart';
 import '../screens/technitium_zone_detail_screen.dart';
 import '../technitium_providers.dart';
+import '../technitium_zones_notifier.dart';
 import '../widgets/technitium_dialogs.dart';
 
-/// Authoritative and forwarder DNS zones list tab.
+/// Authoritative and forwarder DNS zones list tab, read a page at a time as
+/// it is scrolled.
 class TechnitiumZonesTab extends ConsumerStatefulWidget {
   const TechnitiumZonesTab({
     required this.instance,
@@ -62,7 +64,7 @@ class _TechnitiumZonesTabState extends ConsumerState<TechnitiumZonesTab> {
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
     final ColorScheme cs = theme.colorScheme;
-    final AsyncValue<TechnitiumZonePage> zonesAsync =
+    final TechnitiumZonesState zones =
         ref.watch(technitiumZonesProvider(_instance));
 
     return Scaffold(
@@ -99,135 +101,13 @@ class _TechnitiumZonesTabState extends ConsumerState<TechnitiumZonesTab> {
             ),
           ),
           const Divider(height: 1),
+          // Zones are read as the end of the list comes into view.
           Expanded(
             child: EasyRefresh(
-              onRefresh: () async {
-                ref.invalidate(technitiumZonesProvider(_instance));
-                try {
-                  await ref.read(technitiumZonesProvider(_instance).future);
-                } on Object {
-                  // Surfaced via AsyncValue.error.
-                }
-              },
-              child: zonesAsync.when(
-                data: (TechnitiumZonePage page) {
-                  final String q = _searchController.text.trim().toLowerCase();
-                  final List<TechnitiumZone> filtered = q.isEmpty
-                      ? page.zones
-                      : page.zones
-                          .where(
-                            (TechnitiumZone z) =>
-                                z.displayName.toLowerCase().contains(q) ||
-                                z.type.toLowerCase().contains(q),
-                          )
-                          .toList();
-                  // The pager stays outside the empty-result branch: a filter
-                  // can legitimately match nothing on the current page while
-                  // matching zones on another, and hiding the controls would
-                  // leave those unreachable.
-                  return Column(
-                    children: <Widget>[
-                      // Above the list, not below it: the "New zone" FAB
-                      // floats over the bottom-right corner and would cover
-                      // the next-page button.
-                      _ZonesPager(page: page, instance: _instance),
-                      Expanded(
-                        child: filtered.isEmpty
-                            ? ListView(
-                                physics: const AlwaysScrollableScrollPhysics(),
-                                children: <Widget>[
-                                  const SizedBox(height: Insets.xl * 2),
-                                  Center(
-                                    child: Text(
-                                      q.isEmpty
-                                          ? 'No DNS zones'
-                                          : 'No matching zones on this page',
-                                      style:
-                                          theme.textTheme.bodyMedium?.copyWith(
-                                        color: cs.onSurfaceVariant,
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              )
-                            : ListView.separated(
-                                physics: const AlwaysScrollableScrollPhysics(),
-                                padding: const EdgeInsets.only(bottom: 88),
-                                itemCount: filtered.length,
-                                separatorBuilder: (_, __) =>
-                                    const Divider(height: 1),
-                                itemBuilder: (BuildContext ctx, int index) {
-                                  final TechnitiumZone zone = filtered[index];
-                                  return ListTile(
-                                    leading: CircleAvatar(
-                                      backgroundColor: zone.disabled
-                                          ? cs.surfaceContainerHighest
-                                          : cs.primaryContainer,
-                                      child: Icon(
-                                        Icons.public_rounded,
-                                        size: 20,
-                                        color: zone.disabled
-                                            ? cs.onSurfaceVariant
-                                            : cs.primary,
-                                      ),
-                                    ),
-                                    title: Text(
-                                      zone.displayName,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(
-                                        fontWeight: FontWeight.w600,
-                                      ),
-                                    ),
-                                    subtitle: Text(
-                                      '${zone.type} • ${zone.dnssecStatus}'
-                                      '${zone.disabled ? ' • Disabled' : ''}',
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
-                                    trailing: const Icon(Icons.chevron_right),
-                                    onTap: () => pushScreen<void>(
-                                      context,
-                                      TechnitiumZoneDetailScreen(
-                                        instance: _instance,
-                                        zone: zone,
-                                      ),
-                                    ),
-                                  );
-                                },
-                              ),
-                      ),
-                    ],
-                  );
-                },
-                loading: () =>
-                    const Center(child: ExpressiveProgressIndicator()),
-                error: (Object e, _) => ListView(
-                  physics: const AlwaysScrollableScrollPhysics(),
-                  padding: const EdgeInsets.all(Insets.lg),
-                  children: <Widget>[
-                    const SizedBox(height: Insets.xl),
-                    Center(
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: <Widget>[
-                          Text(
-                            'Failed to load zones: $e',
-                            textAlign: TextAlign.center,
-                          ),
-                          const SizedBox(height: Insets.md),
-                          OutlinedButton.icon(
-                            onPressed: () => ref
-                                .invalidate(technitiumZonesProvider(_instance)),
-                            icon: const Icon(Icons.refresh),
-                            label: const Text('Retry'),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
+              onRefresh: () => ref
+                  .read(technitiumZonesProvider(_instance).notifier)
+                  .reload(),
+              child: _list(theme, cs, zones),
             ),
           ),
         ],
@@ -240,68 +120,172 @@ class _TechnitiumZonesTabState extends ConsumerState<TechnitiumZonesTab> {
       ),
     );
   }
-}
 
-/// Page controls for the zones list.
-///
-/// Without this the tab can only ever show the first page of
-/// `/api/zones/list`, so any zone beyond the server's page size was
-/// unreachable.
-class _ZonesPager extends ConsumerWidget {
-  const _ZonesPager({required this.page, required this.instance});
-
-  final TechnitiumZonePage page;
-  final Instance instance;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final ThemeData theme = Theme.of(context);
-    final ColorScheme cs = theme.colorScheme;
-    final int currentPage = page.pageNumber;
-    final int totalPages = page.totalPages.clamp(1, 9999);
-    if (totalPages <= 1) return const SizedBox.shrink();
-
-    void goTo(int next) {
-      ref.read(technitiumZonesPageProvider(instance).notifier).state = next;
-    }
-
-    return Material(
-      color: cs.surfaceContainerHigh,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(
-          horizontal: Insets.md,
-          vertical: Insets.xs,
-        ),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: <Widget>[
-            Text(
-              'Page $currentPage of $totalPages'
-              '${page.totalZones > 0 ? ' (${page.totalZones} zones)' : ''}',
-              style: theme.textTheme.labelMedium?.copyWith(
-                color: cs.onSurfaceVariant,
+  Widget _list(ThemeData theme, ColorScheme cs, TechnitiumZonesState zones) {
+    if (zones.zones.isEmpty) {
+      if (zones.loading) {
+        return const Center(child: ExpressiveProgressIndicator());
+      }
+      final Object? error = zones.error;
+      return ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        children: <Widget>[
+          const SizedBox(height: Insets.xl * 2),
+          if (error != null)
+            Padding(
+              padding: const EdgeInsets.all(Insets.lg),
+              child: Column(
+                children: <Widget>[
+                  Text(
+                    'Failed to load zones: $error',
+                    textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: Insets.md),
+                  OutlinedButton.icon(
+                    onPressed: () => ref
+                        .read(technitiumZonesProvider(_instance).notifier)
+                        .reload(),
+                    icon: const Icon(Icons.refresh),
+                    label: const Text('Retry'),
+                  ),
+                ],
+              ),
+            )
+          else
+            Center(
+              child: Text(
+                _searchController.text.trim().isEmpty
+                    ? 'No DNS zones'
+                    : 'No matching zones',
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: cs.onSurfaceVariant,
+                ),
               ),
             ),
-            Row(
-              children: <Widget>[
-                IconButton(
-                  tooltip: 'Previous page',
-                  icon: const Icon(Icons.chevron_left),
-                  onPressed:
-                      currentPage > 1 ? () => goTo(currentPage - 1) : null,
-                ),
-                IconButton(
-                  tooltip: 'Next page',
-                  icon: const Icon(Icons.chevron_right),
-                  onPressed: currentPage < totalPages
-                      ? () => goTo(currentPage + 1)
-                      : null,
-                ),
-              ],
+        ],
+      );
+    }
+
+    final String q = _searchController.text.trim().toLowerCase();
+    final List<TechnitiumZone> filtered = q.isEmpty
+        ? zones.zones
+        : zones.zones
+            .where(
+              (TechnitiumZone z) =>
+                  z.displayName.toLowerCase().contains(q) ||
+                  z.type.toLowerCase().contains(q),
+            )
+            .toList();
+
+    // The footer stays below an empty filter result too: the zones read so
+    // far may all miss while a page not yet read matches, and the footer is
+    // what asks for that page.
+    return ListView.separated(
+      physics: const AlwaysScrollableScrollPhysics(),
+      padding: const EdgeInsets.only(bottom: 88),
+      itemCount: filtered.length + 1,
+      separatorBuilder: (_, __) => const Divider(height: 1),
+      itemBuilder: (BuildContext ctx, int index) {
+        if (index == filtered.length) {
+          return _Footer(
+            state: zones,
+            matched: filtered.isEmpty,
+            onMore: () => ref
+                .read(technitiumZonesProvider(_instance).notifier)
+                .loadMore(),
+          );
+        }
+        final TechnitiumZone zone = filtered[index];
+        return ListTile(
+          leading: CircleAvatar(
+            backgroundColor: zone.disabled
+                ? cs.surfaceContainerHighest
+                : cs.primaryContainer,
+            child: Icon(
+              Icons.public_rounded,
+              size: 20,
+              color: zone.disabled ? cs.onSurfaceVariant : cs.primary,
             ),
-          ],
-        ),
-      ),
+          ),
+          title: Text(
+            zone.displayName,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontWeight: FontWeight.w600),
+          ),
+          subtitle: Text(
+            '${zone.type} • ${zone.dnssecStatus}'
+            '${zone.disabled ? ' • Disabled' : ''}',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () => pushScreen<void>(
+            context,
+            TechnitiumZoneDetailScreen(
+              instance: _instance,
+              zone: zone,
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// The end of the list: reads the next page when it comes into view, then
+/// shows a spinner, a Retry after a failure, or the zone count.
+class _Footer extends StatelessWidget {
+  const _Footer({
+    required this.state,
+    required this.matched,
+    required this.onMore,
+  });
+
+  final TechnitiumZonesState state;
+
+  /// Whether the filter matched none of the zones read so far.
+  final bool matched;
+  final VoidCallback onMore;
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    final TextStyle? muted = theme.textTheme.bodySmall
+        ?.copyWith(color: theme.colorScheme.onSurfaceVariant);
+    final Object? error = state.error;
+    final Widget child;
+    if (state.wantsMore || state.loadingMore || state.loading) {
+      if (state.wantsMore) {
+        // Being built means the end of the list is in view or close to it.
+        // Asking turns wantsMore off at once, so this asks once.
+        WidgetsBinding.instance.addPostFrameCallback((Duration _) => onMore());
+      }
+      child = const SizedBox(
+        width: 24,
+        height: 24,
+        child: ExpressiveProgressIndicator(strokeWidth: 2.5),
+      );
+    } else if (error != null) {
+      child = Column(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          Text(
+            'Could not load more zones',
+            style: muted,
+            textAlign: TextAlign.center,
+          ),
+          TextButton(onPressed: onMore, child: const Text('Retry')),
+        ],
+      );
+    } else if (matched) {
+      child = Text('No matching zones', style: muted);
+    } else {
+      child = Text('All ${state.totalZones} zones shown', style: muted);
+    }
+    return Padding(
+      padding: const EdgeInsets.all(Insets.lg),
+      child: Center(child: child),
     );
   }
 }

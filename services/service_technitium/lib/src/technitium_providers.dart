@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:core_models/core_models.dart';
 import 'package:core_networking/core_networking.dart';
 import 'package:dio/dio.dart';
@@ -17,6 +19,7 @@ import 'models/technitium_zone.dart';
 import 'technitium_api.dart';
 import 'technitium_query_log_notifier.dart';
 import 'technitium_session.dart';
+import 'technitium_zones_notifier.dart';
 
 /// Preset timed pauses for protection.
 class TechnitiumPause {
@@ -144,22 +147,6 @@ final technitiumTopStatsProvider = FutureProvider.autoDispose
       await ref.watch(technitiumApiProvider(arg.instance).future);
   final String period = ref.watch(technitiumStatsPeriodProvider(arg.instance));
   return api.getTopStatsForType(statsType: arg.statsType, type: period);
-});
-
-/// Current page for authoritative zones pagination.
-final technitiumZonesPageProvider =
-    StateProvider.autoDispose.family<int, Instance>((Ref ref, Instance _) => 1);
-
-/// Authoritative & forwarder DNS zones page.
-final technitiumZonesProvider =
-    FutureProvider.autoDispose.family<TechnitiumZonePage, Instance>((
-  Ref ref,
-  Instance instance,
-) async {
-  final TechnitiumApi api =
-      await ref.watch(technitiumApiProvider(instance).future);
-  final int page = ref.watch(technitiumZonesPageProvider(instance));
-  return api.listZones(pageNumber: page);
 });
 
 /// Records for a specific DNS zone.
@@ -445,6 +432,14 @@ class TechnitiumActions {
     _ref.invalidate(technitiumDashboardStatsProvider(_instance));
   }
 
+  /// Reads the zone list again after a change. Nothing to do when the tab is
+  /// not on screen: reading it would start a list nobody is looking at, where
+  /// invalidating an unlistened provider used to do nothing at all.
+  void _reloadZones() {
+    if (!_ref.exists(technitiumZonesProvider(_instance))) return;
+    unawaited(_ref.read(technitiumZonesProvider(_instance).notifier).reload());
+  }
+
   /// Creates a new DNS zone.
   Future<void> createZone({
     required String zone,
@@ -463,14 +458,14 @@ class TechnitiumActions {
       protocol: protocol,
       dnssecValidation: dnssecValidation,
     );
-    _ref.invalidate(technitiumZonesProvider(_instance));
+    _reloadZones();
   }
 
   /// Deletes an authoritative zone.
   Future<void> deleteZone(String zone) async {
     final TechnitiumApi api = await _api();
     await api.deleteZone(zone);
-    _ref.invalidate(technitiumZonesProvider(_instance));
+    _reloadZones();
   }
 
   /// Enables or disables a DNS zone.
@@ -481,7 +476,7 @@ class TechnitiumActions {
     } else {
       await api.disableZone(zone);
     }
-    _ref.invalidate(technitiumZonesProvider(_instance));
+    _reloadZones();
     _ref.invalidate(
       technitiumZoneRecordsProvider((instance: _instance, zone: zone)),
     );
@@ -491,7 +486,7 @@ class TechnitiumActions {
   Future<void> resyncZone(String zone) async {
     final TechnitiumApi api = await _api();
     await api.resyncZone(zone);
-    _ref.invalidate(technitiumZonesProvider(_instance));
+    _reloadZones();
   }
 
   /// Signs or unsigns a primary zone with DNSSEC.
@@ -502,7 +497,7 @@ class TechnitiumActions {
     } else {
       await api.unsignZone(zone);
     }
-    _ref.invalidate(technitiumZonesProvider(_instance));
+    _reloadZones();
     _ref.invalidate(
       technitiumZoneRecordsProvider((instance: _instance, zone: zone)),
     );

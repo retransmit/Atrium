@@ -12,6 +12,68 @@ import 'package:service_technitium/service_technitium.dart';
 
 import 'support/technitium_test_instance.dart';
 
+/// Stands in for the server's zone list, handing out [zoneNames] a page at a
+/// time so paging behaviour can be observed.
+class _ZonePager {
+  _ZonePager(this.zoneNames, {this.failFromPage});
+
+  final List<String> zoneNames;
+
+  /// The page from which reads throw, when set.
+  final int? failFromPage;
+
+  /// Enough zones per page to overflow the viewport, so the footer starts
+  /// below the fold and paging is driven by scrolling rather than by the
+  /// footer simply being built.
+  static const int perPage = 30;
+
+  /// Every page asked for, in order.
+  final List<int> pages = <int>[];
+
+  Future<TechnitiumZonePage> load({required int page}) async {
+    pages.add(page);
+    if (failFromPage != null && page >= failFromPage!) {
+      throw StateError('zones page $page failed');
+    }
+    final int start = ((page - 1) * perPage).clamp(0, zoneNames.length);
+    final int end = (start + perPage).clamp(0, zoneNames.length);
+    final int totalPages =
+        zoneNames.isEmpty ? 0 : (zoneNames.length / perPage).ceil();
+    return TechnitiumZonePage(
+      pageNumber: page,
+      totalPages: totalPages,
+      totalZones: zoneNames.length,
+      zones: <TechnitiumZone>[
+        for (final String name in zoneNames.sublist(start, end))
+          TechnitiumZone(name: name, type: 'Primary', dnssecStatus: 'Signed'),
+      ],
+    );
+  }
+}
+
+/// The list's own scrollable. The tab also has a search box, which is one too.
+Finder _listScrollable() => find.descendant(
+      of: find.byType(ListView),
+      matching: find.byType(Scrollable),
+    );
+
+Future<void> _pumpZones(WidgetTester tester, _ZonePager pager) async {
+  await tester.pumpWidget(
+    ProviderScope(
+      overrides: [
+        technitiumZonesLoaderProvider(technitiumTestInstance)
+            .overrideWithValue(pager.load),
+      ],
+      child: const MaterialApp(
+        home: Scaffold(
+          body: TechnitiumZonesTab(instance: technitiumTestInstance),
+        ),
+      ),
+    ),
+  );
+  await tester.pumpAndSettle();
+}
+
 class _RecordingActions extends TechnitiumActions {
   _RecordingActions(super.ref, super.instance);
 
@@ -205,8 +267,9 @@ void main() {
               TechnitiumBlockedZone(domain: 'analytics.example.com'),
             ],
           ),
-          technitiumZonesProvider(technitiumTestInstance).overrideWith(
-            (_) async => const TechnitiumZonePage(
+          technitiumZonesLoaderProvider(technitiumTestInstance)
+              .overrideWithValue(
+            ({required int page}) async => const TechnitiumZonePage(
               zones: <TechnitiumZone>[
                 TechnitiumZone(
                   name: 'home.arpa',
@@ -596,87 +659,105 @@ void main() {
     expect(actions.lastParams, isNull);
   });
 
-  testWidgets('Zones tab pages past the first server page', (
+  testWidgets('Zones tab reads the next page as the list is scrolled', (
     WidgetTester tester,
   ) async {
-    // The server reports two pages; before the pager existed the tab could
-    // only ever render page 1, so page 2 zones were unreachable.
-    await tester.pumpWidget(
-      ProviderScope(
-        overrides: [
-          technitiumZonesProvider(technitiumTestInstance).overrideWith(
-            (Ref ref) async {
-              final int page = ref.watch(
-                technitiumZonesPageProvider(technitiumTestInstance),
-              );
-              return TechnitiumZonePage(
-                pageNumber: page,
-                totalPages: 2,
-                totalZones: 2,
-                zones: <TechnitiumZone>[
-                  TechnitiumZone(
-                    name: 'page$page.example.com',
-                    type: 'Primary',
-                    dnssecStatus: 'Signed',
-                  ),
-                ],
-              );
-            },
-          ),
-        ],
-        child: const MaterialApp(
-          home: Scaffold(
-            body: TechnitiumZonesTab(instance: technitiumTestInstance),
-          ),
-        ),
-      ),
+    final _ZonePager pager = _ZonePager(
+      <String>[
+        for (int i = 0; i < 30; i++) 'zone$i.example.com',
+        'zzz.example.com',
+      ],
     );
 
-    await tester.pumpAndSettle();
-    expect(find.text('page1.example.com'), findsOneWidget);
-    expect(find.textContaining('Page 1 of 2'), findsOneWidget);
+    await _pumpZones(tester, pager);
 
-    await tester.tap(find.byTooltip('Next page'));
-    await tester.pumpAndSettle();
+    // Page 1 is read on its own, without the tab asking for more yet.
+    expect(pager.pages, <int>[1]);
+    expect(find.text('zone0.example.com'), findsOneWidget);
+    expect(find.text('zzz.example.com'), findsNothing);
 
-    expect(find.text('page2.example.com'), findsOneWidget);
-    expect(find.textContaining('Page 2 of 2'), findsOneWidget);
-
-    // The next control is disabled on the last page.
-    final IconButton next = tester.widget<IconButton>(
-      find.ancestor(
-        of: find.byIcon(Icons.chevron_right),
-        matching: find.byType(IconButton),
-      ),
+    // Reaching the end of the list asks for the page after it, by itself.
+    await tester.scrollUntilVisible(
+      find.text('zzz.example.com'),
+      300,
+      scrollable: _listScrollable(),
     );
-    expect(next.onPressed, isNull);
+    await tester.pumpAndSettle();
+
+    expect(pager.pages, <int>[1, 2]);
+    expect(find.text('zzz.example.com'), findsOneWidget);
   });
 
-  testWidgets('Zones pager stays reachable when the filter matches nothing', (
+  testWidgets('Zones list keeps the zones read when a later page fails', (
     WidgetTester tester,
   ) async {
+    final _ZonePager pager = _ZonePager(
+      <String>[
+        for (int i = 0; i < 30; i++) 'zone$i.example.com',
+        'zzz.example.com',
+      ],
+      failFromPage: 2,
+    );
+
+    await _pumpZones(tester, pager);
+    expect(find.text('zone0.example.com'), findsOneWidget);
+
+    // The failure costs the page that failed, not the list already read.
+    await tester.scrollUntilVisible(
+      find.text('Retry'),
+      300,
+      scrollable: _listScrollable(),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Could not load more zones'), findsOneWidget);
+    expect(pager.pages, <int>[1, 2]);
+
+    // Retry asks for the page that failed again, not the one after it.
+    await tester.tap(find.text('Retry'));
+    await tester.pumpAndSettle();
+    expect(pager.pages, <int>[1, 2, 2]);
+
+    // The zones from page 1 are still there, above the failure.
+    await tester.scrollUntilVisible(
+      find.text('zone0.example.com'),
+      -300,
+      scrollable: _listScrollable(),
+    );
+    expect(find.text('zone0.example.com'), findsOneWidget);
+  });
+
+  testWidgets('Zones list does not repeat a zone a later page overlaps', (
+    WidgetTester tester,
+  ) async {
+    // A zone added while the list is being read shifts the pages under it, so
+    // page 2 can begin with a zone page 1 already showed.
+    final List<int> pages = <int>[];
+    Future<TechnitiumZonePage> load({required int page}) async {
+      pages.add(page);
+      return TechnitiumZonePage(
+        pageNumber: page,
+        totalPages: 2,
+        totalZones: 3,
+        zones: <TechnitiumZone>[
+          const TechnitiumZone(
+            name: 'home.arpa',
+            type: 'Primary',
+            dnssecStatus: 'Signed',
+          ),
+          if (page == 2)
+            const TechnitiumZone(
+              name: 'corp.internal',
+              type: 'Forwarder',
+            ),
+        ],
+      );
+    }
+
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
-          technitiumZonesProvider(technitiumTestInstance).overrideWith(
-            (Ref ref) async {
-              final int page = ref.watch(
-                technitiumZonesPageProvider(technitiumTestInstance),
-              );
-              return TechnitiumZonePage(
-                pageNumber: page,
-                totalPages: 2,
-                totalZones: 2,
-                zones: <TechnitiumZone>[
-                  TechnitiumZone(
-                    name: page == 1 ? 'aaa.example.com' : 'zzz.example.com',
-                    type: 'Primary',
-                    dnssecStatus: 'Signed',
-                  ),
-                ],
-              );
-            },
-          ),
+          technitiumZonesLoaderProvider(technitiumTestInstance)
+              .overrideWithValue(load),
         ],
         child: const MaterialApp(
           home: Scaffold(
@@ -686,14 +767,37 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    await tester.drag(_listScrollable(), const Offset(0, -300));
+    await tester.pumpAndSettle();
 
-    // `zzz` lives on page 2. Filtering from page 1 must not strand the user.
+    expect(pages, <int>[1, 2]);
+    // Shown once, even though both pages carried it.
+    expect(find.text('home.arpa'), findsOneWidget);
+    expect(find.text('corp.internal'), findsOneWidget);
+  });
+
+  testWidgets('Zones filter reaches zones on a page not yet read', (
+    WidgetTester tester,
+  ) async {
+    final _ZonePager pager = _ZonePager(
+      <String>[
+        for (int i = 0; i < 30; i++) 'zone$i.example.com',
+        'zzz.example.com',
+      ],
+    );
+
+    await _pumpZones(tester, pager);
+
+    // `zzz` lands on a page the tab has not asked for. Filtering to it must
+    // not strand the user on pages that cannot match.
     await tester.enterText(find.byType(TextField), 'zzz');
     await tester.pumpAndSettle();
-    expect(find.textContaining('No matching zones'), findsOneWidget);
-    expect(find.byTooltip('Next page'), findsOneWidget);
 
-    await tester.tap(find.byTooltip('Next page'));
+    await tester.scrollUntilVisible(
+      find.text('zzz.example.com'),
+      300,
+      scrollable: _listScrollable(),
+    );
     await tester.pumpAndSettle();
     expect(find.text('zzz.example.com'), findsOneWidget);
   });
