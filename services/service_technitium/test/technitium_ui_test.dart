@@ -776,6 +776,94 @@ void main() {
     expect(find.text('corp.internal'), findsOneWidget);
   });
 
+  testWidgets('Zones tab stops reading pages once another tab is in front', (
+    WidgetTester tester,
+  ) async {
+    // Every page after the first waits on a gate, so the tab can be left while
+    // a read is still in the air.
+    final List<int> pages = <int>[];
+    final List<Completer<void>> gates = <Completer<void>>[];
+    Future<TechnitiumZonePage> load({required int page}) async {
+      pages.add(page);
+      if (page > 1) {
+        final Completer<void> gate = Completer<void>();
+        gates.add(gate);
+        await gate.future;
+      }
+      return TechnitiumZonePage(
+        pageNumber: page,
+        totalPages: 20,
+        totalZones: 200,
+        zones: <TechnitiumZone>[
+          for (int i = 0; i < 2; i++)
+            TechnitiumZone(
+              name: 'zone${(page - 1) * 2 + i}.example.com',
+              type: 'Primary',
+            ),
+        ],
+      );
+    }
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          technitiumZonesLoaderProvider(technitiumTestInstance)
+              .overrideWithValue(load),
+        ],
+        child: const MaterialApp(
+          home: TechnitiumShell(instance: technitiumTestInstance),
+        ),
+      ),
+    );
+    for (int i = 0; i < 5; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+
+    // Open the Zones tab, which starts reading.
+    await tester.tap(find.text('Zones'));
+    await tester.pump();
+    await tester.pump();
+
+    // Leave for another tab while the next page is still in the air.
+    await tester.tap(find.text('Overview'));
+    await tester.pump();
+
+    // Let the pending read land. The footer is rebuilt, but the tab is no
+    // longer the one in front, so it must not ask for another page.
+    for (final Completer<void> gate in gates) {
+      if (!gate.isCompleted) gate.complete();
+    }
+    for (int i = 0; i < 10; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+      for (final Completer<void> gate in gates) {
+        if (!gate.isCompleted) gate.complete();
+      }
+    }
+
+    // Page 1, plus the one read while the tab was still in front; the rest
+    // wait until the user comes back to them.
+    expect(pages, <int>[1, 2]);
+  });
+
+  testWidgets('Zones count describes what the filter is showing', (
+    WidgetTester tester,
+  ) async {
+    final _ZonePager pager = _ZonePager(
+      <String>['home.arpa', 'corp.internal'],
+    );
+
+    await _pumpZones(tester, pager);
+    expect(find.text('All 2 zones shown'), findsOneWidget);
+
+    await tester.enterText(find.byType(TextField), 'home');
+    await tester.pumpAndSettle();
+
+    // One zone is left on screen, so counting the server's two as shown would
+    // be wrong.
+    expect(find.text('All 1 zones shown'), findsOneWidget);
+    expect(find.text('All 2 zones shown'), findsNothing);
+  });
+
   testWidgets('Zones filter reaches zones on a page not yet read', (
     WidgetTester tester,
   ) async {

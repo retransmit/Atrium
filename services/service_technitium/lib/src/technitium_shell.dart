@@ -48,6 +48,15 @@ class _TechnitiumShellState extends ConsumerState<TechnitiumShell> {
   void _show(int tab) =>
       ref.read(technitiumTabProvider(_instance).notifier).state = tab;
 
+  /// A tab that only exists once it has been visited, and that stops ticking
+  /// while another tab is in front. [IndexedStack] lays hidden children out
+  /// anyway, so a tab whose list reads a page whenever its end comes into view
+  /// would keep reading pages after the user moved away.
+  Widget _tab(int index, int current, Widget child) {
+    if (!_shown.contains(index)) return const SizedBox.shrink();
+    return TickerMode(enabled: index == current, child: child);
+  }
+
   @override
   Widget build(BuildContext context) {
     final int tab = ref.watch(technitiumTabProvider(_instance));
@@ -99,22 +108,10 @@ class _TechnitiumShellState extends ConsumerState<TechnitiumShell> {
           index: tab,
           children: <Widget>[
             TechnitiumOverviewTab(instance: _instance, now: widget.now),
-            if (_shown.contains(_queryLog))
-              TechnitiumQueryLogTab(instance: _instance)
-            else
-              const SizedBox.shrink(),
-            if (_shown.contains(_filtering))
-              TechnitiumFilteringTab(instance: _instance)
-            else
-              const SizedBox.shrink(),
-            if (_shown.contains(_zones))
-              TechnitiumZonesTab(instance: _instance)
-            else
-              const SizedBox.shrink(),
-            if (_shown.contains(_settings))
-              TechnitiumSettingsTab(instance: _instance)
-            else
-              const SizedBox.shrink(),
+            _tab(_queryLog, tab, TechnitiumQueryLogTab(instance: _instance)),
+            _tab(_filtering, tab, TechnitiumFilteringTab(instance: _instance)),
+            _tab(_zones, tab, TechnitiumZonesTab(instance: _instance)),
+            _tab(_settings, tab, TechnitiumSettingsTab(instance: _instance)),
           ],
         ),
         bottomNavigationBar: AtriumBottomNav(

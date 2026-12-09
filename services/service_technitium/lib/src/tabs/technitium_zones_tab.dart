@@ -189,6 +189,7 @@ class _TechnitiumZonesTabState extends ConsumerState<TechnitiumZonesTab> {
         if (index == filtered.length) {
           return _Footer(
             state: zones,
+            shown: filtered.length,
             matched: filtered.isEmpty,
             onMore: () => ref
                 .read(technitiumZonesProvider(_instance).notifier)
@@ -238,11 +239,16 @@ class _TechnitiumZonesTabState extends ConsumerState<TechnitiumZonesTab> {
 class _Footer extends StatelessWidget {
   const _Footer({
     required this.state,
+    required this.shown,
     required this.matched,
     required this.onMore,
   });
 
   final TechnitiumZonesState state;
+
+  /// How many zones the filter is showing, which is what the count at the end
+  /// of the list has to describe.
+  final int shown;
 
   /// Whether the filter matched none of the zones read so far.
   final bool matched;
@@ -256,9 +262,13 @@ class _Footer extends StatelessWidget {
     final Object? error = state.error;
     final Widget child;
     if (state.wantsMore || state.loadingMore || state.loading) {
-      if (state.wantsMore) {
+      if (state.wantsMore && TickerMode.valuesOf(context).enabled) {
         // Being built means the end of the list is in view or close to it.
         // Asking turns wantsMore off at once, so this asks once.
+        //
+        // Not while another tab is in front. IndexedStack still lays a hidden
+        // tab out, so a footer below the fold in a list nobody is looking at
+        // would otherwise read every remaining page.
         WidgetsBinding.instance.addPostFrameCallback((Duration _) => onMore());
       }
       child = const SizedBox(
@@ -278,10 +288,14 @@ class _Footer extends StatelessWidget {
           TextButton(onPressed: onMore, child: const Text('Retry')),
         ],
       );
+    } else if (state.zones.length < state.totalZones) {
+      // The server holds more than was read, so counting them all as shown
+      // would be a lie; the count describes what the filter is showing.
+      child = Text('Showing $shown of ${state.totalZones} zones', style: muted);
     } else if (matched) {
       child = Text('No matching zones', style: muted);
     } else {
-      child = Text('All ${state.totalZones} zones shown', style: muted);
+      child = Text('All $shown zones shown', style: muted);
     }
     return Padding(
       padding: const EdgeInsets.all(Insets.lg),
