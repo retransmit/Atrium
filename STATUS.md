@@ -461,13 +461,15 @@ Atrium is a **controller** app. Video playback was removed by design
     dual-series sparkline charts for total and blocked traffic, selectable time ranges (Last hour,
     Last 24 hours, Last 7 days, Last 30 days, Last year), and top clients / top domains / top blocked
     leaderboards with full top-1000 drill-down screens (`/api/dashboard/stats/getTop`).
-  - **Query Log tab**: Live paginated DNS queries log (`/api/logs/query`), response type filter chips
-    (All, Blocked, Allowed), instant domain search, query detail bottom sheet with record details,
-    client IP, protocol, and 1-tap Block / Allow domain actions.
+  - **Query Log tab**: DNS queries that scroll, reading older pages as the end comes into view
+    (`/api/logs/query`; needs Technitium's Query Logs app installed), response type filter chips
+    (All, Blocked, Cached, Recursive, Authoritative), search by exact domain, `*.domain` or client
+    IP, query detail bottom sheet with record details, client IP, protocol, round trip time, and
+    1-tap Block / Allow domain actions.
   - **Filtering tab**: Sectioned Material 3 hub with master DNS blocking toggle, Blocked Zones
     (add, delete, import, flush, force update block lists), Allowed Zones (add, delete, import,
     flush), Block List URLs & update interval management, and Blocking Mode & Bypass list editor.
-  - **Zones tab**: Authoritative & forwarder DNS zones list with search, enable/disable/resync/delete,
+  - **Zones tab**: Authoritative & forwarder DNS zones list that scrolls, with search, enable/disable/resync/delete,
     zone creation (Primary, Secondary, Stub, Forwarder, Catalog), DNSSEC sign/unsign, and full
     DNS record CRUD (`/api/zones/*`, `/api/zones/records/*`).
   - **Settings tab**: Sectioned Material 3 hub pushing sub-screens for DNS & Forwarders
