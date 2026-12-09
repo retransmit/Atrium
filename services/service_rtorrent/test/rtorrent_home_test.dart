@@ -686,8 +686,129 @@ void main() {
       expect(rpc.sent, hasLength(1));
     });
   });
-}
 
+  group('navigation', () {
+    Future<ProviderContainer> pumpNav(
+      WidgetTester tester, {
+      Size size = const Size(412, 915),
+      double textScale = 1,
+    }) =>
+        pumpRt(
+          tester,
+          const RtorrentHome(instance: rtInstance),
+          overrides: <Override>[
+            ...rtOverrides(torrents: <RtorrentTorrent>[rtSeeding(name: 'deb').copyWith(hash: 'a')]),
+            rtorrentSettingsProvider(rtInstance)
+                .overrideWith((Ref ref) async => const RtorrentSettings(maxPeers: 100)),
+            rtorrentActivityProvider(rtInstance)
+                .overrideWith((Ref ref) async => const RtorrentActivity(hasTimes: true)),
+          ],
+          size: size,
+          textScale: textScale,
+        );
+
+    Finder dest(String label) =>
+        find.descendant(of: find.byType(NavigationBar), matching: find.text(label));
+
+    testWidgets('the nav bar has Torrents, Activity and Settings', (WidgetTester tester) async {
+      await pumpNav(tester);
+      for (final String l in <String>['Torrents', 'Activity', 'Settings']) {
+        expect(dest(l), findsOneWidget, reason: l);
+      }
+    });
+
+    testWidgets('Activity and Settings open their tabs', (WidgetTester tester) async {
+      await pumpNav(tester);
+      await tester.tap(dest('Activity'));
+      await tester.pumpAndSettle();
+      expect(find.byType(RtorrentActivityTab), findsOneWidget);
+      await tester.tap(dest('Settings'));
+      await tester.pumpAndSettle();
+      expect(find.byType(RtorrentSettingsTab), findsOneWidget);
+      expect(find.text('Max peers'), findsOneWidget);
+    });
+
+    testWidgets('Activity and Settings are titled by their tab', (WidgetTester tester) async {
+      await pumpNav(tester);
+      await tester.tap(dest('Settings'));
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(of: find.byType(AppBar), matching: find.text('Settings')),
+        findsOneWidget,
+      );
+      await tester.tap(dest('Activity'));
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(of: find.byType(AppBar), matching: find.text('Activity')),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('back from Settings returns to Torrents', (WidgetTester tester) async {
+      await pumpNav(tester);
+      await tester.tap(dest('Settings'));
+      await tester.pumpAndSettle();
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.byType(RtorrentSettingsTab), findsNothing);
+      expect(find.text('deb'), findsOneWidget);
+    });
+
+    testWidgets('selecting replaces the nav bar with the selection bar',
+        (WidgetTester tester) async {
+      await pumpNav(tester);
+      await tester.longPress(find.text('deb'));
+      await tester.pumpAndSettle();
+      expect(find.byType(NavigationBar), findsNothing);
+      expect(find.byType(RtorrentSelectionBar), findsOneWidget);
+    });
+
+    testWidgets('the Add button is only on Torrents', (WidgetTester tester) async {
+      await pumpNav(tester);
+      expect(find.byType(FloatingActionButton), findsOneWidget);
+      await tester.tap(dest('Activity'));
+      await tester.pumpAndSettle();
+      expect(find.byType(FloatingActionButton), findsNothing);
+    });
+
+    testWidgets('the torrent list keeps its scroll position across tabs',
+        (WidgetTester tester) async {
+      await pumpRt(
+        tester,
+        const RtorrentHome(instance: rtInstance),
+        overrides: <Override>[
+          ...rtOverrides(
+            torrents: <RtorrentTorrent>[
+              for (int i = 0; i < 60; i++) rtSeeding(name: 't$i').copyWith(hash: 'h$i'),
+            ],
+          ),
+          rtorrentSettingsProvider(rtInstance)
+              .overrideWith((Ref ref) async => const RtorrentSettings(maxPeers: 100)),
+          rtorrentActivityProvider(rtInstance)
+              .overrideWith((Ref ref) async => const RtorrentActivity(hasTimes: true)),
+        ],
+      );
+      await tester.drag(find.byType(CustomScrollView), const Offset(0, -1500));
+      await tester.pumpAndSettle();
+      final double before = tester.state<ScrollableState>(find.byType(Scrollable).first).position.pixels;
+      expect(before, greaterThan(500));
+      await tester.tap(dest('Settings'));
+      await tester.pumpAndSettle();
+      await tester.tap(dest('Torrents'));
+      await tester.pumpAndSettle();
+      final double after = tester.state<ScrollableState>(find.byType(Scrollable).first).position.pixels;
+      expect(after, before);
+    });
+
+    testWidgets('fits a small phone at large text with the nav bar', (WidgetTester tester) async {
+      await pumpNav(tester, size: const Size(360, 780), textScale: 2);
+      expect(tester.takeException(), isNull);
+      await tester.tap(dest('Settings'));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    });
+  });
+}
 /// Answers every XML-RPC call with the same body and records what was sent.
 class _Answer implements HttpClientAdapter {
   _Answer(this.body, {this.gate});
@@ -712,4 +833,3 @@ class _Answer implements HttpClientAdapter {
   @override
   void close({bool force = false}) {}
 }
-
