@@ -188,5 +188,12 @@ void main() {
     await tester.longPress(find.byType(RtorrentTorrentRow));
     expect(presses, 1);
   });
+
+  testWidgets('a screen reader hears that the row is selected', (WidgetTester tester) async {
+    final SemanticsHandle semantics = tester.ensureSemantics();
+    await pumpRt(tester, sel(rtSeeding(name: 'ubuntu'), selected: true));
+    expect(tester.getSemantics(find.text('ubuntu')), isSemantics(isSelected: true));
+    semantics.dispose();
+  });
 }
 

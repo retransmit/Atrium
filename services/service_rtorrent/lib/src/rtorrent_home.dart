@@ -64,9 +64,13 @@ class _RtorrentHomeState extends ConsumerState<RtorrentHome> {
   void _dropGoneLabelAfterFrame() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      _dropGoneLabel(
-        ref.read(rtorrentRawTorrentsProvider(widget.instance)).value,
-      );
+      final List<RtorrentTorrent>? list =
+          ref.read(rtorrentRawTorrentsProvider(widget.instance)).value;
+      _dropGoneLabel(list);
+      if (list != null) {
+        final Set<String> kept = pruneRtorrentSelection(_selected, list);
+        if (!identical(kept, _selected)) _setSelection(kept);
+      }
     });
   }
 
@@ -247,13 +251,23 @@ class _RtorrentHomeState extends ConsumerState<RtorrentHome> {
     }
   }
 
+  /// A bulk action is on its way; more taps on the bar are ignored until it
+  /// is back, so a slow server does not get the same batch twice.
+  bool _bulkRunning = false;
+
   /// Runs [action] on every selected torrent, then ends the selection.
   Future<void> _bulk(
     Future<void> Function(RtorrentApi api, List<String> hashes) action,
   ) async {
-    final List<String> hashes = _selected.toList();
-    await _run((RtorrentApi api) => action(api, hashes));
-    if (mounted) _clearSelection();
+    if (_bulkRunning) return;
+    _bulkRunning = true;
+    try {
+      final List<String> hashes = _selected.toList();
+      await _run((RtorrentApi api) => action(api, hashes));
+      if (mounted) _clearSelection();
+    } finally {
+      _bulkRunning = false;
+    }
   }
 
   /// The selected torrents, read from the whole list so ones a filter hides

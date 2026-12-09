@@ -516,6 +516,29 @@ void main() {
       expect(find.byType(RtorrentSelectionBar), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
+
+    testWidgets('a stale selection is pruned when the list was already loaded',
+        (WidgetTester tester) async {
+      final ProviderContainer c = ProviderContainer(
+        overrides: rtOverrides(torrents: <RtorrentTorrent>[rtSeeding(name: 'arch').copyWith(hash: 'b')]),
+      );
+      addTearDown(c.dispose);
+      final ProviderSubscription<AsyncValue<List<RtorrentTorrent>>> keep =
+          c.listen(rtorrentRawTorrentsProvider(rtInstance), (_, __) {});
+      addTearDown(keep.close);
+      await c.read(rtorrentRawTorrentsProvider(rtInstance).future);
+      c.read(rtorrentSelectionProvider(rtInstance).notifier).state = <String>{'a', 'b'};
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: c,
+          child: const MaterialApp(home: RtorrentHome(instance: rtInstance)),
+        ),
+      );
+      await tester.pump();
+      await tester.pump();
+      expect(c.read(rtorrentSelectionProvider(rtInstance)), <String>{'b'});
+      expect(find.text('1 selected'), findsOneWidget);
+    });
   });
 
   group('bulk actions', () {
@@ -534,8 +557,12 @@ void main() {
           rtSeeding(name: 'kali', label: 'security').copyWith(hash: 'c'),
         ];
 
-    Future<(ProviderContainer, _Answer)> pumpBulk(WidgetTester tester, String answer) async {
-      final _Answer rpc = _Answer(answer);
+    Future<(ProviderContainer, _Answer)> pumpBulk(
+      WidgetTester tester,
+      String answer, {
+      Future<void>? gate,
+    }) async {
+      final _Answer rpc = _Answer(answer, gate: gate);
       final Dio dio = Dio(BaseOptions(baseUrl: 'http://host:8000/'))..httpClientAdapter = rpc;
       final ProviderContainer c = await pumpRt(
         tester,
@@ -610,9 +637,8 @@ void main() {
       await select(tester, <String>['deb', 'kali']);
       await tester.tap(find.text('Label'));
       await tester.pumpAndSettle();
+      // Picking a chip saves it straight away.
       await tester.tap(find.widgetWithText(ChoiceChip, 'security'));
-      await tester.pump();
-      await tester.tap(find.text('Save'));
       await tester.pumpAndSettle();
       expect('<string>d.custom1.set</string>'.allMatches(rpc.sent.single).length, 2);
       expect('<string>security</string>'.allMatches(rpc.sent.single).length, 2);
@@ -629,14 +655,47 @@ void main() {
       expect(rpc.sent, hasLength(1));
       expect(find.text('1 of 3 failed: Could not find info-hash.'), findsOneWidget);
     });
+
+    testWidgets('Save with nothing picked on mixed labels sends nothing',
+        (WidgetTester tester) async {
+      final (ProviderContainer _, _Answer rpc) =
+          await pumpBulk(tester, multicall(<String>[okItem(), okItem()]));
+      await select(tester, <String>['deb', 'kali']);
+      await tester.tap(find.text('Label'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Save'));
+      await tester.pumpAndSettle();
+      expect(rpc.sent, isEmpty);
+    });
+
+    testWidgets('a second tap while an action runs sends nothing more',
+        (WidgetTester tester) async {
+      final Completer<void> gate = Completer<void>();
+      final (ProviderContainer _, _Answer rpc) = await pumpBulk(
+        tester,
+        multicall(<String>[okItem(), okItem()]),
+        gate: gate.future,
+      );
+      await select(tester, <String>['deb', 'arch']);
+      await tester.tap(find.text('Stop'));
+      await tester.pump();
+      await tester.tap(find.text('Stop'));
+      await tester.pump();
+      gate.complete();
+      await tester.pumpAndSettle();
+      expect(rpc.sent, hasLength(1));
+    });
   });
 }
 
 /// Answers every XML-RPC call with the same body and records what was sent.
 class _Answer implements HttpClientAdapter {
-  _Answer(this.body);
+  _Answer(this.body, {this.gate});
 
   final String body;
+
+  /// When set, every answer waits for it.
+  final Future<void>? gate;
   final List<String> sent = <String>[];
 
   @override
@@ -646,6 +705,7 @@ class _Answer implements HttpClientAdapter {
     Future<void>? cancelFuture,
   ) async {
     sent.add(options.data as String);
+    if (gate != null) await gate;
     return ResponseBody.fromBytes(utf8.encode(body), 200);
   }
 

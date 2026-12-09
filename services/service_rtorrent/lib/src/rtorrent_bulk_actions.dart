@@ -54,19 +54,22 @@ Future<bool> confirmRtorrentRemoveMany(
   return go ?? false;
 }
 
+/// Stands in for "no shared label" in the dialog. Never sent to rTorrent.
+const String _mixed = '\u0000mixed';
+
 /// Picks one label for several torrents. Their shared label is preselected;
-/// when they differ, none is. Null when cancelled, `''` for No label.
+/// when they differ, none is. Null when cancelled or when nothing would
+/// change (Save with nothing picked), `''` for No label.
 Future<String?> pickRtorrentLabelForMany(
   BuildContext context,
   List<RtorrentTorrent> selected,
   List<String> labels,
-) {
+) async {
   final Set<String> mine = <String>{
     for (final RtorrentTorrent t in selected) t.label,
   };
-  return pickRtorrentLabel(
-    context,
-    current: mine.length == 1 ? mine.single : '\u0000mixed',
-    labels: labels,
-  );
+  final String current = mine.length == 1 ? mine.single : _mixed;
+  final String? picked =
+      await pickRtorrentLabel(context, current: current, labels: labels);
+  return picked == current ? null : picked;
 }
