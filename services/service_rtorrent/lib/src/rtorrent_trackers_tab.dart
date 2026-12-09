@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:core_models/core_models.dart';
 import 'package:core_ui/core_ui.dart';
 import 'package:flutter/material.dart';
@@ -39,6 +41,9 @@ class RtorrentTrackersTab extends ConsumerStatefulWidget {
   ConsumerState<RtorrentTrackersTab> createState() =>
       _RtorrentTrackersTabState();
 }
+
+/// The highest tracker tier rTorrent accepts in `d.tracker.insert`.
+const int _maxTier = 32;
 
 class _RtorrentTrackersTabState extends ConsumerState<RtorrentTrackersTab> {
   /// Switches the user flipped, by index, with the value asked for. A switch
@@ -100,12 +105,17 @@ class _RtorrentTrackersTabState extends ConsumerState<RtorrentTrackersTab> {
     );
     if (url == null || !mounted) return;
     final List<RtorrentTracker> trackers = widget.detail.trackers;
+    // One tier after the highest, but rTorrent only takes tiers 0 to 32; past
+    // that it joins the last one.
     final int group = trackers.isEmpty
         ? 0
-        : trackers
-                .map((RtorrentTracker t) => t.group)
-                .reduce((int a, int b) => a > b ? a : b) +
-            1;
+        : min(
+            _maxTier,
+            trackers
+                    .map((RtorrentTracker t) => t.group)
+                    .reduce((int a, int b) => a > b ? a : b) +
+                1,
+          );
     await _try((RtorrentApi api) => api.addTracker(widget.hash, url, group));
   }
 

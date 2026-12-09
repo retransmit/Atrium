@@ -248,6 +248,12 @@ void main() {
       expect(r.rpc.sent.single, contains('d.custom1.set="iso"'));
     });
 
+    test('quotes and backslashes in the folder are escaped for rTorrent', () async {
+      final r = _build(<String>[_ok]);
+      await r.api.addUrl('magnet:?xt=urn:btih:abc', directory: r'/data/a "b"\c');
+      expect(r.rpc.sent.single, contains(r'd.directory.set="/data/a \"b\"\\c"'));
+    });
+
     test('defaultDirectory reads directory.default', () async {
       final r = _build(<String>[_str('/downloads/temp/')]);
       expect(await r.api.defaultDirectory(), '/downloads/temp/');

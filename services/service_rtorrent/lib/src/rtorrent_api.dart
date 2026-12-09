@@ -365,7 +365,10 @@ class RtorrentApi {
     final String dir = directory?.trim() ?? '';
     final String lbl = label?.trim() ?? '';
     return <String>[
-      if (dir.isNotEmpty) 'd.directory.set="$dir"',
+      // rTorrent reads backslash as an escape even inside quotes, so both
+      // it and the quote are escaped; the label needs none, being encoded.
+      if (dir.isNotEmpty)
+        'd.directory.set="${dir.replaceAll(r'\', r'\\').replaceAll('"', r'\"')}"',
       if (lbl.isNotEmpty) 'd.custom1.set="${rtorrentEncodeLabel(lbl)}"',
     ];
   }

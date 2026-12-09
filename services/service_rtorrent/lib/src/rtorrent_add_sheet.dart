@@ -343,9 +343,11 @@ class _RtorrentAddSheetState extends ConsumerState<_RtorrentAddSheet> {
             TextField(
               controller: _newLabel,
               enabled: !_busy,
+              // A label, not a hint, so screen readers still name the field
+              // once something is typed in it.
               decoration: const InputDecoration(
                 border: OutlineInputBorder(),
-                hintText: 'New label',
+                labelText: 'New label',
               ),
               onChanged: (_) => setState(() {}),
             ),

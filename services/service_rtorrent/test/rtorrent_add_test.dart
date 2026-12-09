@@ -343,6 +343,18 @@ void main() {
       expect(find.text('Sent to rTorrent'), findsOneWidget);
     });
 
+    testWidgets('the New label field keeps its name once typed in',
+        (WidgetTester tester) async {
+      await openSheet(tester);
+      final TextField field = tester.widget<TextField>(
+        find.byWidgetPredicate(
+          (Widget w) => w is TextField && w.decoration?.hintText == 'New label' ||
+              w is TextField && w.decoration?.labelText == 'New label',
+        ),
+      );
+      expect(field.decoration?.labelText, 'New label');
+    });
+
     testWidgets('the sheet fits a small phone at large text', (WidgetTester tester) async {
       await openSheet(tester, size: const Size(360, 780), textScale: 2);
       expect(tester.takeException(), isNull);

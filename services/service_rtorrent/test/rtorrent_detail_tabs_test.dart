@@ -463,6 +463,24 @@ void main() {
       expect(rec.sent.single, contains('<string>https://new.example/announce</string>'));
     });
 
+    testWidgets('a new tracker never goes past tier 32, the last rTorrent allows',
+        (WidgetTester tester) async {
+      final _Recorder rec = _Recorder();
+      await pumpEditable(
+        tester,
+        rec,
+        detail: const RtorrentDetail(
+          trackers: <RtorrentTracker>[RtorrentTracker(url: 'http://a/announce', group: 32)],
+        ),
+      );
+      await tester.tap(find.text('Add tracker'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.widgetWithText(TextField, 'Tracker URL'), 'https://n.example/a');
+      await tester.tap(find.widgetWithText(FilledButton, 'Add'));
+      await tester.pumpAndSettle();
+      expect(rec.sent.single, contains('<string>32</string>'));
+    });
+
     testWidgets('an empty list still offers Add tracker', (WidgetTester tester) async {
       await pumpEditable(tester, _Recorder(), detail: const RtorrentDetail());
       expect(find.text('No trackers'), findsOneWidget);
