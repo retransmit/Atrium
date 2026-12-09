@@ -187,6 +187,23 @@ void main() {
       );
     });
 
+    test('a blank username means glances, its default', () async {
+      // The form hints `glances`; a password alone should not go out as
+      // `:password`, which Glances refuses.
+      final _RecordingAdapter adapter = _RecordingAdapter();
+      final Dio dio = dioFor(
+        const InstanceAuth.userPass(username: '', password: 's3cret'),
+        adapter,
+      );
+
+      await dio.get<dynamic>('api/4/core');
+
+      expect(
+        adapter.request!.headers['Authorization'],
+        'Basic ${base64Encode(utf8.encode('glances:s3cret'))}',
+      );
+    });
+
     test('sends no Authorization without credentials', () async {
       // A Glances with no password set answers anyone.
       final _RecordingAdapter adapter = _RecordingAdapter();

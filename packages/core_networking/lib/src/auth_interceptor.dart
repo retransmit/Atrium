@@ -129,8 +129,13 @@ class AuthInterceptor extends Interceptor {
         // nothing when no credentials were entered - an empty `Basic :` is
         // worse than no header.
         if (username.isNotEmpty || password.isNotEmpty) {
+          // Glances' username defaults to `glances`, which the form hints;
+          // a password alone means that user, not an empty one.
+          final String user = username.isEmpty && kind == ServiceKind.glances
+              ? 'glances'
+              : username;
           options.headers['Authorization'] =
-              'Basic ${base64Encode(utf8.encode('$username:$password'))}';
+              'Basic ${base64Encode(utf8.encode('$user:$password'))}';
         }
       case InstanceAuthUserPass(
             :final String username,
