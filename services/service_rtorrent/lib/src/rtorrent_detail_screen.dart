@@ -209,7 +209,12 @@ class _RtorrentDetailScreenState extends ConsumerState<RtorrentDetailScreen> {
                   detail: d,
                 ),
                 RtorrentPeersTab(detail: d),
-                RtorrentTrackersTab(detail: d, now: DateTime.now()),
+                RtorrentTrackersTab(
+                  instance: widget.instance,
+                  hash: widget.hash,
+                  detail: d,
+                  now: DateTime.now(),
+                ),
               ],
             ),
           ),
