@@ -858,10 +858,11 @@ void main() {
     await tester.enterText(find.byType(TextField), 'home');
     await tester.pumpAndSettle();
 
-    // One zone is left on screen, so counting the server's two as shown would
-    // be wrong.
-    expect(find.text('All 1 zones shown'), findsOneWidget);
+    // One zone is left on screen out of the two the server holds, so counting
+    // both as shown would be wrong, and so would calling one of two "all".
+    expect(find.text('Showing 1 of 2 zones'), findsOneWidget);
     expect(find.text('All 2 zones shown'), findsNothing);
+    expect(find.text('All 1 zones shown'), findsNothing);
   });
 
   testWidgets('Zones filter reaches zones on a page not yet read', (

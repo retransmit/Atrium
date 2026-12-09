@@ -288,14 +288,18 @@ class _Footer extends StatelessWidget {
           TextButton(onPressed: onMore, child: const Text('Retry')),
         ],
       );
-    } else if (state.zones.length < state.totalZones) {
-      // The server holds more than was read, so counting them all as shown
-      // would be a lie; the count describes what the filter is showing.
-      child = Text('Showing $shown of ${state.totalZones} zones', style: muted);
     } else if (matched) {
       child = Text('No matching zones', style: muted);
-    } else {
+    } else if (shown == state.zones.length && shown >= state.totalZones) {
       child = Text('All $shown zones shown', style: muted);
+    } else {
+      // Either the filter is hiding some of what was read, or the server holds
+      // more than was read, so the whole is not on screen and the count says
+      // as much rather than claiming everything is shown.
+      final int total = state.totalZones > state.zones.length
+          ? state.totalZones
+          : state.zones.length;
+      child = Text('Showing $shown of $total zones', style: muted);
     }
     return Padding(
       padding: const EdgeInsets.all(Insets.lg),
