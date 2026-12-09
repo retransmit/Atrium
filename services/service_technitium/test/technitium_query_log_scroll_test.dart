@@ -211,8 +211,90 @@ void main() {
       await tester.drag(find.byType(ListView).last, const Offset(0, -10000));
       await tester.pump();
       await tester.pump();
-      expect(find.text('All 120 queries shown'), findsOneWidget);
+      expect(find.text('End of the query log'), findsOneWidget);
     });
+  });
+
+  test('old rows deleted by retention neither repeat nor drop entries', () async {
+    // A log held newest first; a row's number is its rank from the oldest,
+    // as Query Logs (Sqlite) reports it.
+    final List<String> names = <String>[for (int i = 120; i > 0; i--) 'n$i'];
+    TechnitiumQueryLogPage pageOf(int page) {
+      final int start = (page - 1) * 50;
+      final List<TechnitiumQueryEntry> rows = <TechnitiumQueryEntry>[
+        for (int i = start; i < start + 50 && i < names.length; i++)
+          TechnitiumQueryEntry(
+            rowNumber: names.length - i,
+            qname: names[i],
+            qtype: 'A',
+            clientIp: '10.0.0.1',
+            responseType: 'Recursive',
+            rcode: 'NoError',
+            protocol: 'Udp',
+            roundTripTimeMs: 0,
+            answer: '',
+          ),
+      ];
+      return TechnitiumQueryLogPage(
+        entries: rows,
+        pageNumber: page,
+        totalPages: (names.length / 50).ceil(),
+        totalEntries: names.length,
+      );
+    }
+
+    final ProviderContainer rc = ProviderContainer(
+      overrides: <Override>[
+        technitiumQueryLogLoaderProvider(technitiumTestInstance).overrideWithValue(
+          ({required int page, required String filter, required String search}) async =>
+              pageOf(page),
+        ),
+      ],
+    );
+    addTearDown(rc.dispose);
+    final ProviderSubscription<TechnitiumQueryLogState> k =
+        rc.listen(technitiumQueryLogProvider(technitiumTestInstance), (_, __) {});
+    addTearDown(k.close);
+    await _settle(rc);
+    // Retention clears the ten oldest rows: every rank drops by ten.
+    names.removeRange(names.length - 10, names.length);
+    await rc.read(technitiumQueryLogProvider(technitiumTestInstance).notifier).loadMore();
+    final TechnitiumQueryLogState s = await _settle(rc);
+    expect(
+      s.entries.map((TechnitiumQueryEntry e) => e.qname).toList(),
+      names.take(100).toList(),
+    );
+  });
+
+  testWidgets('the end of the list does not claim queries that are not shown',
+      (WidgetTester tester) async {
+    int calls = 0;
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: <Override>[
+          technitiumQueryLogLoaderProvider(technitiumTestInstance).overrideWithValue(
+            ({required int page, required String filter, required String search}) async {
+              calls++;
+              // Ten new queries arrive after the first page.
+              return _page(page, shift: calls == 1 ? 0 : 10);
+            },
+          ),
+        ],
+        child: const MaterialApp(
+          home: Scaffold(body: TechnitiumQueryLogTab(instance: technitiumTestInstance)),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump();
+    for (int i = 0; i < 60 && find.textContaining('shown').evaluate().isEmpty &&
+        find.text('End of the query log').evaluate().isEmpty; i++) {
+      await tester.drag(find.byType(ListView).last, const Offset(0, -3000));
+      await tester.pump();
+      await tester.pump();
+    }
+    expect(find.text('All 130 queries shown'), findsNothing);
+    expect(find.text('End of the query log'), findsOneWidget);
   });
 }
 

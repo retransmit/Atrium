@@ -274,9 +274,11 @@ class _Footer extends StatelessWidget {
     final Object? error = state.error;
     final Widget child;
     if (state.wantsMore || state.loadingMore || state.loading) {
-      if (state.wantsMore) {
+      if (state.wantsMore && TickerMode.valuesOf(context).enabled) {
         // Being built means the end of the list is in view or close to it.
-        // Asking turns wantsMore off at once, so this asks once.
+        // Asking turns wantsMore off at once, so this asks once. Not while
+        // another tab is in front: the shell stops a hidden tab's ticker,
+        // as the zones list does.
         WidgetsBinding.instance.addPostFrameCallback((Duration _) => onMore());
       }
       child = const SizedBox(
@@ -297,10 +299,9 @@ class _Footer extends StatelessWidget {
         ],
       );
     } else {
-      child = Text(
-        'All ${state.totalEntries} queries shown',
-        style: muted,
-      );
+      // Not a count: queries that arrived while scrolling are in the
+      // server's total but not in this list until it is refreshed.
+      child = Text('End of the query log', style: muted);
     }
     return Padding(
       padding: const EdgeInsets.all(Insets.lg),
