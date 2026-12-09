@@ -30,6 +30,24 @@ import 'xmlrpc.dart';
 /// `.../rutorrent/plugins/httprpc/action.php` on a seedbox where only
 /// ruTorrent's httprpc plugin reaches it. All are just "POST to the address
 /// itself" as far as this client cares.
+/// Some calls of a batch failed. rTorrent runs every call of a
+/// `system.multicall` and reports each failure in its place, so the others
+/// went through.
+class RtorrentBatchException implements Exception {
+  const RtorrentBatchException({
+    required this.failed,
+    required this.total,
+    required this.firstMessage,
+  });
+
+  final int failed;
+  final int total;
+  final String firstMessage;
+
+  @override
+  String toString() => '$failed of $total failed: $firstMessage';
+}
+
 class RtorrentApi {
   RtorrentApi(this._dio, {Dio? fetchDio}) : _fetchDio = fetchDio ?? Dio();
 
@@ -358,6 +376,62 @@ class RtorrentApi {
 
   Future<void> setUpLimit(int bytesPerSec) =>
       _call('throttle.global_up.max_rate.set', <Object?>['', bytesPerSec]);
+
+  // ----------------------------------------------------------------- batch
+
+  /// Starts every torrent in [hashes] in one round trip.
+  Future<void> startAll(List<String> hashes) => _each('d.start', hashes);
+
+  /// Stops every torrent in [hashes] in one round trip.
+  Future<void> stopAll(List<String> hashes) => _each('d.stop', hashes);
+
+  /// Rechecks every torrent in [hashes] in one round trip.
+  Future<void> recheckAll(List<String> hashes) =>
+      _each('d.check_hash', hashes);
+
+  /// Removes every torrent in [hashes] from rTorrent; their files stay.
+  Future<void> eraseAll(List<String> hashes) => _each('d.erase', hashes);
+
+  /// Gives every torrent in [hashes] the same label; empty clears it.
+  Future<void> setLabelAll(List<String> hashes, String label) =>
+      _each('d.custom1.set', hashes, <Object?>[label.trim()]);
+
+  /// Runs [method] once per hash as one `system.multicall`. rTorrent answers
+  /// with one entry per call, a fault struct where a call failed, so this
+  /// reads every entry and throws if any failed.
+  Future<void> _each(
+    String method,
+    List<String> hashes, [
+    List<Object?> extra = const <Object?>[],
+  ]) async {
+    if (hashes.isEmpty) return;
+    final Object? result = await _call('system.multicall', <Object?>[
+      <Object?>[
+        for (final String hash in hashes)
+          <String, Object?>{
+            'methodName': method,
+            'params': <Object?>[hash, ...extra],
+          },
+      ],
+    ]);
+    int failed = 0;
+    String first = '';
+    if (result is List) {
+      for (final Object? entry in result) {
+        if (entry is Map && entry.containsKey('faultCode')) {
+          if (failed == 0) first = '${entry['faultString'] ?? 'unknown fault'}';
+          failed++;
+        }
+      }
+    }
+    if (failed > 0) {
+      throw RtorrentBatchException(
+        failed: failed,
+        total: hashes.length,
+        firstMessage: first,
+      );
+    }
+  }
 
   // ------------------------------------------------------------- internals
 
