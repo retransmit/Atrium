@@ -261,7 +261,14 @@ class RtorrentApi {
     final bool wasStarted = _asInt(await _call('d.state', <Object?>[hash])) == 1;
     await _call('d.stop', <Object?>[hash]);
     await _call('d.close', <Object?>[hash]);
-    await _call('d.directory.set', <Object?>[hash, folder]);
+    try {
+      await _call('d.directory.set', <Object?>[hash, folder]);
+    } catch (_) {
+      // The folder was refused; put a running torrent back as it was rather
+      // than leave it stopped by a change that did not happen.
+      if (wasStarted) await _call('d.start', <Object?>[hash]);
+      rethrow;
+    }
     if (wasStarted) await _call('d.start', <Object?>[hash]);
   }
 

@@ -134,4 +134,84 @@ void main() {
     );
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('a removed torrent stops asking for its details', (WidgetTester tester) async {
+    int detailCalls = 0;
+    final ProviderContainer c = await pumpRt(
+      tester,
+      _screen(hash: 'OTHER'),
+      overrides: <Override>[
+        ...rtOverrides(torrents: <RtorrentTorrent>[rtDownloading()]),
+        rtorrentDetailProvider.overrideWith((Ref ref, RtorrentDetailArgs a) async {
+          detailCalls++;
+          return _twoFiles;
+        }),
+        rtorrentTimesProvider.overrideWith(
+          (Ref ref, RtorrentDetailArgs a) async => const RtorrentTimes(),
+        ),
+      ],
+    );
+    expect(find.text('Torrent removed'), findsOneWidget);
+    // The first frame asks before the list says the torrent is gone; after
+    // that a refresh (or a poll) must not ask again.
+    final int before = detailCalls;
+    c.invalidate(rtorrentDetailProvider(const RtorrentDetailArgs(rtInstance, 'OTHER')));
+    await tester.pump();
+    await tester.pump();
+    expect(detailCalls, before);
+  });
+
+  testWidgets('picking from the menu after the torrent vanished does not throw',
+      (WidgetTester tester) async {
+    List<RtorrentTorrent> list = <RtorrentTorrent>[rtDownloading()];
+    final ProviderContainer c = await pumpRt(
+      tester,
+      _screen(),
+      overrides: <Override>[
+        rtorrentRawTorrentsProvider(rtInstance).overrideWith((Ref ref) async => list),
+        rtorrentGlobalProvider(rtInstance)
+            .overrideWith((Ref ref) async => const RtorrentGlobal()),
+        rtorrentDetailProvider
+            .overrideWith((Ref ref, RtorrentDetailArgs a) async => _twoFiles),
+        rtorrentTimesProvider.overrideWith(
+          (Ref ref, RtorrentDetailArgs a) async => const RtorrentTimes(),
+        ),
+      ],
+    );
+    await tester.tap(find.byTooltip('More actions'));
+    await tester.pumpAndSettle();
+    list = <RtorrentTorrent>[];
+    c.invalidate(rtorrentRawTorrentsProvider(rtInstance));
+    await tester.pump();
+    await tester.pump();
+    expect(find.byType(RtorrentSplitButton), findsNothing);
+    await tester.tap(find.text('Priority'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+  });
+
+  for (final double scale in <double>[1.3, 2.0]) {
+    testWidgets('the hero fits real rates and a long ETA at text x$scale',
+        (WidgetTester tester) async {
+      await pumpRt(
+        tester,
+        _screen(),
+        overrides: _overrides(<RtorrentTorrent>[
+          rtTorrent(
+            size: 4000000000000,
+            completed: 1000000000,
+            state: 1,
+            open: true,
+            active: true,
+            down: 13002342,
+            up: 5872025,
+          ),
+        ]),
+        size: const Size(360, 780),
+        textScale: scale,
+      );
+      expect(tester.takeException(), isNull);
+    });
+  }
 }
+

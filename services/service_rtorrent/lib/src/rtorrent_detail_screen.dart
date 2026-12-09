@@ -132,11 +132,10 @@ class _RtorrentDetailScreenState extends ConsumerState<RtorrentDetailScreen> {
     final AsyncValue<RtorrentTorrent?> torrentValue =
         ref.watch(rtorrentTorrentProvider(_args));
     final RtorrentTorrent? torrent = torrentValue.value;
-    final AsyncValue<RtorrentDetail> detail =
-        ref.watch(rtorrentDetailProvider(_args));
 
     // Once the list has loaded without this hash, the torrent was removed
-    // (here, in the list, or in ruTorrent). Say so rather than show stale data.
+    // (here, in the list, or in ruTorrent). Say so rather than show stale data,
+    // and stop polling its details: the server has nothing to give for it.
     if (torrentValue.hasValue && torrent == null) {
       return Scaffold(
         appBar: AppBar(title: Text(widget.initialName, maxLines: 1)),
@@ -148,6 +147,8 @@ class _RtorrentDetailScreenState extends ConsumerState<RtorrentDetailScreen> {
       );
     }
 
+    final AsyncValue<RtorrentDetail> detail =
+        ref.watch(rtorrentDetailProvider(_args));
     final ColorScheme scheme = Theme.of(context).colorScheme;
     return DefaultTabController(
       length: 4,
@@ -358,13 +359,39 @@ class _Hero extends StatelessWidget {
               children: <Widget>[
                 Icon(Icons.south, size: 16, color: scheme.primary),
                 const SizedBox(width: Insets.xxs),
-                Flexible(child: Text(rtFmtRate(t.downRate), maxLines: 1, style: meta)),
+                Flexible(
+                  child: Text(
+                    rtFmtRate(t.downRate),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: meta,
+                  ),
+                ),
                 const SizedBox(width: Insets.md),
                 Icon(Icons.north, size: 16, color: scheme.tertiary),
                 const SizedBox(width: Insets.xxs),
-                Flexible(child: Text(rtFmtRate(t.upRate), maxLines: 1, style: meta)),
-                const Spacer(),
-                if (eta != '-') Text('$eta left', maxLines: 1, style: meta),
+                Flexible(
+                  child: Text(
+                    rtFmtRate(t.upRate),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: meta,
+                  ),
+                ),
+                const SizedBox(width: Insets.md),
+                // Every part can shrink, so real rates and a long ETA still
+                // fit a small phone at large text.
+                Expanded(
+                  child: eta == '-'
+                      ? const SizedBox.shrink()
+                      : Text(
+                          '$eta left',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          textAlign: TextAlign.end,
+                          style: meta,
+                        ),
+                ),
               ],
             ),
             const SizedBox(height: Insets.lg),

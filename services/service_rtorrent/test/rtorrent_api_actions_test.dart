@@ -107,6 +107,17 @@ void main() {
       expect(r.rpc.sent[3], contains('<string>/data/new</string>'));
     });
 
+    test('restarts a started torrent even when the folder cannot be set',
+        () async {
+      const String fault = '<?xml version="1.0"?><methodResponse><fault><value>'
+          '<struct><member><name>faultCode</name><value><i4>-503</i4></value>'
+          '</member><member><name>faultString</name><value><string>bad path'
+          '</string></value></member></struct></value></fault></methodResponse>';
+      final r = _build(<String>[_int(1), _ok, _ok, fault, _ok]);
+      await expectLater(r.api.setLocation(_hash, '/nope'), throwsA(anything));
+      expect(r.rpc.methods.last, 'd.start');
+    });
+
     test('leaves a stopped torrent stopped', () async {
       final r = _build(<String>[_int(0), _ok]);
       await r.api.setLocation(_hash, '/data/new');
