@@ -299,7 +299,8 @@ class _InstanceFormScreenState extends ConsumerState<InstanceFormScreen> {
   }
 
   bool get _warnAboutExternalHttp {
-    if (_kind != ServiceKind.speedtestTracker) {
+    if (_kind != ServiceKind.speedtestTracker &&
+        _kind != ServiceKind.technitium) {
       return false;
     }
     final Uri? uri = Uri.tryParse(_externalUrl.text.trim());
@@ -955,11 +956,13 @@ class _InstanceFormScreenState extends ConsumerState<InstanceFormScreen> {
             decoration: InputDecoration(
               border: const OutlineInputBorder(),
               labelText: keyOptional ? 'API key (optional)' : 'API key',
-              helperText: keyOptional
-                  ? (_kind == ServiceKind.slskd
-                      ? 'Leave empty if authentication is disabled in slskd.'
-                      : 'Leave empty if the control server has auth turned off.')
-                  : null,
+              helperText: _kind == ServiceKind.technitium
+                  ? 'Create an API token in Administration > API Tokens in the Technitium console.'
+                  : keyOptional
+                      ? (_kind == ServiceKind.slskd
+                          ? 'Leave empty if authentication is disabled in slskd.'
+                          : 'Leave empty if the control server has auth turned off.')
+                      : null,
             ),
             autocorrect: false,
             onChanged: _clearConnectionTest,

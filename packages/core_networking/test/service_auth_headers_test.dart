@@ -76,6 +76,7 @@ void main() {
     expect(owners, <ServiceKind>{
       ServiceKind.speedtestTracker,
       ServiceKind.tracearr,
+      ServiceKind.technitium,
       ServiceKind.nzbget,
       ServiceKind.transmission,
       ServiceKind.rtorrent,
