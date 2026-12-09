@@ -386,4 +386,31 @@ void main() {
     await tester.pump();
     expect(find.text('kali'), findsOneWidget);
   });
+
+  testWidgets('a gone label is cleared even when the list was already loaded',
+      (WidgetTester tester) async {
+    final ProviderContainer c = ProviderContainer(
+      overrides: rtOverrides(
+        torrents: <RtorrentTorrent>[rtSeeding(name: 'kali', label: 'security')],
+      ),
+    );
+    addTearDown(c.dispose);
+    // Something else (the dashboard) already fetched the list, without linux.
+    final ProviderSubscription<AsyncValue<List<RtorrentTorrent>>> keep =
+        c.listen(rtorrentRawTorrentsProvider(rtInstance), (_, __) {});
+    addTearDown(keep.close);
+    await c.read(rtorrentRawTorrentsProvider(rtInstance).future);
+    c.read(rtorrentFilterProvider(rtInstance).notifier).state =
+        const RtorrentFilter(label: 'linux');
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: c,
+        child: const MaterialApp(home: RtorrentHome(instance: rtInstance)),
+      ),
+    );
+    await tester.pump();
+    await tester.pump();
+    expect(c.read(rtorrentFilterProvider(rtInstance)).label, '');
+  });
 }
+

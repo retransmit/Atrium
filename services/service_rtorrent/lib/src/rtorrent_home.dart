@@ -41,6 +41,7 @@ class _RtorrentHomeState extends ConsumerState<RtorrentHome> {
   void initState() {
     super.initState();
     _showSavedSearch();
+    _dropGoneLabelAfterFrame();
   }
 
   @override
@@ -48,7 +49,35 @@ class _RtorrentHomeState extends ConsumerState<RtorrentHome> {
     super.didUpdateWidget(oldWidget);
     // The app reuses this screen when the user opens another rTorrent
     // instance, so the search bar has to follow that instance's filter.
-    if (oldWidget.instance != widget.instance) _showSavedSearch();
+    if (oldWidget.instance != widget.instance) {
+      _showSavedSearch();
+      _dropGoneLabelAfterFrame();
+    }
+  }
+
+  /// The list may already be loaded (the dashboard polls it too), and a
+  /// listener only hears later loads, so check what is there once the first
+  /// frame is up. Providers cannot be written while building.
+  void _dropGoneLabelAfterFrame() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      _dropGoneLabel(
+        ref.read(rtorrentRawTorrentsProvider(widget.instance)).value,
+      );
+    });
+  }
+
+  /// A label whose last torrent went away is dropped from the filter, so it
+  /// does not quietly come back when a torrent with that label shows up.
+  void _dropGoneLabel(List<RtorrentTorrent>? list) {
+    if (list == null) return;
+    final RtorrentFilter current =
+        ref.read(rtorrentFilterProvider(widget.instance));
+    final RtorrentFilter applied = effectiveRtorrentFilter(current, list);
+    if (applied.label != current.label) {
+      ref.read(rtorrentFilterProvider(widget.instance).notifier).state =
+          current.copyWith(label: applied.label);
+    }
   }
 
   /// The filter outlives this screen, so a search left running when the user
@@ -243,20 +272,10 @@ class _RtorrentHomeState extends ConsumerState<RtorrentHome> {
     // The speed tiles scroll away with the list and are rebuilt when they
     // come back; holding the history here keeps the graph's samples meanwhile.
     ref.listen(rtorrentSpeedHistoryProvider(widget.instance), (_, __) {});
-    // A label whose last torrent went away is dropped from the filter, so it
-    // does not quietly come back when a torrent with that label shows up.
     ref.listen<AsyncValue<List<RtorrentTorrent>>>(
       rtorrentRawTorrentsProvider(widget.instance),
       (_, AsyncValue<List<RtorrentTorrent>> next) {
-        if (next is! AsyncData<List<RtorrentTorrent>>) return;
-        final RtorrentFilter current =
-            ref.read(rtorrentFilterProvider(widget.instance));
-        final RtorrentFilter applied =
-            effectiveRtorrentFilter(current, next.value);
-        if (applied.label != current.label) {
-          ref.read(rtorrentFilterProvider(widget.instance).notifier).state =
-              current.copyWith(label: applied.label);
-        }
+        if (next is AsyncData<List<RtorrentTorrent>>) _dropGoneLabel(next.value);
       },
     );
     return PopScope<Object?>(
