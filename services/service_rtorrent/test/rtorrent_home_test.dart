@@ -398,5 +398,121 @@ void main() {
     await tester.pump();
     expect(c.read(rtorrentFilterProvider(rtInstance)).label, '');
   });
+
+  group('selection', () {
+    List<RtorrentTorrent> three() => <RtorrentTorrent>[
+          rtSeeding(name: 'deb', label: 'linux').copyWith(hash: 'a'),
+          rtSeeding(name: 'arch', label: 'linux').copyWith(hash: 'b'),
+          rtSeeding(name: 'kali', label: 'security').copyWith(hash: 'c'),
+        ];
+
+    Future<ProviderContainer> pumpList(
+      WidgetTester tester,
+      List<RtorrentTorrent> Function() list, {
+      Size size = const Size(412, 915),
+      double textScale = 1,
+    }) =>
+        pumpRt(
+          tester,
+          const RtorrentHome(instance: rtInstance),
+          overrides: <Override>[
+            rtorrentRawTorrentsProvider(rtInstance).overrideWith((Ref ref) async => list()),
+            rtorrentGlobalProvider(rtInstance)
+                .overrideWith((Ref ref) async => const RtorrentGlobal()),
+          ],
+          size: size,
+          textScale: textScale,
+        );
+
+    testWidgets('long-press starts selecting and shows the count', (WidgetTester tester) async {
+      await pumpList(tester, three);
+      await tester.longPress(find.text('deb'));
+      await tester.pumpAndSettle();
+      expect(find.text('1 selected'), findsOneWidget);
+      expect(find.byType(RtorrentSelectionBar), findsOneWidget);
+      expect(find.byType(FloatingActionButton), findsNothing);
+    });
+
+    testWidgets('a tap while selecting toggles instead of opening the detail',
+        (WidgetTester tester) async {
+      await pumpList(tester, three);
+      await tester.longPress(find.text('deb'));
+      await tester.pump();
+      await tester.tap(find.text('arch'));
+      await tester.pumpAndSettle();
+      expect(find.text('2 selected'), findsOneWidget);
+      expect(find.byType(RtorrentDetailScreen), findsNothing);
+    });
+
+    testWidgets('deselecting the last row leaves selection mode', (WidgetTester tester) async {
+      await pumpList(tester, three);
+      await tester.longPress(find.text('deb'));
+      await tester.pump();
+      await tester.tap(find.text('deb'));
+      await tester.pumpAndSettle();
+      expect(find.byType(RtorrentSelectionBar), findsNothing);
+      expect(find.byType(FloatingActionButton), findsOneWidget);
+    });
+
+    testWidgets('Clear selection empties it', (WidgetTester tester) async {
+      final ProviderContainer c = await pumpList(tester, three);
+      await tester.longPress(find.text('deb'));
+      await tester.pump();
+      await tester.tap(find.byTooltip('Clear selection'));
+      await tester.pump();
+      expect(c.read(rtorrentSelectionProvider(rtInstance)), isEmpty);
+      expect(find.byType(RtorrentSelectionBar), findsNothing);
+    });
+
+    testWidgets('Select all picks the visible torrents', (WidgetTester tester) async {
+      final ProviderContainer c = await pumpList(tester, three);
+      c.read(rtorrentFilterProvider(rtInstance).notifier).state =
+          const RtorrentFilter(label: 'linux');
+      await tester.pump();
+      await tester.longPress(find.text('deb'));
+      await tester.pump();
+      await tester.tap(find.byTooltip('Select all'));
+      await tester.pump();
+      expect(find.text('2 selected'), findsOneWidget);
+      expect(c.read(rtorrentSelectionProvider(rtInstance)), <String>{'a', 'b'});
+    });
+
+    testWidgets('back closes the selection before anything else', (WidgetTester tester) async {
+      final ProviderContainer c = await pumpList(tester, three);
+      await tester.tap(find.byTooltip('Search'));
+      await tester.pump();
+      await tester.longPress(find.text('deb'));
+      await tester.pump();
+      await tester.binding.handlePopRoute();
+      await tester.pump();
+      expect(c.read(rtorrentSelectionProvider(rtInstance)), isEmpty);
+      expect(find.byType(TextField), findsOneWidget);
+    });
+
+    testWidgets('a selected torrent that disappears leaves the selection',
+        (WidgetTester tester) async {
+      List<RtorrentTorrent> list = three();
+      final ProviderContainer c = await pumpList(tester, () => list);
+      await tester.longPress(find.text('deb'));
+      await tester.pump();
+      await tester.tap(find.text('arch'));
+      await tester.pump();
+      expect(find.text('2 selected'), findsOneWidget);
+      list = <RtorrentTorrent>[list[1], list[2]];
+      c.invalidate(rtorrentRawTorrentsProvider(rtInstance));
+      await tester.pump();
+      await tester.pump();
+      expect(find.text('1 selected'), findsOneWidget);
+      expect(c.read(rtorrentSelectionProvider(rtInstance)), <String>{'b'});
+    });
+
+    testWidgets('selection mode fits a small phone at large text', (WidgetTester tester) async {
+      await pumpList(tester, three, size: const Size(360, 780), textScale: 2);
+      await tester.longPress(find.text('deb'));
+      await tester.pump();
+      expect(find.byType(RtorrentSelectionBar), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  });
 }
 
