@@ -23,6 +23,7 @@ export 'src/rtorrent_info_tab.dart';
 export 'src/rtorrent_peers_tab.dart';
 export 'src/rtorrent_providers.dart';
 export 'src/rtorrent_selection_bar.dart';
+export 'src/rtorrent_settings_tab.dart';
 export 'src/rtorrent_speed_dialog.dart';
 export 'src/rtorrent_speed_history.dart';
 export 'src/rtorrent_speed_tiles.dart';
