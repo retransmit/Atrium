@@ -4,6 +4,7 @@
 library;
 
 export 'src/models/rtorrent_detail.dart';
+export 'src/models/rtorrent_settings.dart';
 export 'src/models/rtorrent_times.dart';
 export 'src/models/rtorrent_torrent.dart';
 export 'src/rtorrent_actions.dart';

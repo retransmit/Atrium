@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/legacy.dart';
 import 'package:meta/meta.dart';
 
 import 'models/rtorrent_detail.dart';
+import 'models/rtorrent_settings.dart';
 import 'models/rtorrent_times.dart';
 import 'models/rtorrent_torrent.dart';
 import 'rtorrent_api.dart';
@@ -307,6 +308,14 @@ List<String> rtorrentFolderSuggestions(
     });
   return out.take(max).toList();
 }
+
+/// rTorrent's runtime settings for the Settings tab. Not polled: they only
+/// change when someone changes them.
+final rtorrentSettingsProvider =
+    FutureProvider.autoDispose.family<RtorrentSettings, Instance>((Ref ref, Instance instance) async {
+  final RtorrentApi api = await ref.watch(rtorrentApiProvider(instance).future);
+  return api.getSettings();
+});
 
 /// How many torrents are in each status. Every status is a key, so a menu
 /// built from it lists them all and the counts add up to the whole list.

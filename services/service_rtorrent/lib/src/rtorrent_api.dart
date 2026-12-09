@@ -4,6 +4,7 @@ import 'package:core_networking/core_networking.dart';
 import 'package:dio/dio.dart';
 
 import 'models/rtorrent_detail.dart';
+import 'models/rtorrent_settings.dart';
 import 'models/rtorrent_times.dart';
 import 'models/rtorrent_torrent.dart';
 import 'xmlrpc.dart';
@@ -401,6 +402,52 @@ class RtorrentApi {
   // ---------------------------------------------------------------- limits
 
   /// Global caps in **bytes per second**; 0 clears the limit.
+  // -------------------------------------------------------------- settings
+
+  /// The runtime settings Atrium shows, in one round trip. Only getters this
+  /// rTorrent lists are asked for, since an unknown one faults the whole call.
+  Future<RtorrentSettings> getSettings() async {
+    final Set<String> known = await methods();
+    final List<String> asked = <String>[
+      for (final String c in RtorrentSettings.getters.values)
+        if (known.contains(c)) c,
+      if (known.contains(RtorrentSettings.dhtStatistics))
+        RtorrentSettings.dhtStatistics,
+    ];
+    if (asked.isEmpty) return const RtorrentSettings();
+    final Object? result = await _call('system.multicall', <Object?>[
+      <Object?>[
+        for (final String m in asked)
+          <String, Object?>{'methodName': m, 'params': <Object?>[]},
+      ],
+    ]);
+    final Map<String, Object?> values = <String, Object?>{};
+    String? dht;
+    if (result is List<Object?>) {
+      for (int i = 0; i < asked.length && i < result.length; i++) {
+        final Object? entry = result[i];
+        // A fault in one getter leaves that setting unreported.
+        if (entry is! List<Object?> || entry.isEmpty) continue;
+        final Object? v = entry.first;
+        if (asked[i] == RtorrentSettings.dhtStatistics) {
+          if (v is Map) dht = v['dht']?.toString();
+        } else {
+          values[asked[i]] = v;
+        }
+      }
+    }
+    return RtorrentSettings.fromCommands(values, dhtMode: dht);
+  }
+
+  /// Sets a global setting through its `.set` command; rTorrent's global
+  /// setters take an empty target first.
+  Future<void> setSetting(String command, Object value) =>
+      _call('$command.set', <Object?>['', value]);
+
+  /// DHT has no getter of its own; `auto`, `on`, `off` or `disable`.
+  Future<void> setDhtMode(String mode) =>
+      _call('dht.mode.set', <Object?>['', mode]);
+
   Future<void> setDownLimit(int bytesPerSec) =>
       _call('throttle.global_down.max_rate.set', <Object?>['', bytesPerSec]);
 
