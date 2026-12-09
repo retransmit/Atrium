@@ -80,7 +80,9 @@ class RtorrentTorrentRow extends StatelessWidget {
     final BorderRadius corners = _corners(position);
 
     final String left = done
-        ? '${t.status.label} · ratio ${t.ratio.toStringAsFixed(2)}'
+        ? '${t.status.label} · ${rtFmtBytes(t.sizeBytes)} · '
+            'ratio ${t.ratio.toStringAsFixed(2)}'
+            '${t.uploadedTotal > 0 ? ' · ${rtFmtBytes(t.uploadedTotal)} up' : ''}'
         : '${(t.progress * 100).toStringAsFixed(0)}% · '
             '${rtFmtBytes(t.completedBytes)} of ${rtFmtBytes(t.sizeBytes)}';
     final TextStyle? meta =

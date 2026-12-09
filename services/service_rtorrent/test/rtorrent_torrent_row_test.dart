@@ -69,13 +69,24 @@ void main() {
           open: true,
           active: true,
           complete: true,
-          completed: 100,
-          ratio: 2410,
+          size: 4509715660,
+          completed: 4509715660,
+          ratio: 1300,
+          uploaded: 5862630358,
         ),
       ),
     );
     expect(find.text('linux'), findsOneWidget);
-    expect(find.text('Seeding · ratio 2.41'), findsOneWidget);
+    expect(find.text('Seeding · 4.2 GB · ratio 1.30 · 5.5 GB up'), findsOneWidget);
+  });
+
+  testWidgets('a finished torrent with nothing uploaded leaves out the up amount',
+      (WidgetTester tester) async {
+    await pumpRt(
+      tester,
+      _row(rtTorrent(complete: true, size: 2048, completed: 2048)),
+    );
+    expect(find.text('Stopped · 2.0 KB · ratio 0.00'), findsOneWidget);
   });
 
   testWidgets('a very long name fits a small phone at large text', (WidgetTester tester) async {
