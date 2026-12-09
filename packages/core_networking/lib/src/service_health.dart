@@ -87,7 +87,9 @@ enum _HealthMode {
     case ServiceKind.qbittorrent:
       return (path: 'api/v2/app/version', mode: _HealthMode.reachable);
     case ServiceKind.glances:
-      return (path: 'api/4/core', mode: _HealthMode.authed);
+      // Glances 5 serves only /api/5 and Glances 4 only /api/4; a 404 here
+      // is retried on [_glances4Path] in [HealthProbe.check].
+      return (path: 'api/5/core', mode: _HealthMode.authed);
     case ServiceKind.beszel:
       return (path: 'api/health', mode: _HealthMode.publicEndpoint);
     case ServiceKind.dashdot:
@@ -255,9 +257,12 @@ class HealthProbe {
       // An empty path means the address itself; see [selfPath].
       final String path =
           probePath.isEmpty ? selfPath(dio.options.baseUrl) : probePath;
-      final Response<dynamic> resp = body == null
+      Response<dynamic> resp = body == null
           ? await dio.get<dynamic>(path, options: options)
           : await dio.post<dynamic>(path, data: body, options: options);
+      if (instance.kind == ServiceKind.glances && resp.statusCode == 404) {
+        resp = await dio.get<dynamic>(_glances4Path, options: options);
+      }
       final int status = resp.statusCode ?? 0;
       return interpretServiceHealthResponse(
         instance.kind,
@@ -275,6 +280,9 @@ class HealthProbe {
     }
   }
 }
+
+/// Where Glances 4 answers; see the glances arm of [_config].
+const String _glances4Path = 'api/4/core';
 
 /// Interprets a completed HTTP health response without retaining or exposing
 /// its body. Public for focused tests; callers should normally use
