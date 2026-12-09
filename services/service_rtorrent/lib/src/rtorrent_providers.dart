@@ -272,6 +272,42 @@ Set<String> toggleRtorrentSelection(Set<String> selected, String hash) =>
         ? <String>{for (final String h in selected) if (h != hash) h}
         : <String>{...selected, hash};
 
+/// The folder rTorrent downloads to when none is given, shown as the add
+/// sheet's hint.
+final rtorrentDefaultDirectoryProvider =
+    FutureProvider.autoDispose.family<String, Instance>((Ref ref, Instance instance) async {
+  final RtorrentApi api = await ref.watch(rtorrentApiProvider(instance).future);
+  return api.defaultDirectory();
+});
+
+/// Folders the current torrents live in, to offer when adding one: a
+/// multi-file torrent's own folder is dropped so its parent is offered, the
+/// most used first, at most [max].
+List<String> rtorrentFolderSuggestions(
+  List<RtorrentTorrent> all, {
+  int max = 6,
+}) {
+  final Map<String, int> uses = <String, int>{};
+  for (final RtorrentTorrent t in all) {
+    String dir = t.directory;
+    while (dir.length > 1 && dir.endsWith('/')) {
+      dir = dir.substring(0, dir.length - 1);
+    }
+    final String own = '/${t.name}';
+    if (t.name.isNotEmpty && dir.endsWith(own) && dir.length > own.length) {
+      dir = dir.substring(0, dir.length - own.length);
+    }
+    if (dir.isEmpty) continue;
+    uses[dir] = (uses[dir] ?? 0) + 1;
+  }
+  final List<String> out = uses.keys.toList()
+    ..sort((String a, String b) {
+      final int byUse = uses[b]!.compareTo(uses[a]!);
+      return byUse != 0 ? byUse : a.compareTo(b);
+    });
+  return out.take(max).toList();
+}
+
 /// How many torrents are in each status. Every status is a key, so a menu
 /// built from it lists them all and the counts add up to the whole list.
 Map<RtorrentStatus, int> rtorrentStatusCounts(List<RtorrentTorrent> torrents) {

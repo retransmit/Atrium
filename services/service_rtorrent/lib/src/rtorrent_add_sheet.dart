@@ -5,6 +5,9 @@ import 'package:core_ui/core_ui.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:progress_indicator_m3e/progress_indicator_m3e.dart';
+
+import 'models/rtorrent_torrent.dart';
 
 import 'rtorrent_api.dart';
 import 'rtorrent_providers.dart';
@@ -65,6 +68,15 @@ class _RtorrentAddSheet extends ConsumerStatefulWidget {
 class _RtorrentAddSheetState extends ConsumerState<_RtorrentAddSheet> {
   final TextEditingController _link = TextEditingController();
   final TextEditingController _directory = TextEditingController();
+  final TextEditingController _newLabel = TextEditingController();
+
+  /// The label chip picked; `''` is No label. A typed new label wins.
+  String _label = '';
+
+  String get _chosenLabel {
+    final String typed = _newLabel.text.trim();
+    return typed.isNotEmpty ? typed : _label;
+  }
 
   _AddMode _mode = _AddMode.link;
   bool _startPaused = false;
@@ -120,6 +132,7 @@ class _RtorrentAddSheetState extends ConsumerState<_RtorrentAddSheet> {
   void dispose() {
     _link.dispose();
     _directory.dispose();
+    _newLabel.dispose();
     super.dispose();
   }
 
@@ -162,12 +175,14 @@ class _RtorrentAddSheetState extends ConsumerState<_RtorrentAddSheet> {
           await ref.read(rtorrentApiProvider(widget.instance).future);
       final String? dir =
           _directory.text.trim().isEmpty ? null : _directory.text.trim();
+      final String label = _chosenLabel;
       switch (_mode) {
         case _AddMode.link:
           await api.addUrl(
             _link.text.trim(),
             start: !_startPaused,
             directory: dir,
+            label: label,
           );
         case _AddMode.file:
           // One failure does not abandon the rest of the batch; what failed is
@@ -179,6 +194,7 @@ class _RtorrentAddSheetState extends ConsumerState<_RtorrentAddSheet> {
                 file.bytes,
                 start: !_startPaused,
                 directory: dir,
+                label: label,
               );
             } catch (_) {
               failed++;
@@ -207,6 +223,14 @@ class _RtorrentAddSheetState extends ConsumerState<_RtorrentAddSheet> {
 
   @override
   Widget build(BuildContext context) {
+    final List<RtorrentTorrent> all =
+        ref.watch(rtorrentRawTorrentsProvider(widget.instance)).value ??
+            const <RtorrentTorrent>[];
+    final String? defaultDir =
+        ref.watch(rtorrentDefaultDirectoryProvider(widget.instance)).value;
+    final List<String> folders = rtorrentFolderSuggestions(all);
+    final List<String> labels = rtorrentLabels(all);
+    final TextTheme text = Theme.of(context).textTheme;
     return Padding(
       padding: EdgeInsets.only(
         left: Insets.md,
@@ -261,11 +285,58 @@ class _RtorrentAddSheetState extends ConsumerState<_RtorrentAddSheet> {
             const SizedBox(height: Insets.md),
             TextField(
               controller: _directory,
-              decoration: const InputDecoration(
-                border: OutlineInputBorder(),
+              decoration: InputDecoration(
+                border: const OutlineInputBorder(),
                 labelText: 'Download folder (optional)',
+                hintText: defaultDir == null ? null : 'Default: $defaultDir',
                 helperText: 'A path as the server sees it, not your phone',
               ),
+            ),
+            if (folders.isNotEmpty) ...<Widget>[
+              const SizedBox(height: Insets.sm),
+              Wrap(
+                spacing: Insets.sm,
+                runSpacing: Insets.xs,
+                children: <Widget>[
+                  for (final String f in folders)
+                    ActionChip(
+                      label: Text(f, overflow: TextOverflow.ellipsis),
+                      onPressed: _busy
+                          ? null
+                          : () => setState(() => _directory.text = f),
+                    ),
+                ],
+              ),
+            ],
+            const SizedBox(height: Insets.md),
+            Text('Label', style: text.titleSmall),
+            const SizedBox(height: Insets.sm),
+            Wrap(
+              spacing: Insets.sm,
+              runSpacing: Insets.xs,
+              children: <Widget>[
+                for (final String l in <String>[...labels, ''])
+                  ChoiceChip(
+                    label: Text(l.isEmpty ? 'No label' : l),
+                    selected: _newLabel.text.trim().isEmpty && _label == l,
+                    onSelected: _busy
+                        ? null
+                        : (_) => setState(() {
+                              _label = l;
+                              _newLabel.clear();
+                            }),
+                  ),
+              ],
+            ),
+            const SizedBox(height: Insets.sm),
+            TextField(
+              controller: _newLabel,
+              enabled: !_busy,
+              decoration: const InputDecoration(
+                border: OutlineInputBorder(),
+                hintText: 'New label',
+              ),
+              onChanged: (_) => setState(() {}),
             ),
             const SizedBox(height: Insets.sm),
             SwitchListTile(
@@ -281,7 +352,9 @@ class _RtorrentAddSheetState extends ConsumerState<_RtorrentAddSheet> {
               icon: _busy
                   ? const SizedBox.square(
                       dimension: 18,
-                      child: CircularProgressIndicator(strokeWidth: 2),
+                      child: CircularProgressIndicatorM3E(
+                        size: CircularProgressM3ESize.s,
+                      ),
                     )
                   : const Icon(Icons.add),
               label: Text(_addLabel),
