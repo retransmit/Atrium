@@ -25,7 +25,12 @@ final seerrApiProvider = FutureProvider.family<SeerrApi, Instance>((
 ) async {
   final Dio dio = await createSeerrDio(ref.watch(dioFactoryProvider), instance);
   ref.onDispose(() => dio.close(force: true));
-  return SeerrApi(dio);
+  // Reads whether the server caches artwork, so posters come from the right
+  // place when Image Caching is off. A read that only succeeds later
+  // rebuilds whatever already drew proxy URLs.
+  final SeerrApi api = await SeerrApi.connect(dio);
+  api.onCacheImagesChanged = ref.notifyListeners;
+  return api;
 });
 
 /// Who the instance acts as, and so what it may do.

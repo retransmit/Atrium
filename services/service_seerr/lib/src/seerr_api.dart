@@ -1,11 +1,15 @@
+import 'dart:async';
+
 import 'package:core_networking/core_networking.dart';
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
 
 import 'models/seerr_counts.dart';
 import 'models/seerr_discover.dart';
 import 'models/seerr_issue.dart';
 import 'models/seerr_request.dart';
 import 'models/seerr_service.dart';
+import 'seerr_session.dart';
 
 /// Thin client over the Seerr / Jellyseerr API.
 ///
@@ -13,30 +17,125 @@ import 'models/seerr_service.dart';
 /// [AuthInterceptor]) or a user's own session, which the Dio from
 /// `createSeerrDio` signs in for. This client does not care which.
 class SeerrApi {
-  SeerrApi(this._dio);
+  SeerrApi(
+    this._dio, {
+    bool? cacheImages = true,
+    this.probeTimeout = const Duration(seconds: 3),
+    this.retryAfter = const Duration(seconds: 30),
+  }) : _cacheImages = cacheImages;
+
+  /// A client whose artwork follows the server's Image Caching setting, read
+  /// from its public settings. Until that read succeeds, artwork comes from
+  /// the image proxy, as it always did, and asking for artwork reads it again,
+  /// at most once every [retryAfter].
+  ///
+  /// Every Seerr screen waits for this, so a server that accepts the read and
+  /// then stalls is given [probeTimeout], not the client's full timeout.
+  static Future<SeerrApi> connect(
+    Dio dio, {
+    Duration probeTimeout = const Duration(seconds: 3),
+    Duration retryAfter = const Duration(seconds: 30),
+  }) async {
+    final SeerrApi api = SeerrApi(
+      dio,
+      cacheImages: null,
+      probeTimeout: probeTimeout,
+      retryAfter: retryAfter,
+    );
+    await api._readSettings();
+    return api;
+  }
 
   final Dio _dio;
 
+  /// How long the Image Caching read may take before the proxy is kept.
+  final Duration probeTimeout;
+
+  /// How long to wait before reading Image Caching again after a failed read.
+  final Duration retryAfter;
+
+  /// The server's Image Caching setting, or null while it is not known.
+  bool? _cacheImages;
+
+  /// Called when a later read finds Image Caching off, which moves artwork
+  /// from the proxy to TMDB, so screens already showing proxy URLs rebuild.
+  VoidCallback? onCacheImagesChanged;
+  Future<void>? _reading;
+  DateTime? _lastRead;
+
+  /// Whether the server's Image Caching is on, so its `/imageproxy` serves
+  /// artwork. Off, that proxy answers 404 for everything. Taken as on while
+  /// the setting is not known.
+  bool get cacheImages => _cacheImages ?? true;
+
+  /// The Image Caching read in flight, if any.
+  @visibleForTesting
+  Future<void>? get settingsRead => _reading;
+
+  Future<void> _readSettings() {
+    return _reading ??= () async {
+      _lastRead = DateTime.now();
+      final CancelToken cancel = CancelToken();
+      try {
+        // Public, so it neither waits on nor depends on a sign-in.
+        final Response<dynamic> resp = await _dio
+            .get<dynamic>(
+              '$_base/settings/public',
+              cancelToken: cancel,
+              options: Options(extra: <String, dynamic>{seerrNoSession: true}),
+            )
+            .timeout(probeTimeout);
+        final Object? data = resp.data;
+        if (data is Map) {
+          // A server without the flag predates Image Caching; keep the proxy.
+          final bool? before = _cacheImages;
+          _cacheImages = data['cacheImages'] != false;
+          if (before == null && _cacheImages == false) {
+            onCacheImagesChanged?.call();
+          }
+        }
+      } on Object {
+        // Not reachable, too slow, or not Seerr's answer; asked again later.
+        cancel.cancel();
+      } finally {
+        _reading = null;
+      }
+    }();
+  }
+
+  void _readSettingsAgain() {
+    final DateTime? last = _lastRead;
+    if (_reading != null ||
+        (last != null && DateTime.now().difference(last) < retryAfter)) {
+      return;
+    }
+    unawaited(_readSettings());
+  }
+
   static const String _base = 'api/v1';
 
-  /// Poster or backdrop URL for a TMDB image path, served by the Seerr instance
-  /// rather than fetched from TMDB directly.
+  /// Poster or backdrop URL for a TMDB image path.
   ///
-  /// Seerr caches this artwork and hands it back from `/imageproxy`, which sits
-  /// outside its API and takes no credentials. Reading `image.tmdb.org` instead
-  /// renders the same picture but tells TMDB the device's address and what it
-  /// is looking at, which is not something browsing a private request list
-  /// should broadcast.
+  /// With Image Caching on, Seerr serves the artwork from `/imageproxy`, which
+  /// sits outside its API and takes no credentials, and TMDB never hears from
+  /// the device. With it off that proxy answers 404, so the picture comes
+  /// straight from `image.tmdb.org`, as Seerr's own web UI does then.
   ///
-  /// The base comes from the Dio, so this follows whichever of the instance's
-  /// URLs the current network resolved to. Null for a null or empty [path],
-  /// which the caller renders as a placeholder.
+  /// The proxy's base comes from the Dio, so it follows whichever of the
+  /// instance's URLs the current network resolved to. Null for a null or empty
+  /// [path], which the caller renders as a placeholder.
   String? imageUrl(String? path, {String size = 'w342'}) {
     if (path == null || path.isEmpty) {
       return null;
     }
-    final Uri base = Uri.parse(_dio.options.baseUrl);
+    if (_cacheImages == null) {
+      _readSettingsAgain();
+    }
     final String rel = path.startsWith('/') ? path : '/$path';
+    if (!cacheImages) {
+      return 'https://image.tmdb.org/t/p/$size$rel';
+    }
+    final Uri base = Uri.parse(_dio.options.baseUrl);
     return base.resolve('imageproxy/tmdb/t/p/$size$rel').toString();
   }
 
