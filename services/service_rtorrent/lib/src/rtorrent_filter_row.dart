@@ -75,7 +75,9 @@ class RtorrentFilterRow extends ConsumerWidget {
           ),
       ],
     );
-    if (picked == null) return;
+    // A failed poll can take the row away while the menu is still open;
+    // its ref is gone then, so the pick is dropped.
+    if (picked == null || !context.mounted) return;
     _update(
       ref,
       (RtorrentFilter f) => picked == _all

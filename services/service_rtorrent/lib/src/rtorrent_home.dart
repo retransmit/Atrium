@@ -11,6 +11,7 @@ import 'rtorrent_api.dart';
 import 'rtorrent_detail_screen.dart';
 import 'rtorrent_filter_row.dart';
 import 'rtorrent_providers.dart';
+import 'rtorrent_speed_history.dart';
 import 'rtorrent_speed_tiles.dart';
 import 'rtorrent_torrent_row.dart';
 
@@ -39,14 +40,24 @@ class _RtorrentHomeState extends ConsumerState<RtorrentHome> {
   @override
   void initState() {
     super.initState();
-    // The filter outlives this screen, so a search left running when the user
-    // went elsewhere is still narrowing the list. Show it rather than filter
-    // silently.
+    _showSavedSearch();
+  }
+
+  @override
+  void didUpdateWidget(RtorrentHome oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // The app reuses this screen when the user opens another rTorrent
+    // instance, so the search bar has to follow that instance's filter.
+    if (oldWidget.instance != widget.instance) _showSavedSearch();
+  }
+
+  /// The filter outlives this screen, so a search left running when the user
+  /// went elsewhere is still narrowing the list. Show it rather than filter
+  /// silently.
+  void _showSavedSearch() {
     final String query = ref.read(rtorrentFilterProvider(widget.instance)).query;
-    if (query.isNotEmpty) {
-      _search.text = query;
-      _searching = true;
-    }
+    _search.text = query;
+    _searching = query.isNotEmpty;
   }
 
   @override
@@ -229,6 +240,25 @@ class _RtorrentHomeState extends ConsumerState<RtorrentHome> {
   Widget build(BuildContext context) {
     final AsyncValue<List<RtorrentTorrent>> torrents =
         ref.watch(rtorrentTorrentsProvider(widget.instance));
+    // The speed tiles scroll away with the list and are rebuilt when they
+    // come back; holding the history here keeps the graph's samples meanwhile.
+    ref.listen(rtorrentSpeedHistoryProvider(widget.instance), (_, __) {});
+    // A label whose last torrent went away is dropped from the filter, so it
+    // does not quietly come back when a torrent with that label shows up.
+    ref.listen<AsyncValue<List<RtorrentTorrent>>>(
+      rtorrentRawTorrentsProvider(widget.instance),
+      (_, AsyncValue<List<RtorrentTorrent>> next) {
+        if (next is! AsyncData<List<RtorrentTorrent>>) return;
+        final RtorrentFilter current =
+            ref.read(rtorrentFilterProvider(widget.instance));
+        final RtorrentFilter applied =
+            effectiveRtorrentFilter(current, next.value);
+        if (applied.label != current.label) {
+          ref.read(rtorrentFilterProvider(widget.instance).notifier).state =
+              current.copyWith(label: applied.label);
+        }
+      },
+    );
     return PopScope<Object?>(
       canPop: false,
       onPopInvokedWithResult: (bool didPop, Object? result) {

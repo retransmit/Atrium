@@ -125,6 +125,9 @@ class _SpeedTile extends StatelessWidget {
       label: '$label ${rtFmtRate(rate)}'
           '${limit > 0 ? ', limit ${rtFmtLimit(limit)}' : ''}',
       excludeSemantics: true,
+      // Excluding the InkWell's semantics drops its tap too, so screen
+      // readers get it from here.
+      onTap: onTap,
       child: Material(
         color: background,
         borderRadius: shape,

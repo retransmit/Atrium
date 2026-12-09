@@ -42,6 +42,19 @@ void main() {
     expect(find.text('Download limit'), findsOneWidget);
   });
 
+  testWidgets('a screen reader can open each limit', (WidgetTester tester) async {
+    final SemanticsHandle semantics = tester.ensureSemantics();
+    await pumpRt(tester, _tiles(), overrides: rtOverrides());
+    for (final String label in <String>['Download', 'Upload']) {
+      expect(
+        tester.getSemantics(find.bySemanticsLabel(RegExp('^$label '))),
+        isSemantics(isButton: true, hasTapAction: true),
+        reason: label,
+      );
+    }
+    semantics.dispose();
+  });
+
   testWidgets('fits a small phone at large text', (WidgetTester tester) async {
     await pumpRt(
       tester,
