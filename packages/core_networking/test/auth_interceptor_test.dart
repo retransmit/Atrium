@@ -164,6 +164,53 @@ void main() {
     expect(request.uri.toString(), isNot(contains(secret)));
   });
 
+  group('Glances', () {
+    Dio dioFor(InstanceAuth auth, _RecordingAdapter adapter) =>
+        Dio(BaseOptions(baseUrl: 'http://glances.example.test:61208/'))
+          ..httpClientAdapter = adapter
+          ..interceptors.add(
+            AuthInterceptor(kind: ServiceKind.glances, auth: auth),
+          );
+
+    test('is signed with HTTP Basic when a password is set', () async {
+      final _RecordingAdapter adapter = _RecordingAdapter();
+      final Dio dio = dioFor(
+        const InstanceAuth.userPass(username: 'glances', password: 's3cret'),
+        adapter,
+      );
+
+      await dio.get<dynamic>('api/4/core');
+
+      expect(
+        adapter.request!.headers['Authorization'],
+        'Basic ${base64Encode(utf8.encode('glances:s3cret'))}',
+      );
+    });
+
+    test('sends no Authorization without credentials', () async {
+      // A Glances with no password set answers anyone.
+      final _RecordingAdapter adapter = _RecordingAdapter();
+      final Dio dio = dioFor(
+        const InstanceAuth.userPass(username: '', password: ''),
+        adapter,
+      );
+
+      await dio.get<dynamic>('api/4/core');
+
+      expect(adapter.request!.headers.containsKey('Authorization'), isFalse);
+    });
+
+    test('an instance saved before credentials existed sends nothing', () async {
+      final _RecordingAdapter adapter = _RecordingAdapter();
+      // Saved with no auth, which the form stores as an empty key.
+      final Dio dio = dioFor(const InstanceAuth.apiKey(apiKey: ''), adapter);
+
+      await dio.get<dynamic>('api/4/core');
+
+      expect(adapter.request!.headers.containsKey('Authorization'), isFalse);
+    });
+  });
+
   group('AdGuard Home', () {
     Dio dioFor(InstanceAuth auth, _RecordingAdapter adapter) =>
         Dio(BaseOptions(baseUrl: 'http://adguard.example.test/'))

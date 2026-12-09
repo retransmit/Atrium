@@ -1014,7 +1014,9 @@ class _InstanceFormScreenState extends ConsumerState<InstanceFormScreen> {
         // lock users out of a perfectly reachable server.
         final bool authOptional = _kind == ServiceKind.transmission ||
             _kind == ServiceKind.rtorrent ||
-            _kind == ServiceKind.adguardHome;
+            _kind == ServiceKind.adguardHome ||
+            // Only a Glances with a password set asks for these.
+            _kind == ServiceKind.glances;
         // Emby/Jellyfin accounts may legitimately have no password; every other
         // username/password service (e.g. qBittorrent) requires one, where an
         // empty submission guarantees a failed login.
@@ -1039,6 +1041,12 @@ class _InstanceFormScreenState extends ConsumerState<InstanceFormScreen> {
             decoration: InputDecoration(
               border: const OutlineInputBorder(),
               labelText: authOptional ? 'Username (Optional)' : 'Username',
+              // Glances' own default. A login exists only when a password is set
+              // (`-w --password` in Glances 4, glances.conf in Glances 5).
+              hintText: _kind == ServiceKind.glances ? 'glances' : null,
+              helperText: _kind == ServiceKind.glances
+                  ? 'Only if Glances has a password set'
+                  : null,
             ),
             autocorrect: false,
             textInputAction: TextInputAction.next,
