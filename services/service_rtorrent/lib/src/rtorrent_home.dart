@@ -7,6 +7,7 @@ import 'package:go_router/go_router.dart';
 
 import 'models/rtorrent_torrent.dart';
 import 'rtorrent_actions.dart';
+import 'rtorrent_activity_tab.dart';
 import 'rtorrent_add_sheet.dart';
 import 'rtorrent_api.dart';
 import 'rtorrent_bulk_actions.dart';
@@ -14,6 +15,7 @@ import 'rtorrent_detail_screen.dart';
 import 'rtorrent_filter_row.dart';
 import 'rtorrent_providers.dart';
 import 'rtorrent_selection_bar.dart';
+import 'rtorrent_settings_tab.dart';
 import 'rtorrent_speed_history.dart';
 import 'rtorrent_speed_tiles.dart';
 import 'rtorrent_torrent_row.dart';
@@ -39,6 +41,9 @@ class _RtorrentHomeState extends ConsumerState<RtorrentHome> {
   final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
   final TextEditingController _search = TextEditingController();
   bool _searching = false;
+
+  /// The bottom bar's tab: 0 Torrents, 1 Activity, 2 Settings.
+  int _tab = 0;
 
   @override
   void initState() {
@@ -118,6 +123,10 @@ class _RtorrentHomeState extends ConsumerState<RtorrentHome> {
     final ScaffoldState? scaffold = _scaffoldKey.currentState;
     if (scaffold?.isDrawerOpen ?? false) {
       scaffold!.closeDrawer();
+      return;
+    }
+    if (_tab != 0) {
+      setState(() => _tab = 0);
       return;
     }
     if (_selected.isNotEmpty) {
@@ -353,7 +362,10 @@ class _RtorrentHomeState extends ConsumerState<RtorrentHome> {
         key: _scaffoldKey,
         drawerEdgeDragWidth: widget.drawer != null ? 32 : null,
         drawer: widget.drawer,
-        floatingActionButton: selecting
+        // Activity and Settings have a plain bar; Torrents draws its own large
+        // one in the scroll view.
+        appBar: _tab == 0 ? null : AppBar(title: Text(widget.instance.name)),
+        floatingActionButton: selecting || _tab != 0
             ? null
             : FloatingActionButton(
                 tooltip: 'Add torrent',
@@ -369,8 +381,33 @@ class _RtorrentHomeState extends ConsumerState<RtorrentHome> {
                 onLabel: _bulkLabel,
                 onRemove: _bulkRemove,
               )
-            : null,
-        body: EasyRefresh(
+            : NavigationBar(
+                selectedIndex: _tab,
+                onDestinationSelected: (int i) => setState(() => _tab = i),
+                destinations: const <NavigationDestination>[
+                  NavigationDestination(
+                    icon: Icon(Icons.swap_vert),
+                    label: 'Torrents',
+                  ),
+                  NavigationDestination(
+                    icon: Icon(Icons.history),
+                    label: 'Activity',
+                  ),
+                  NavigationDestination(
+                    icon: Icon(Icons.settings_outlined),
+                    selectedIcon: Icon(Icons.settings),
+                    label: 'Settings',
+                  ),
+                ],
+              ),
+        body: _tab == 1
+            ? RtorrentActivityTab(
+                instance: widget.instance,
+                onOpen: _openDetail,
+              )
+            : _tab == 2
+                ? RtorrentSettingsTab(instance: widget.instance)
+                : EasyRefresh(
           // The indicator is drawn at the locator under the app bar, where the
           // pull opens its gap. Left in its default spot it painted over the
           // toolbar while the gap opened lower down.
