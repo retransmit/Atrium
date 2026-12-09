@@ -56,6 +56,10 @@ class SeerrApi {
 
   /// The server's Image Caching setting, or null while it is not known.
   bool? _cacheImages;
+
+  /// Called when a later read finds Image Caching off, which moves artwork
+  /// from the proxy to TMDB, so screens already showing proxy URLs rebuild.
+  VoidCallback? onCacheImagesChanged;
   Future<void>? _reading;
   DateTime? _lastRead;
 
@@ -84,7 +88,11 @@ class SeerrApi {
         final Object? data = resp.data;
         if (data is Map) {
           // A server without the flag predates Image Caching; keep the proxy.
+          final bool? before = _cacheImages;
           _cacheImages = data['cacheImages'] != false;
+          if (before == null && _cacheImages == false) {
+            onCacheImagesChanged?.call();
+          }
         }
       } on Object {
         // Not reachable, too slow, or not Seerr's answer; asked again later.

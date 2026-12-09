@@ -3,7 +3,10 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:core_models/core_models.dart';
+import 'package:core_networking/core_networking.dart';
 import 'package:dio/dio.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:service_seerr/service_seerr.dart';
 
@@ -62,6 +65,30 @@ class _Routes implements HttpClientAdapter {
   @override
   void close({bool force = false}) {}
 }
+
+/// Hands out a Dio answered by [adapter].
+class _Factory implements DioFactory {
+  _Factory(this.adapter);
+
+  final HttpClientAdapter adapter;
+
+  @override
+  Future<Dio> create(Instance instance) async =>
+      Dio(BaseOptions(baseUrl: 'https://seerr.example.test/'))..httpClientAdapter = adapter;
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+const Instance _instance = Instance(
+  id: 'seerr',
+  name: 'Seerr',
+  kind: ServiceKind.seerr,
+  localUrl: 'https://seerr.example.test',
+  externalUrl: '',
+  urlMode: UrlMode.auto,
+  auth: InstanceAuth.apiKey(apiKey: 'k'),
+);
 
 /// Accepts the request and never answers it.
 class _Stalled implements HttpClientAdapter {
@@ -162,5 +189,44 @@ void main() {
     api.imageUrl(_poster);
     await api.settingsRead;
     expect(api.imageUrl(_poster), startsWith('https://image.tmdb.org/'));
+  });
+
+  test('a retry that finds Image Caching off says so', () async {
+    final _Routes seerr = _Routes(<String, (int, Object)>{
+      '/api/v1/settings/public': (502, 'Bad Gateway'),
+    });
+    final SeerrApi api = await SeerrApi.connect(
+      Dio(BaseOptions(baseUrl: 'https://seerr.example.test/'))..httpClientAdapter = seerr,
+      retryAfter: Duration.zero,
+    );
+    int changes = 0;
+    api.onCacheImagesChanged = () => changes++;
+
+    seerr.routes['/api/v1/settings/public'] = (200, <String, dynamic>{'cacheImages': false});
+    api.imageUrl(_poster);
+    await api.settingsRead;
+    expect(changes, 1);
+  });
+
+  test('the Seerr client tells its screens when posters move to TMDB', () async {
+    final ProviderContainer container = ProviderContainer(
+      overrides: <Override>[
+        dioFactoryProvider.overrideWithValue(
+          _Factory(
+            _Routes(<String, (int, Object)>{
+              '/api/v1/settings/public': (502, 'Bad Gateway'),
+            }),
+          ),
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+    int notified = 0;
+    container.listen(seerrApiProvider(_instance), (_, __) => notified++);
+    final SeerrApi api = await container.read(seerrApiProvider(_instance).future);
+    final int before = notified;
+
+    api.onCacheImagesChanged!();
+    expect(notified, greaterThan(before));
   });
 }
