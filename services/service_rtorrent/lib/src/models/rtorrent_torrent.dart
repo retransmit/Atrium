@@ -126,7 +126,7 @@ abstract class RtorrentTorrent with _$RtorrentTorrent {
       peersConnected: intAt(14),
       peersComplete: intAt(15),
       directory: str(16),
-      label: str(17),
+      label: rtorrentDecodeLabel(str(17)),
       priority: intAt(18),
       state: intAt(19),
     );
@@ -160,4 +160,21 @@ abstract class RtorrentTorrent with _$RtorrentTorrent {
         3 => 'High',
         _ => 'Normal',
       };
+}
+
+/// A label as ruTorrent stores it in `d.custom1`: URL-encoded
+/// (`encodeURIComponent`), so both UIs agree on labels with spaces or symbols.
+String rtorrentEncodeLabel(String label) => Uri.encodeComponent(label.trim());
+
+/// A `d.custom1` value read back as a label. ruTorrent's labels are
+/// URL-encoded; anything that is not valid percent-encoding (a label written
+/// raw, such as `100%`) is shown as written.
+String rtorrentDecodeLabel(String raw) {
+  try {
+    return Uri.decodeComponent(raw).trim();
+  } on ArgumentError {
+    return raw.trim();
+  } on FormatException {
+    return raw.trim();
+  }
 }

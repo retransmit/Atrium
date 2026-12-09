@@ -72,7 +72,7 @@ void main() {
       await r.api.setLabel(_hash, '  Linux ISOs ');
       expect(r.rpc.methods, <String>['d.custom1.set']);
       expect(r.rpc.sent.single, contains(_hash));
-      expect(r.rpc.sent.single, contains('<string>Linux ISOs</string>'));
+      expect(r.rpc.sent.single, contains('<string>Linux%20ISOs</string>'));
     });
 
     test('with an empty label clears it', () async {
@@ -84,10 +84,16 @@ void main() {
       );
     });
 
-    test('keeps non-ASCII text', () async {
+    test('keeps non-ASCII text, encoded like ruTorrent', () async {
       final r = _build(<String>[_ok]);
       await r.api.setLabel(_hash, '映画');
-      expect(r.rpc.sent.single, contains('映画'));
+      expect(r.rpc.sent.single, contains('<string>${Uri.encodeComponent('映画')}</string>'));
+    });
+
+    test('setLabel encodes like ruTorrent', () async {
+      final r = _build(<String>[_ok]);
+      await r.api.setLabel(_hash, ' Linux ISOs ');
+      expect(r.rpc.sent.single, contains('<string>Linux%20ISOs</string>'));
     });
   });
 
@@ -220,6 +226,61 @@ void main() {
     expect(await api.methods(), contains('d.load_date'));
   });
 
+  group('add', () {
+    test('a magnet with a label carries d.custom1.set', () async {
+      final r = _build(<String>[_ok]);
+      await r.api.addUrl('magnet:?xt=urn:btih:abc', label: 'Linux ISOs', directory: '/d');
+      expect(r.rpc.methods, <String>['load.start_verbose']);
+      expect(r.rpc.sent.single, contains('d.directory.set="/d"'));
+      expect(r.rpc.sent.single, contains('d.custom1.set="Linux%20ISOs"'));
+    });
+
+    test('no label adds no command', () async {
+      final r = _build(<String>[_ok]);
+      await r.api.addUrl('magnet:?xt=urn:btih:abc', label: '  ');
+      expect(r.rpc.sent.single, isNot(contains('d.custom1.set')));
+    });
+
+    test('addFile carries the label too', () async {
+      final r = _build(<String>[_ok]);
+      await r.api.addFile(Uint8List.fromList(<int>[1, 2, 3]), start: false, label: 'iso');
+      expect(r.rpc.methods, <String>['load.raw_verbose']);
+      expect(r.rpc.sent.single, contains('d.custom1.set="iso"'));
+    });
+
+    test('quotes and backslashes in the folder are escaped for rTorrent', () async {
+      final r = _build(<String>[_ok]);
+      await r.api.addUrl('magnet:?xt=urn:btih:abc', directory: r'/data/a "b"\c');
+      expect(r.rpc.sent.single, contains(r'd.directory.set="/data/a \"b\"\\c"'));
+    });
+
+    test('defaultDirectory reads directory.default', () async {
+      final r = _build(<String>[_str('/downloads/temp/')]);
+      expect(await r.api.defaultDirectory(), '/downloads/temp/');
+      expect(r.rpc.methods, <String>['directory.default']);
+    });
+  });
+
+  group('trackers', () {
+    test('addTracker inserts in the given tier', () async {
+      final r = _build(<String>[_ok]);
+      await r.api.addTracker(_hash, ' udp://t.example:6969 ', 3);
+      expect(r.rpc.methods, <String>['d.tracker.insert']);
+      expect(r.rpc.sent.single, contains('<string>3</string>'));
+      expect(r.rpc.sent.single, contains('<string>udp://t.example:6969</string>'));
+    });
+
+    test('setTrackerEnabled targets HASH:tN', () async {
+      final r = _build(<String>[_ok, _ok]);
+      await r.api.setTrackerEnabled(_hash, 2, enabled: false);
+      await r.api.setTrackerEnabled(_hash, 2, enabled: true);
+      expect(r.rpc.methods, <String>['t.is_enabled.set', 't.is_enabled.set']);
+      expect(r.rpc.sent[0], contains('<string>$_hash:t2</string>'));
+      expect(r.rpc.sent[0], matches(RegExp(r'<(i4|i8|int)>0</(i4|i8|int)>')));
+      expect(r.rpc.sent[1], matches(RegExp(r'<(i4|i8|int)>1</(i4|i8|int)>')));
+    });
+  });
+
   group('batch', () {
     test('startAll sends one system.multicall with d.start per hash', () async {
       final r = _build(<String>[_multicallOk(2)]);
@@ -245,6 +306,12 @@ void main() {
         await call(r.api, <String>['A']);
         expect(r.rpc.sent.single, contains('<string>$method</string>'), reason: method);
       }
+    });
+
+    test('setLabelAll encodes like ruTorrent', () async {
+      final r = _build(<String>[_multicallOk(2)]);
+      await r.api.setLabelAll(<String>['A', 'B'], 'Linux ISOs');
+      expect('<string>Linux%20ISOs</string>'.allMatches(r.rpc.sent.single).length, 2);
     });
 
     test('setLabelAll sends the trimmed label for every hash', () async {

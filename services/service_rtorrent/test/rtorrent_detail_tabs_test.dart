@@ -307,7 +307,7 @@ void main() {
   group('Trackers', () {
     Future<void> pumpTracker(WidgetTester tester, RtorrentTracker t) => pumpRt(
           tester,
-          _wrap(RtorrentTrackersTab(detail: RtorrentDetail(trackers: <RtorrentTracker>[t]), now: _now)),
+          _wrap(RtorrentTrackersTab(instance: rtInstance, hash: 'HASH', detail: RtorrentDetail(trackers: <RtorrentTracker>[t]), now: _now)),
         );
 
     testWidgets('a working tracker shows seeds, leechers and last announce',
@@ -333,6 +333,174 @@ void main() {
       expect(find.textContaining('Failing'), findsOneWidget);
     });
 
+    RtorrentDetail three() => const RtorrentDetail(
+          trackers: <RtorrentTracker>[
+            RtorrentTracker(url: 'http://a/announce', isEnabled: true),
+            RtorrentTracker(url: 'udp://b:6969', group: 1, isEnabled: true),
+            RtorrentTracker(url: 'dht://', group: 2),
+          ],
+        );
+
+    Future<HttpClientAdapter> pumpEditable(
+      WidgetTester tester,
+      HttpClientAdapter rpc, {
+      RtorrentDetail? detail,
+    }) async {
+      final Dio dio = Dio(BaseOptions(baseUrl: 'http://host:8000/'))..httpClientAdapter = rpc;
+      await pumpRt(
+        tester,
+        _wrap(
+          RtorrentTrackersTab(
+            instance: rtInstance,
+            hash: 'HASH',
+            detail: detail ?? three(),
+            now: _now,
+          ),
+        ),
+        overrides: <Override>[
+          rtorrentApiProvider(rtInstance).overrideWith((Ref ref) async => RtorrentApi(dio)),
+        ],
+      );
+      return rpc;
+    }
+
+    testWidgets('each tracker has a switch showing whether it is enabled',
+        (WidgetTester tester) async {
+      await pumpEditable(tester, _Recorder());
+      final List<bool> values = <bool>[
+        for (final Switch sw in tester.widgetList<Switch>(find.byType(Switch))) sw.value,
+      ];
+      expect(values, <bool>[true, true, false]);
+    });
+
+    testWidgets('turning a tracker off sends t.is_enabled.set for its index',
+        (WidgetTester tester) async {
+      final _Recorder rec = _Recorder();
+      await pumpEditable(tester, rec);
+      await tester.tap(find.byType(Switch).at(1));
+      await tester.pumpAndSettle();
+      expect(rec.sent.single, contains('t.is_enabled.set'));
+      expect(rec.sent.single, contains('<string>HASH:t1</string>'));
+      expect(rec.sent.single, matches(RegExp(r'<(i4|i8|int)>0</(i4|i8|int)>')));
+    });
+
+    testWidgets('a switch keeps the asked value until the server says otherwise',
+        (WidgetTester tester) async {
+      final ValueNotifier<RtorrentDetail> detail = ValueNotifier<RtorrentDetail>(three());
+      addTearDown(detail.dispose);
+      final Dio dio = Dio(BaseOptions(baseUrl: 'http://host:8000/'))..httpClientAdapter = _Recorder();
+      await pumpRt(
+        tester,
+        _wrap(
+          ValueListenableBuilder<RtorrentDetail>(
+            valueListenable: detail,
+            builder: (BuildContext context, RtorrentDetail d, Widget? _) => RtorrentTrackersTab(
+              instance: rtInstance,
+              hash: 'HASH',
+              detail: d,
+              now: _now,
+            ),
+          ),
+        ),
+        overrides: <Override>[
+          rtorrentApiProvider(rtInstance).overrideWith((Ref ref) async => RtorrentApi(dio)),
+        ],
+      );
+      bool first() => tester.widget<Switch>(find.byType(Switch).first).value;
+      await tester.tap(find.byType(Switch).first);
+      await tester.pumpAndSettle();
+      // The call went through, but the refreshed list has not arrived yet.
+      expect(first(), isFalse);
+      // A fresh list arrives that still has it on (another client turned it
+      // back on): the switch follows the server now.
+      detail.value = const RtorrentDetail(
+        trackers: <RtorrentTracker>[
+          RtorrentTracker(url: 'http://a/announce', isEnabled: true, seeds: 4),
+          RtorrentTracker(url: 'udp://b:6969', group: 1, isEnabled: true),
+          RtorrentTracker(url: 'dht://', group: 2),
+        ],
+      );
+      await tester.pump();
+      expect(first(), isTrue);
+      expect(tester.widget<Switch>(find.byType(Switch).first).onChanged, isNotNull);
+    });
+
+    testWidgets("a failed toggle shows the error and keeps the server's state",
+        (WidgetTester tester) async {
+      await pumpEditable(tester, _Faulting());
+      await tester.tap(find.byType(Switch).first);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Could not update:'), findsOneWidget);
+      expect(tester.widget<Switch>(find.byType(Switch).first).value, isTrue);
+    });
+
+    testWidgets('Add tracker refuses a URL that is not http, https or udp',
+        (WidgetTester tester) async {
+      final _Recorder rec = _Recorder();
+      await pumpEditable(tester, rec);
+      await tester.tap(find.text('Add tracker'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.widgetWithText(TextField, 'Tracker URL'), 'ftp://x');
+      await tester.tap(find.widgetWithText(FilledButton, 'Add'));
+      await tester.pumpAndSettle();
+      expect(find.text('Use an http, https or udp tracker URL.'), findsOneWidget);
+      expect(rec.sent, isEmpty);
+    });
+
+    testWidgets('a new tracker goes one tier after the highest', (WidgetTester tester) async {
+      final _Recorder rec = _Recorder();
+      await pumpEditable(tester, rec);
+      await tester.tap(find.text('Add tracker'));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Tracker URL'),
+        'https://new.example/announce',
+      );
+      await tester.tap(find.widgetWithText(FilledButton, 'Add'));
+      await tester.pumpAndSettle();
+      expect(rec.sent.single, contains('d.tracker.insert'));
+      expect(rec.sent.single, contains('<string>3</string>'));
+      expect(rec.sent.single, contains('<string>https://new.example/announce</string>'));
+    });
+
+    testWidgets('a new tracker never goes past tier 32, the last rTorrent allows',
+        (WidgetTester tester) async {
+      final _Recorder rec = _Recorder();
+      await pumpEditable(
+        tester,
+        rec,
+        detail: const RtorrentDetail(
+          trackers: <RtorrentTracker>[RtorrentTracker(url: 'http://a/announce', group: 32)],
+        ),
+      );
+      await tester.tap(find.text('Add tracker'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.widgetWithText(TextField, 'Tracker URL'), 'https://n.example/a');
+      await tester.tap(find.widgetWithText(FilledButton, 'Add'));
+      await tester.pumpAndSettle();
+      expect(rec.sent.single, contains('<string>32</string>'));
+    });
+
+    testWidgets('an empty list still offers Add tracker', (WidgetTester tester) async {
+      await pumpEditable(tester, _Recorder(), detail: const RtorrentDetail());
+      expect(find.text('No trackers'), findsOneWidget);
+      expect(find.text('Add tracker'), findsOneWidget);
+    });
+
+    testWidgets('the tab fits a small phone at large text', (WidgetTester tester) async {
+      final Dio dio = Dio(BaseOptions(baseUrl: 'http://host:8000/'))..httpClientAdapter = _Recorder();
+      await pumpRt(
+        tester,
+        _wrap(RtorrentTrackersTab(instance: rtInstance, hash: 'HASH', detail: three(), now: _now)),
+        overrides: <Override>[
+          rtorrentApiProvider(rtInstance).overrideWith((Ref ref) async => RtorrentApi(dio)),
+        ],
+        size: const Size(360, 780),
+        textScale: 2,
+      );
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets('a disabled tracker says Disabled', (WidgetTester tester) async {
       await pumpTracker(tester, const RtorrentTracker(url: 'u'));
       expect(find.textContaining('Disabled'), findsOneWidget);
@@ -352,6 +520,8 @@ void main() {
         detail: RtorrentDetail(peers: <RtorrentPeer>[RtorrentPeer(address: long, client: long)]),
       ),
       RtorrentTrackersTab(
+        instance: rtInstance,
+        hash: 'HASH',
         detail: RtorrentDetail(trackers: <RtorrentTracker>[RtorrentTracker(url: 'http://$long')]),
         now: _now,
       ),
@@ -423,3 +593,26 @@ void main() {
     expect(find.textContaining('Could not update'), findsNothing);
   });
 }
+
+/// Answers every call with an XML-RPC fault.
+class _Faulting implements HttpClientAdapter {
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<Uint8List>? requestStream,
+    Future<void>? cancelFuture,
+  ) async =>
+      ResponseBody.fromBytes(
+        utf8.encode(
+          '<?xml version="1.0"?><methodResponse><fault><value><struct>'
+          '<member><name>faultCode</name><value><i4>-500</i4></value></member>'
+          '<member><name>faultString</name><value><string>nope</string></value></member>'
+          '</struct></value></fault></methodResponse>',
+        ),
+        200,
+      );
+
+  @override
+  void close({bool force = false}) {}
+}
+

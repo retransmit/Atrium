@@ -251,7 +251,7 @@ class RtorrentApi {
   /// Writes the label where ruTorrent keeps it, so both UIs agree. An empty
   /// label clears it.
   Future<void> setLabel(String hash, String label) =>
-      _call('d.custom1.set', <Object?>[hash, label.trim()]);
+      _call('d.custom1.set', <Object?>[hash, rtorrentEncodeLabel(label)]);
 
   /// The folder the torrent's content sits in, as a person thinks of it.
   ///
@@ -312,13 +312,14 @@ class RtorrentApi {
     String urlOrMagnet, {
     bool start = true,
     String? directory,
+    String? label,
   }) async {
     final String value = urlOrMagnet.trim();
     if (!value.startsWith('http://') && !value.startsWith('https://')) {
       await _call(start ? 'load.start_verbose' : 'load.verbose', <Object?>[
         '',
         value,
-        ..._directoryCommands(directory),
+        ..._loadCommands(directory, label),
       ]);
       return;
     }
@@ -342,7 +343,7 @@ class RtorrentApi {
         status: 0,
       );
     }
-    await addFile(bytes, start: start, directory: directory);
+    await addFile(bytes, start: start, directory: directory, label: label);
   }
 
   /// Adds a torrent from raw `.torrent` bytes, sent as XML-RPC base64.
@@ -350,17 +351,46 @@ class RtorrentApi {
     Uint8List bytes, {
     bool start = true,
     String? directory,
+    String? label,
   }) =>
       _call(start ? 'load.raw_start_verbose' : 'load.raw_verbose', <Object?>[
         '',
         bytes,
-        ..._directoryCommands(directory),
+        ..._loadCommands(directory, label),
       ]);
 
-  List<String> _directoryCommands(String? directory) {
+  /// Commands run on the new torrent as it is loaded: its folder, and its
+  /// label (encoded the way ruTorrent stores it, so it never needs quoting).
+  List<String> _loadCommands(String? directory, String? label) {
     final String dir = directory?.trim() ?? '';
-    return dir.isEmpty ? const <String>[] : <String>['d.directory.set="$dir"'];
+    final String lbl = label?.trim() ?? '';
+    return <String>[
+      // rTorrent reads backslash as an escape even inside quotes, so both
+      // it and the quote are escaped; the label needs none, being encoded.
+      if (dir.isNotEmpty)
+        'd.directory.set="${dir.replaceAll(r'\', r'\\').replaceAll('"', r'\"')}"',
+      if (lbl.isNotEmpty) 'd.custom1.set="${rtorrentEncodeLabel(lbl)}"',
+    ];
   }
+
+  /// The folder rTorrent downloads to when no folder is given.
+  Future<String> defaultDirectory() async =>
+      '${await _call('directory.default', const <Object?>[])}';
+
+  // -------------------------------------------------------------- trackers
+
+  /// Adds [url] as a tracker in tier [group]. rTorrent has no way to remove
+  /// one again, only to switch it off.
+  Future<void> addTracker(String hash, String url, int group) =>
+      _call('d.tracker.insert', <Object?>[hash, '$group', url.trim()]);
+
+  /// Switches the tracker at [index] of the torrent's list on or off.
+  Future<void> setTrackerEnabled(
+    String hash,
+    int index, {
+    required bool enabled,
+  }) =>
+      _call('t.is_enabled.set', <Object?>['$hash:t$index', if (enabled) 1 else 0]);
 
   // ------------------------------------------------------------------ misc
 
@@ -394,7 +424,7 @@ class RtorrentApi {
 
   /// Gives every torrent in [hashes] the same label; empty clears it.
   Future<void> setLabelAll(List<String> hashes, String label) =>
-      _each('d.custom1.set', hashes, <Object?>[label.trim()]);
+      _each('d.custom1.set', hashes, <Object?>[rtorrentEncodeLabel(label)]);
 
   /// Runs [method] once per hash as one `system.multicall`. rTorrent answers
   /// with one entry per call, a fault struct where a call failed, so this
