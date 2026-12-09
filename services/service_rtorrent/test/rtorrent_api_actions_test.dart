@@ -226,6 +226,55 @@ void main() {
     expect(await api.methods(), contains('d.load_date'));
   });
 
+  group('add', () {
+    test('a magnet with a label carries d.custom1.set', () async {
+      final r = _build(<String>[_ok]);
+      await r.api.addUrl('magnet:?xt=urn:btih:abc', label: 'Linux ISOs', directory: '/d');
+      expect(r.rpc.methods, <String>['load.start_verbose']);
+      expect(r.rpc.sent.single, contains('d.directory.set="/d"'));
+      expect(r.rpc.sent.single, contains('d.custom1.set="Linux%20ISOs"'));
+    });
+
+    test('no label adds no command', () async {
+      final r = _build(<String>[_ok]);
+      await r.api.addUrl('magnet:?xt=urn:btih:abc', label: '  ');
+      expect(r.rpc.sent.single, isNot(contains('d.custom1.set')));
+    });
+
+    test('addFile carries the label too', () async {
+      final r = _build(<String>[_ok]);
+      await r.api.addFile(Uint8List.fromList(<int>[1, 2, 3]), start: false, label: 'iso');
+      expect(r.rpc.methods, <String>['load.raw_verbose']);
+      expect(r.rpc.sent.single, contains('d.custom1.set="iso"'));
+    });
+
+    test('defaultDirectory reads directory.default', () async {
+      final r = _build(<String>[_str('/downloads/temp/')]);
+      expect(await r.api.defaultDirectory(), '/downloads/temp/');
+      expect(r.rpc.methods, <String>['directory.default']);
+    });
+  });
+
+  group('trackers', () {
+    test('addTracker inserts in the given tier', () async {
+      final r = _build(<String>[_ok]);
+      await r.api.addTracker(_hash, ' udp://t.example:6969 ', 3);
+      expect(r.rpc.methods, <String>['d.tracker.insert']);
+      expect(r.rpc.sent.single, contains('<string>3</string>'));
+      expect(r.rpc.sent.single, contains('<string>udp://t.example:6969</string>'));
+    });
+
+    test('setTrackerEnabled targets HASH:tN', () async {
+      final r = _build(<String>[_ok, _ok]);
+      await r.api.setTrackerEnabled(_hash, 2, enabled: false);
+      await r.api.setTrackerEnabled(_hash, 2, enabled: true);
+      expect(r.rpc.methods, <String>['t.is_enabled.set', 't.is_enabled.set']);
+      expect(r.rpc.sent[0], contains('<string>$_hash:t2</string>'));
+      expect(r.rpc.sent[0], matches(RegExp(r'<(i4|i8|int)>0</(i4|i8|int)>')));
+      expect(r.rpc.sent[1], matches(RegExp(r'<(i4|i8|int)>1</(i4|i8|int)>')));
+    });
+  });
+
   group('batch', () {
     test('startAll sends one system.multicall with d.start per hash', () async {
       final r = _build(<String>[_multicallOk(2)]);

@@ -312,13 +312,14 @@ class RtorrentApi {
     String urlOrMagnet, {
     bool start = true,
     String? directory,
+    String? label,
   }) async {
     final String value = urlOrMagnet.trim();
     if (!value.startsWith('http://') && !value.startsWith('https://')) {
       await _call(start ? 'load.start_verbose' : 'load.verbose', <Object?>[
         '',
         value,
-        ..._directoryCommands(directory),
+        ..._loadCommands(directory, label),
       ]);
       return;
     }
@@ -342,7 +343,7 @@ class RtorrentApi {
         status: 0,
       );
     }
-    await addFile(bytes, start: start, directory: directory);
+    await addFile(bytes, start: start, directory: directory, label: label);
   }
 
   /// Adds a torrent from raw `.torrent` bytes, sent as XML-RPC base64.
@@ -350,17 +351,43 @@ class RtorrentApi {
     Uint8List bytes, {
     bool start = true,
     String? directory,
+    String? label,
   }) =>
       _call(start ? 'load.raw_start_verbose' : 'load.raw_verbose', <Object?>[
         '',
         bytes,
-        ..._directoryCommands(directory),
+        ..._loadCommands(directory, label),
       ]);
 
-  List<String> _directoryCommands(String? directory) {
+  /// Commands run on the new torrent as it is loaded: its folder, and its
+  /// label (encoded the way ruTorrent stores it, so it never needs quoting).
+  List<String> _loadCommands(String? directory, String? label) {
     final String dir = directory?.trim() ?? '';
-    return dir.isEmpty ? const <String>[] : <String>['d.directory.set="$dir"'];
+    final String lbl = label?.trim() ?? '';
+    return <String>[
+      if (dir.isNotEmpty) 'd.directory.set="$dir"',
+      if (lbl.isNotEmpty) 'd.custom1.set="${rtorrentEncodeLabel(lbl)}"',
+    ];
   }
+
+  /// The folder rTorrent downloads to when no folder is given.
+  Future<String> defaultDirectory() async =>
+      '${await _call('directory.default', const <Object?>[])}';
+
+  // -------------------------------------------------------------- trackers
+
+  /// Adds [url] as a tracker in tier [group]. rTorrent has no way to remove
+  /// one again, only to switch it off.
+  Future<void> addTracker(String hash, String url, int group) =>
+      _call('d.tracker.insert', <Object?>[hash, '$group', url.trim()]);
+
+  /// Switches the tracker at [index] of the torrent's list on or off.
+  Future<void> setTrackerEnabled(
+    String hash,
+    int index, {
+    required bool enabled,
+  }) =>
+      _call('t.is_enabled.set', <Object?>['$hash:t$index', if (enabled) 1 else 0]);
 
   // ------------------------------------------------------------------ misc
 
