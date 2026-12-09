@@ -1,7 +1,10 @@
 import 'dart:async';
+import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:core_models/core_models.dart';
 import 'package:core_ui/core_ui.dart';
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
@@ -514,5 +517,139 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   });
+
+  group('bulk actions', () {
+    String okItem() => '<value><array><data><value><i8>0</i8></value></data></array></value>';
+    const String faultItem = '<value><struct>'
+        '<member><name>faultCode</name><value><i4>-501</i4></value></member>'
+        '<member><name>faultString</name><value><string>Could not find info-hash.</string></value></member>'
+        '</struct></value>';
+    String multicall(List<String> items) => '<?xml version="1.0"?><methodResponse><params>'
+        '<param><value><array><data>${items.join()}</data></array></value></param>'
+        '</params></methodResponse>';
+
+    List<RtorrentTorrent> three() => <RtorrentTorrent>[
+          rtSeeding(name: 'deb', label: 'linux').copyWith(hash: 'a'),
+          rtSeeding(name: 'arch', label: 'linux').copyWith(hash: 'b'),
+          rtSeeding(name: 'kali', label: 'security').copyWith(hash: 'c'),
+        ];
+
+    Future<(ProviderContainer, _Answer)> pumpBulk(WidgetTester tester, String answer) async {
+      final _Answer rpc = _Answer(answer);
+      final Dio dio = Dio(BaseOptions(baseUrl: 'http://host:8000/'))..httpClientAdapter = rpc;
+      final ProviderContainer c = await pumpRt(
+        tester,
+        const RtorrentHome(instance: rtInstance),
+        overrides: <Override>[
+          rtorrentRawTorrentsProvider(rtInstance).overrideWith((Ref ref) async => three()),
+          rtorrentGlobalProvider(rtInstance)
+              .overrideWith((Ref ref) async => const RtorrentGlobal()),
+          rtorrentApiProvider(rtInstance).overrideWith((Ref ref) async => RtorrentApi(dio)),
+        ],
+      );
+      return (c, rpc);
+    }
+
+    Future<void> select(WidgetTester tester, List<String> names) async {
+      await tester.longPress(find.text(names.first));
+      await tester.pump();
+      for (final String n in names.skip(1)) {
+        await tester.tap(find.text(n));
+        await tester.pump();
+      }
+    }
+
+    testWidgets('Stop sends d.stop for every selected torrent', (WidgetTester tester) async {
+      final (ProviderContainer c, _Answer rpc) =
+          await pumpBulk(tester, multicall(<String>[okItem(), okItem()]));
+      await select(tester, <String>['deb', 'arch']);
+      await tester.tap(find.text('Stop'));
+      await tester.pumpAndSettle();
+      expect(rpc.sent, hasLength(1));
+      expect(rpc.sent.single, contains('system.multicall'));
+      expect('<string>d.stop</string>'.allMatches(rpc.sent.single).length, 2);
+      expect(rpc.sent.single, contains('<string>a</string>'));
+      expect(rpc.sent.single, contains('<string>b</string>'));
+      expect(c.read(rtorrentSelectionProvider(rtInstance)), isEmpty);
+    });
+
+    testWidgets('actions apply to every selected torrent', (WidgetTester tester) async {
+      final (ProviderContainer c, _Answer rpc) =
+          await pumpBulk(tester, multicall(<String>[okItem(), okItem()]));
+      await select(tester, <String>['deb', 'kali']);
+      // A filter now hides kali; it stays selected and is still acted on.
+      c.read(rtorrentFilterProvider(rtInstance).notifier).state =
+          const RtorrentFilter(label: 'linux');
+      await tester.pump();
+      await tester.pump();
+      expect(find.text('kali'), findsNothing);
+      expect(find.text('2 selected'), findsOneWidget);
+      await tester.tap(find.text('Recheck'));
+      await tester.pumpAndSettle();
+      expect('<string>d.check_hash</string>'.allMatches(rpc.sent.single).length, 2);
+      expect(rpc.sent.single, contains('<string>c</string>'));
+    });
+
+    testWidgets('Remove asks first and sends nothing on Cancel', (WidgetTester tester) async {
+      final (ProviderContainer c, _Answer rpc) =
+          await pumpBulk(tester, multicall(<String>[okItem()]));
+      await select(tester, <String>['deb']);
+      await tester.tap(find.text('Remove'));
+      await tester.pumpAndSettle();
+      expect(find.text('Remove torrent'), findsOneWidget);
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      expect(rpc.sent, isEmpty);
+      expect(c.read(rtorrentSelectionProvider(rtInstance)), <String>{'a'});
+    });
+
+    testWidgets('Label sets the picked label on every selected torrent',
+        (WidgetTester tester) async {
+      final (ProviderContainer _, _Answer rpc) =
+          await pumpBulk(tester, multicall(<String>[okItem(), okItem()]));
+      await select(tester, <String>['deb', 'kali']);
+      await tester.tap(find.text('Label'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(ChoiceChip, 'security'));
+      await tester.pump();
+      await tester.tap(find.text('Save'));
+      await tester.pumpAndSettle();
+      expect('<string>d.custom1.set</string>'.allMatches(rpc.sent.single).length, 2);
+      expect('<string>security</string>'.allMatches(rpc.sent.single).length, 2);
+    });
+
+    testWidgets('a partial failure says how many failed', (WidgetTester tester) async {
+      final (ProviderContainer _, _Answer rpc) = await pumpBulk(
+        tester,
+        multicall(<String>[okItem(), faultItem, okItem()]),
+      );
+      await select(tester, <String>['deb', 'arch', 'kali']);
+      await tester.tap(find.text('Start'));
+      await tester.pumpAndSettle();
+      expect(rpc.sent, hasLength(1));
+      expect(find.text('1 of 3 failed: Could not find info-hash.'), findsOneWidget);
+    });
+  });
+}
+
+/// Answers every XML-RPC call with the same body and records what was sent.
+class _Answer implements HttpClientAdapter {
+  _Answer(this.body);
+
+  final String body;
+  final List<String> sent = <String>[];
+
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<Uint8List>? requestStream,
+    Future<void>? cancelFuture,
+  ) async {
+    sent.add(options.data as String);
+    return ResponseBody.fromBytes(utf8.encode(body), 200);
+  }
+
+  @override
+  void close({bool force = false}) {}
 }
 

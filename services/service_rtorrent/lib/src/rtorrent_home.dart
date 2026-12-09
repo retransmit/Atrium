@@ -9,6 +9,7 @@ import 'models/rtorrent_torrent.dart';
 import 'rtorrent_actions.dart';
 import 'rtorrent_add_sheet.dart';
 import 'rtorrent_api.dart';
+import 'rtorrent_bulk_actions.dart';
 import 'rtorrent_detail_screen.dart';
 import 'rtorrent_filter_row.dart';
 import 'rtorrent_providers.dart';
@@ -232,7 +233,15 @@ class _RtorrentHomeState extends ConsumerState<RtorrentHome> {
           await ref.read(rtorrentApiProvider(widget.instance).future);
       await action(api);
     } catch (e) {
-      messenger.showSnackBar(SnackBar(content: Text('Action failed: $e')));
+      // A batch says how many of its calls failed; anything else is one
+      // failure.
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(
+            e is RtorrentBatchException ? '$e' : 'Action failed: $e',
+          ),
+        ),
+      );
     } finally {
       if (mounted) _refresh();
     }
@@ -245,6 +254,37 @@ class _RtorrentHomeState extends ConsumerState<RtorrentHome> {
     final List<String> hashes = _selected.toList();
     await _run((RtorrentApi api) => action(api, hashes));
     if (mounted) _clearSelection();
+  }
+
+  /// The selected torrents, read from the whole list so ones a filter hides
+  /// are included.
+  List<RtorrentTorrent> _selectedTorrents() {
+    final Set<String> picked = _selected;
+    return <RtorrentTorrent>[
+      for (final RtorrentTorrent t
+          in ref.read(rtorrentRawTorrentsProvider(widget.instance)).value ??
+              const <RtorrentTorrent>[])
+        if (picked.contains(t.hash)) t,
+    ];
+  }
+
+  Future<void> _bulkLabel() async {
+    final List<RtorrentTorrent> all =
+        ref.read(rtorrentRawTorrentsProvider(widget.instance)).value ??
+            const <RtorrentTorrent>[];
+    final String? label = await pickRtorrentLabelForMany(
+      context,
+      _selectedTorrents(),
+      rtorrentLabels(all),
+    );
+    if (label == null || !mounted) return;
+    await _bulk((RtorrentApi api, List<String> h) => api.setLabelAll(h, label));
+  }
+
+  Future<void> _bulkRemove() async {
+    if (!await confirmRtorrentRemoveMany(context, _selectedTorrents())) return;
+    if (!mounted) return;
+    await _bulk((RtorrentApi api, List<String> h) => api.eraseAll(h));
   }
 
   Future<void> _confirmRemove(RtorrentTorrent t) async {
@@ -312,8 +352,8 @@ class _RtorrentHomeState extends ConsumerState<RtorrentHome> {
                 onStop: () => _bulk((RtorrentApi api, List<String> h) => api.stopAll(h)),
                 onRecheck: () =>
                     _bulk((RtorrentApi api, List<String> h) => api.recheckAll(h)),
-                onLabel: () {},
-                onRemove: () {},
+                onLabel: _bulkLabel,
+                onRemove: _bulkRemove,
               )
             : null,
         body: EasyRefresh(
