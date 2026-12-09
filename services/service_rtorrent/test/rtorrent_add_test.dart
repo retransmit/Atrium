@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -14,11 +15,14 @@ import 'support/rt_harness.dart';
 
 /// Records what was asked of it and answers with a canned body.
 class _FakeAdapter implements HttpClientAdapter {
-  _FakeAdapter(this.body, {this.status = 200});
+  _FakeAdapter(this.body, {this.status = 200, this.gate});
 
   final List<RequestOptions> requests = <RequestOptions>[];
   final List<int> body;
   final int status;
+
+  /// When set, every answer waits for it.
+  final Future<void>? gate;
 
   @override
   Future<ResponseBody> fetch(
@@ -27,6 +31,7 @@ class _FakeAdapter implements HttpClientAdapter {
     Future<void>? cancelFuture,
   ) async {
     requests.add(options);
+    if (gate != null) await gate;
     return ResponseBody.fromBytes(body, status);
   }
 
@@ -200,19 +205,42 @@ void main() {
       List<TorrentFileArg>? files,
       Size size = const Size(412, 915),
       double textScale = 1,
+      Future<void>? gate,
+      bool stacked = false,
     }) async {
-      final _FakeAdapter rpc = _FakeAdapter(utf8.encode(_okResponse));
+      final _FakeAdapter rpc = _FakeAdapter(utf8.encode(_okResponse), gate: gate);
       final Dio dio = Dio(BaseOptions(baseUrl: 'http://host:8000/'))..httpClientAdapter = rpc;
       await pumpRt(
         tester,
-        Scaffold(
-          body: Builder(
-            builder: (BuildContext context) => TextButton(
-              onPressed: () => showRtorrentAddSheet(context, rtInstance, initialFiles: files),
-              child: const Text('open'),
-            ),
-          ),
-        ),
+        // Stacked: the screen with the button sits on a base screen, as the
+        // rTorrent screen sits on the dashboard in the app.
+        stacked
+            ? Scaffold(
+                body: Builder(
+                  builder: (BuildContext context) => TextButton(
+                    onPressed: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (BuildContext context) => Scaffold(
+                          body: TextButton(
+                            onPressed: () =>
+                                showRtorrentAddSheet(context, rtInstance, initialFiles: files),
+                            child: const Text('open'),
+                          ),
+                        ),
+                      ),
+                    ),
+                    child: const Text('base'),
+                  ),
+                ),
+              )
+            : Scaffold(
+                body: Builder(
+                  builder: (BuildContext context) => TextButton(
+                    onPressed: () => showRtorrentAddSheet(context, rtInstance, initialFiles: files),
+                    child: const Text('open'),
+                  ),
+                ),
+              ),
         overrides: <Override>[
           ...rtOverrides(
             torrents: <RtorrentTorrent>[
@@ -228,6 +256,10 @@ void main() {
       );
       // Load the list the chips come from before the sheet reads it.
       await tester.pump();
+      if (stacked) {
+        await tester.tap(find.text('base'));
+        await tester.pumpAndSettle();
+      }
       await tester.tap(find.text('open'));
       await tester.pumpAndSettle();
       return rpc;
@@ -286,6 +318,29 @@ void main() {
       for (final String body in loads) {
         expect(body, contains('d.custom1.set="ISOs"'));
       }
+    });
+
+    testWidgets('closing the sheet while an add is on its way leaves the screen alone',
+        (WidgetTester tester) async {
+      final Completer<void> gate = Completer<void>();
+      await openSheet(tester, gate: gate.future, stacked: true);
+      await tester.enterText(find.byType(TextField).first, 'magnet:?xt=urn:btih:abc');
+      await tester.ensureVisible(find.widgetWithText(FilledButton, 'Add'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, 'Add'));
+      await tester.pump();
+      // The user swipes the sheet away before rTorrent answers.
+      Navigator.of(tester.element(find.text('Add torrent'))).pop();
+      await tester.pumpAndSettle();
+      expect(find.text('Add torrent'), findsNothing);
+      gate.complete();
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      // The screen under the sheet is still there.
+      expect(find.text('open'), findsOneWidget);
+      // rTorrent took the torrent; saying it failed would be wrong.
+      expect(find.textContaining('Add failed'), findsNothing);
+      expect(find.text('Sent to rTorrent'), findsOneWidget);
     });
 
     testWidgets('the sheet fits a small phone at large text', (WidgetTester tester) async {

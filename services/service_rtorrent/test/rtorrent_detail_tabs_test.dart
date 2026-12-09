@@ -384,6 +384,47 @@ void main() {
       expect(rec.sent.single, matches(RegExp(r'<(i4|i8|int)>0</(i4|i8|int)>')));
     });
 
+    testWidgets('a switch keeps the asked value until the server says otherwise',
+        (WidgetTester tester) async {
+      final ValueNotifier<RtorrentDetail> detail = ValueNotifier<RtorrentDetail>(three());
+      addTearDown(detail.dispose);
+      final Dio dio = Dio(BaseOptions(baseUrl: 'http://host:8000/'))..httpClientAdapter = _Recorder();
+      await pumpRt(
+        tester,
+        _wrap(
+          ValueListenableBuilder<RtorrentDetail>(
+            valueListenable: detail,
+            builder: (BuildContext context, RtorrentDetail d, Widget? _) => RtorrentTrackersTab(
+              instance: rtInstance,
+              hash: 'HASH',
+              detail: d,
+              now: _now,
+            ),
+          ),
+        ),
+        overrides: <Override>[
+          rtorrentApiProvider(rtInstance).overrideWith((Ref ref) async => RtorrentApi(dio)),
+        ],
+      );
+      bool first() => tester.widget<Switch>(find.byType(Switch).first).value;
+      await tester.tap(find.byType(Switch).first);
+      await tester.pumpAndSettle();
+      // The call went through, but the refreshed list has not arrived yet.
+      expect(first(), isFalse);
+      // A fresh list arrives that still has it on (another client turned it
+      // back on): the switch follows the server now.
+      detail.value = const RtorrentDetail(
+        trackers: <RtorrentTracker>[
+          RtorrentTracker(url: 'http://a/announce', isEnabled: true, seeds: 4),
+          RtorrentTracker(url: 'udp://b:6969', group: 1, isEnabled: true),
+          RtorrentTracker(url: 'dht://', group: 2),
+        ],
+      );
+      await tester.pump();
+      expect(first(), isTrue);
+      expect(tester.widget<Switch>(find.byType(Switch).first).onChanged, isNotNull);
+    });
+
     testWidgets("a failed toggle shows the error and keeps the server's state",
         (WidgetTester tester) async {
       await pumpEditable(tester, _Faulting());

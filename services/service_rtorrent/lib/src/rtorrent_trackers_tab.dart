@@ -41,10 +41,21 @@ class RtorrentTrackersTab extends ConsumerStatefulWidget {
 }
 
 class _RtorrentTrackersTabState extends ConsumerState<RtorrentTrackersTab> {
-  /// Switches the user flipped whose call has not come back, by index, with
-  /// the value asked for. The switch shows that value until the server's
-  /// answer replaces it.
+  /// Switches the user flipped, by index, with the value asked for. A switch
+  /// shows that value until a fresh tracker list arrives, so it does not
+  /// flip back while the list is being fetched again.
   final Map<int, bool> _pending = <int, bool>{};
+
+  /// Switches whose call is still out; they cannot be flipped again yet.
+  final Set<int> _inFlight = <int>{};
+
+  @override
+  void didUpdateWidget(RtorrentTrackersTab oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.detail, widget.detail)) {
+      _pending.removeWhere((int i, bool _) => !_inFlight.contains(i));
+    }
+  }
 
   Future<bool> _try(Future<void> Function(RtorrentApi api) action) async {
     final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
@@ -66,12 +77,20 @@ class _RtorrentTrackersTabState extends ConsumerState<RtorrentTrackersTab> {
   }
 
   Future<void> _toggle(int index, bool enabled) async {
-    setState(() => _pending[index] = enabled);
-    await _try(
+    setState(() {
+      _pending[index] = enabled;
+      _inFlight.add(index);
+    });
+    final bool ok = await _try(
       (RtorrentApi api) =>
           api.setTrackerEnabled(widget.hash, index, enabled: enabled),
     );
-    if (mounted) setState(() => _pending.remove(index));
+    if (!mounted) return;
+    setState(() {
+      _inFlight.remove(index);
+      // A refused change goes straight back to what the server has.
+      if (!ok) _pending.remove(index);
+    });
   }
 
   Future<void> _add() async {
@@ -165,9 +184,10 @@ class _RtorrentTrackersTabState extends ConsumerState<RtorrentTrackersTab> {
               label: 'Enable ${t.url}',
               child: Switch(
                 value: pending ?? t.isEnabled,
-                // Held while its call is out, so a slow server cannot make it
-                // flip back and forth.
-                onChanged: pending != null ? null : (bool v) => _toggle(i, v),
+                // Held while its call is out, so a slow server cannot get the
+                // same change twice.
+                onChanged:
+                    _inFlight.contains(i) ? null : (bool v) => _toggle(i, v),
               ),
             ),
           ],
