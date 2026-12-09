@@ -1,6 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:service_rtorrent/service_rtorrent.dart';
 
+import 'support/rt_fixtures.dart';
+
 /// A `d.multicall2` row in [RtorrentTorrent.fields] order. Defaults are values
 /// no test passes explicitly, so a test spelling out a field is saying
 /// something rather than repeating the default.
@@ -435,4 +437,25 @@ void main() {
       expect(rtFmtEta(_t(complete: 1, down: 10)), '-');
     });
   });
+
+  group('ruTorrent labels', () {
+    test('a ruTorrent label is decoded', () {
+      expect(rtTorrent(label: 'Linux%20ISOs').label, 'Linux ISOs');
+    });
+
+    test('a raw label without percent signs reads unchanged', () {
+      expect(rtTorrent(label: 'Linux ISOs').label, 'Linux ISOs');
+    });
+
+    test('a stray percent reads as written', () {
+      expect(rtTorrent(label: '100%').label, '100%');
+    });
+
+    test('encode then decode gives the label back', () {
+      for (final String l in <String>['Linux ISOs', '映画', 'a/b&c', '']) {
+        expect(rtorrentDecodeLabel(rtorrentEncodeLabel(l)), l, reason: l);
+      }
+    });
+  });
 }
+

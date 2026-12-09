@@ -72,7 +72,7 @@ void main() {
       await r.api.setLabel(_hash, '  Linux ISOs ');
       expect(r.rpc.methods, <String>['d.custom1.set']);
       expect(r.rpc.sent.single, contains(_hash));
-      expect(r.rpc.sent.single, contains('<string>Linux ISOs</string>'));
+      expect(r.rpc.sent.single, contains('<string>Linux%20ISOs</string>'));
     });
 
     test('with an empty label clears it', () async {
@@ -84,10 +84,16 @@ void main() {
       );
     });
 
-    test('keeps non-ASCII text', () async {
+    test('keeps non-ASCII text, encoded like ruTorrent', () async {
       final r = _build(<String>[_ok]);
       await r.api.setLabel(_hash, '映画');
-      expect(r.rpc.sent.single, contains('映画'));
+      expect(r.rpc.sent.single, contains('<string>${Uri.encodeComponent('映画')}</string>'));
+    });
+
+    test('setLabel encodes like ruTorrent', () async {
+      final r = _build(<String>[_ok]);
+      await r.api.setLabel(_hash, ' Linux ISOs ');
+      expect(r.rpc.sent.single, contains('<string>Linux%20ISOs</string>'));
     });
   });
 
@@ -245,6 +251,12 @@ void main() {
         await call(r.api, <String>['A']);
         expect(r.rpc.sent.single, contains('<string>$method</string>'), reason: method);
       }
+    });
+
+    test('setLabelAll encodes like ruTorrent', () async {
+      final r = _build(<String>[_multicallOk(2)]);
+      await r.api.setLabelAll(<String>['A', 'B'], 'Linux ISOs');
+      expect('<string>Linux%20ISOs</string>'.allMatches(r.rpc.sent.single).length, 2);
     });
 
     test('setLabelAll sends the trimmed label for every hash', () async {

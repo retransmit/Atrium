@@ -251,7 +251,7 @@ class RtorrentApi {
   /// Writes the label where ruTorrent keeps it, so both UIs agree. An empty
   /// label clears it.
   Future<void> setLabel(String hash, String label) =>
-      _call('d.custom1.set', <Object?>[hash, label.trim()]);
+      _call('d.custom1.set', <Object?>[hash, rtorrentEncodeLabel(label)]);
 
   /// The folder the torrent's content sits in, as a person thinks of it.
   ///
@@ -394,7 +394,7 @@ class RtorrentApi {
 
   /// Gives every torrent in [hashes] the same label; empty clears it.
   Future<void> setLabelAll(List<String> hashes, String label) =>
-      _each('d.custom1.set', hashes, <Object?>[label.trim()]);
+      _each('d.custom1.set', hashes, <Object?>[rtorrentEncodeLabel(label)]);
 
   /// Runs [method] once per hash as one `system.multicall`. rTorrent answers
   /// with one entry per call, a fault struct where a call failed, so this
