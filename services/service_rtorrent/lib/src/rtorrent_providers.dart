@@ -250,6 +250,28 @@ List<RtorrentTorrent> filterRtorrentTorrents(
       .toList();
 }
 
+/// The torrents picked for a bulk action, by hash. Kept like the filter, so
+/// it survives opening a torrent and coming back.
+final rtorrentSelectionProvider =
+    StateProvider.family<Set<String>, Instance>((Ref ref, Instance _) => const <String>{});
+
+/// [selected] without the hashes no longer in [all]. Returns [selected]
+/// itself when nothing went away, so a caller can skip writing it back.
+Set<String> pruneRtorrentSelection(
+  Set<String> selected,
+  List<RtorrentTorrent> all,
+) {
+  final Set<String> present = <String>{for (final RtorrentTorrent t in all) t.hash};
+  if (selected.every(present.contains)) return selected;
+  return <String>{for (final String h in selected) if (present.contains(h)) h};
+}
+
+/// [selected] with [hash] added, or removed if it was there.
+Set<String> toggleRtorrentSelection(Set<String> selected, String hash) =>
+    selected.contains(hash)
+        ? <String>{for (final String h in selected) if (h != hash) h}
+        : <String>{...selected, hash};
+
 /// How many torrents are in each status. Every status is a key, so a menu
 /// built from it lists them all and the counts add up to the whole list.
 Map<RtorrentStatus, int> rtorrentStatusCounts(List<RtorrentTorrent> torrents) {
