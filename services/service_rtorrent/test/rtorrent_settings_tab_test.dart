@@ -144,7 +144,53 @@ void main() {
   testWidgets('slot totals of 0 read Unlimited', (WidgetTester tester) async {
     await _pump(tester);
     await _scrollTo(tester, 'Download slots in total');
+    // The two slot totals; the speed rows are scrolled away by now.
     expect(find.text('Unlimited'), findsNWidgets(2));
+  });
+
+  testWidgets('values sit at the end of their row', (WidgetTester tester) async {
+    await _pump(tester);
+    await _scrollTo(tester, 'Max peers');
+    final Offset title = tester.getCenter(find.text('Max peers'));
+    final Offset value = tester.getCenter(find.text('100'));
+    expect(value.dx, greaterThan(title.dx + 100));
+    expect((value.dy - title.dy).abs(), lessThan(40));
+  });
+
+  testWidgets('a speed limit of 0 reads Unlimited', (WidgetTester tester) async {
+    await _pump(tester);
+    final double row = tester.getCenter(find.text('Download limit')).dy;
+    expect(
+      tester.widgetList<Text>(find.text('Unlimited')).isNotEmpty &&
+          (tester.getCenter(find.text('Unlimited').first).dy - row).abs() < 40,
+      isTrue,
+    );
+  });
+
+  testWidgets('rows say what they control', (WidgetTester tester) async {
+    await _pump(tester);
+    await _scrollTo(tester, 'Max peers');
+    expect(find.text('While downloading'), findsNWidgets(2));
+  });
+
+  testWidgets('a single listen port shows once', (WidgetTester tester) async {
+    await _pump(tester);
+    await _scrollTo(tester, 'Listen port');
+    expect(find.text('50000'), findsOneWidget);
+    expect(find.text('50000-50000'), findsNothing);
+  });
+
+  testWidgets('each section is one rounded group', (WidgetTester tester) async {
+    await _pump(tester);
+    final Finder group = find.ancestor(
+      of: find.text('Download limit'),
+      matching: find.byKey(const ValueKey<String>('rt-settings-group-Speed')),
+    );
+    expect(group, findsOneWidget);
+    expect(
+      find.descendant(of: group, matching: find.text('Upload limit')),
+      findsOneWidget,
+    );
   });
 
   testWidgets('the listen port cannot be edited', (WidgetTester tester) async {

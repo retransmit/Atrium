@@ -367,7 +367,9 @@ class _RtorrentHomeState extends ConsumerState<RtorrentHome> {
         drawer: widget.drawer,
         // Activity and Settings have a plain bar; Torrents draws its own large
         // one in the scroll view.
-        appBar: _tab == 0 ? null : AppBar(title: Text(widget.instance.name)),
+        appBar: _tab == 0
+            ? null
+            : AppBar(title: Text(_tab == 1 ? 'Activity' : 'Settings')),
         floatingActionButton: selecting || _tab != 0
             ? null
             : FloatingActionButton(

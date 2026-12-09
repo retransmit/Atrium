@@ -728,6 +728,22 @@ void main() {
       expect(find.text('Max peers'), findsOneWidget);
     });
 
+    testWidgets('Activity and Settings are titled by their tab', (WidgetTester tester) async {
+      await pumpNav(tester);
+      await tester.tap(dest('Settings'));
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(of: find.byType(AppBar), matching: find.text('Settings')),
+        findsOneWidget,
+      );
+      await tester.tap(dest('Activity'));
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(of: find.byType(AppBar), matching: find.text('Activity')),
+        findsOneWidget,
+      );
+    });
+
     testWidgets('back from Settings returns to Torrents', (WidgetTester tester) async {
       await pumpNav(tester);
       await tester.tap(dest('Settings'));

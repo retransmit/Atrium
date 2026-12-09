@@ -125,142 +125,187 @@ class _RtorrentSettingsTabState extends ConsumerState<RtorrentSettingsTab> {
     );
   }
 
+  /// `50000-50000` is one port; a real range stays a range.
+  static String _ports(String range) {
+    final List<String> ends = range.split('-');
+    return ends.length == 2 && ends[0] == ends[1] ? ends[0] : range;
+  }
+
   Widget _list(BuildContext context, RtorrentSettings s) {
     final ThemeData theme = Theme.of(context);
     final ColorScheme scheme = theme.colorScheme;
 
-    Widget section(String title, List<Widget?> rows) {
-      final List<Widget> shown = <Widget>[...rows.whereType<Widget>()];
-      if (shown.isEmpty) return const SizedBox.shrink();
-      return Padding(
-        padding: const EdgeInsets.only(top: Insets.lg),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: <Widget>[
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: Insets.lg),
-              child: Text(
-                title,
-                style: theme.textTheme.titleSmall?.copyWith(color: scheme.primary),
-              ),
-            ),
-            ...shown,
-          ],
-        ),
-      );
-    }
-
-    Widget? tile(String title, Object? v, String shown, VoidCallback? onTap) =>
+    _Row? value(
+      IconData icon,
+      String title,
+      String? about,
+      Object? v,
+      String shown,
+      VoidCallback? onTap,
+    ) =>
         v == null
             ? null
-            : ListTile(title: Text(title), subtitle: Text(shown), onTap: onTap);
+            : _Row(
+                icon: icon,
+                title: title,
+                about: about,
+                trailing: Text(
+                  shown,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.end,
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    color: onTap == null ? scheme.onSurfaceVariant : scheme.primary,
+                  ),
+                ),
+                onTap: onTap,
+              );
 
-    Widget? number(String title, String field, int? v, {bool slots = false}) =>
-        tile(
+    _Row? number(
+      IconData icon,
+      String title,
+      String? about,
+      String field,
+      int? v, {
+      bool slots = false,
+    }) =>
+        value(
+          icon,
           title,
+          about,
           v,
           slots ? _slots(v ?? 0) : '${v ?? 0}',
           () => _number(title, field, v!),
         );
 
-    Widget? toggle(String title, String field, bool? v) => v == null
-        ? null
-        : SwitchListTile(
-            title: Text(title),
-            value: v,
-            onChanged: (bool on) => _toggle(field, on),
-          );
+    _Row? toggle(IconData icon, String title, String about, String field, bool? v) =>
+        v == null
+            ? null
+            : _Row(
+                icon: icon,
+                title: title,
+                about: about,
+                trailing: Switch(value: v, onChanged: (bool on) => _toggle(field, on)),
+                onTap: () => _toggle(field, !v),
+              );
 
     return ListView(
-      padding: const EdgeInsets.only(bottom: Insets.xl),
+      padding: const EdgeInsets.fromLTRB(Insets.md, Insets.sm, Insets.md, Insets.xl),
       children: <Widget>[
         Padding(
-          padding: const EdgeInsets.fromLTRB(Insets.md, Insets.md, Insets.md, 0),
-          child: Material(
-            color: scheme.secondaryContainer,
-            borderRadius: BorderRadius.circular(16),
-            child: Padding(
-              padding: const EdgeInsets.all(Insets.md),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: <Widget>[
-                  Icon(Icons.info_outline, color: scheme.onSecondaryContainer),
-                  const SizedBox(width: Insets.md),
-                  Expanded(
-                    child: Text(
-                      'Changes apply right away and last until rTorrent '
-                      'restarts. To keep them, set them in rtorrent.rc too.',
-                      style: theme.textTheme.bodyMedium
-                          ?.copyWith(color: scheme.onSecondaryContainer),
-                    ),
-                  ),
-                ],
+          padding: const EdgeInsets.symmetric(vertical: Insets.sm),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Icon(Icons.info_outline, size: 18, color: scheme.onSurfaceVariant),
+              const SizedBox(width: Insets.sm),
+              Expanded(
+                child: Text(
+                  'Changes apply right away and last until rTorrent '
+                  'restarts. To keep them, set them in rtorrent.rc too.',
+                  style: theme.textTheme.bodySmall
+                      ?.copyWith(color: scheme.onSurfaceVariant),
+                ),
               ),
-            ),
+            ],
           ),
         ),
-        section('Speed', <Widget?>[
-          tile(
+        _Group(title: 'Speed', rows: <_Row?>[
+          value(
+            Icons.south,
             'Download limit',
+            null,
             s.downLimit,
             rtFmtLimit(s.downLimit ?? 0),
             () => _speed('Download limit', 'downLimit', s.downLimit!),
           ),
-          tile(
+          value(
+            Icons.north,
             'Upload limit',
+            null,
             s.upLimit,
             rtFmtLimit(s.upLimit ?? 0),
             () => _speed('Upload limit', 'upLimit', s.upLimit!),
           ),
-        ]),
-        section('Peers', <Widget?>[
-          number('Min peers', 'minPeers', s.minPeers),
-          number('Max peers', 'maxPeers', s.maxPeers),
-          number('Min peers when seeding', 'minPeersSeed', s.minPeersSeed),
-          number('Max peers when seeding', 'maxPeersSeed', s.maxPeersSeed),
-          number('Upload slots per torrent', 'maxUploads', s.maxUploads),
+        ],
+        ),
+        _Group(title: 'Peers', rows: <_Row?>[
+          number(Icons.group_outlined, 'Min peers', 'While downloading', 'minPeers', s.minPeers),
+          number(Icons.groups_outlined, 'Max peers', 'While downloading', 'maxPeers', s.maxPeers),
+          number(Icons.group_outlined, 'Min peers when seeding', null, 'minPeersSeed', s.minPeersSeed),
+          number(Icons.groups_outlined, 'Max peers when seeding', null, 'maxPeersSeed', s.maxPeersSeed),
           number(
+            Icons.upload_outlined,
+            'Upload slots per torrent',
+            'Peers each torrent uploads to',
+            'maxUploads',
+            s.maxUploads,
+          ),
+          number(
+            Icons.cloud_upload_outlined,
             'Upload slots in total',
+            'Across all torrents',
             'maxUploadsGlobal',
             s.maxUploadsGlobal,
             slots: true,
           ),
           number(
+            Icons.cloud_download_outlined,
             'Download slots in total',
+            'Torrents downloading at once',
             'maxDownloadsGlobal',
             s.maxDownloadsGlobal,
             slots: true,
           ),
-        ]),
-        section('Network', <Widget?>[
-          toggle('UDP trackers', 'udpTrackers', s.udpTrackers),
-          toggle('Peer exchange (PEX)', 'pex', s.pex),
+        ],
+        ),
+        _Group(title: 'Network', rows: <_Row?>[
+          toggle(Icons.dns_outlined, 'UDP trackers', 'Announce to udp:// trackers', 'udpTrackers', s.udpTrackers),
+          toggle(Icons.share_outlined, 'Peer exchange (PEX)', 'Find peers through other peers', 'pex', s.pex),
           if (s.dhtMode != null)
-            tile('DHT', s.dhtMode, _dhtLabel(s.dhtMode!), () => _dht(s.dhtMode!)),
-          if (s.listenPorts != null)
-            ListTile(
-              title: const Text('Listen port'),
-              subtitle: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: <Widget>[
-                  Text(s.listenPorts!),
-                  const Text(
-                    'Set in rtorrent.rc; rTorrent opens it when it starts.',
-                  ),
-                ],
-              ),
+            value(
+              Icons.hub_outlined,
+              'DHT',
+              'Find peers without a tracker',
+              s.dhtMode,
+              _dhtLabel(s.dhtMode!),
+              () => _dht(s.dhtMode!),
             ),
-        ]),
-        section('Disk', <Widget?>[
-          tile(
-            'Default download folder',
-            s.defaultDirectory,
-            s.defaultDirectory ?? '',
-            () => _folder(s.defaultDirectory!),
+          if (s.listenPorts != null)
+            value(
+              Icons.lan_outlined,
+              'Listen port',
+              'Set in rtorrent.rc; rTorrent opens it when it starts.',
+              s.listenPorts,
+              _ports(s.listenPorts!),
+              null,
+            ),
+        ],
+        ),
+        _Group(title: 'Disk', rows: <_Row?>[
+          if (s.defaultDirectory != null)
+            _Row(
+              icon: Icons.folder_outlined,
+              title: 'Default download folder',
+              about: s.defaultDirectory,
+              onTap: () => _folder(s.defaultDirectory!),
+            ),
+          toggle(
+            Icons.fact_check_outlined,
+            'Check hash when finished',
+            'Verify the data once a torrent completes',
+            'hashOnCompletion',
+            s.hashOnCompletion,
           ),
-          toggle('Check hash when finished', 'hashOnCompletion', s.hashOnCompletion),
-          number('Max open files', 'maxOpenFiles', s.maxOpenFiles),
-        ]),
+          number(
+            Icons.description_outlined,
+            'Max open files',
+            'Files rTorrent keeps open at once',
+            'maxOpenFiles',
+            s.maxOpenFiles,
+          ),
+        ],
+        ),
       ],
     );
   }
@@ -363,3 +408,119 @@ class _FolderDialogState extends State<_FolderDialog> {
         ],
       );
 }
+
+/// One section: its heading, then its rows joined into a rounded block,
+/// the same shape as the torrent list's rows. Rows the server did not report
+/// are null and left out; an empty section is not shown.
+class _Group extends StatelessWidget {
+  const _Group({required this.title, required this.rows});
+
+  final String title;
+  final List<_Row?> rows;
+
+  static const Radius _outer = Radius.circular(20);
+  static const Radius _inner = Radius.circular(6);
+
+  @override
+  Widget build(BuildContext context) {
+    final List<_Row> shown = <_Row>[...rows.whereType<_Row>()];
+    if (shown.isEmpty) return const SizedBox.shrink();
+    final ThemeData theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.only(top: Insets.md),
+      child: Column(
+        key: ValueKey<String>('rt-settings-group-$title'),
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          Padding(
+            padding: const EdgeInsets.fromLTRB(Insets.sm, 0, Insets.sm, Insets.sm),
+            child: Text(
+              title,
+              style: theme.textTheme.titleSmall
+                  ?.copyWith(color: theme.colorScheme.primary),
+            ),
+          ),
+          for (int i = 0; i < shown.length; i++)
+            Padding(
+              padding: EdgeInsets.only(bottom: i == shown.length - 1 ? 0 : 2),
+              child: Material(
+                color: theme.colorScheme.surfaceContainer,
+                borderRadius: BorderRadius.vertical(
+                  top: i == 0 ? _outer : _inner,
+                  bottom: i == shown.length - 1 ? _outer : _inner,
+                ),
+                clipBehavior: Clip.antiAlias,
+                child: shown[i],
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// A setting: a tonal icon, its name and what it controls, then its value
+/// or switch at the end.
+class _Row extends StatelessWidget {
+  const _Row({
+    required this.icon,
+    required this.title,
+    this.about,
+    this.trailing,
+    this.onTap,
+  });
+
+  final IconData icon;
+  final String title;
+  final String? about;
+  final Widget? trailing;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    final ColorScheme scheme = theme.colorScheme;
+    return InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: Insets.md, vertical: Insets.md),
+        child: Row(
+          children: <Widget>[
+            Container(
+              width: 40,
+              height: 40,
+              decoration: BoxDecoration(
+                color: scheme.secondaryContainer,
+                shape: BoxShape.circle,
+              ),
+              child: Icon(icon, size: 20, color: scheme.onSecondaryContainer),
+            ),
+            const SizedBox(width: Insets.md),
+            Expanded(
+              flex: 3,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  Text(title, style: theme.textTheme.bodyLarge),
+                  if (about != null)
+                    Text(
+                      about!,
+                      style: theme.textTheme.bodySmall
+                          ?.copyWith(color: scheme.onSurfaceVariant),
+                    ),
+                ],
+              ),
+            ),
+            if (trailing != null) ...<Widget>[
+              const SizedBox(width: Insets.sm),
+              // The value gives way before the name does on a small phone at
+              // large text.
+              Flexible(flex: 2, child: trailing!),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
