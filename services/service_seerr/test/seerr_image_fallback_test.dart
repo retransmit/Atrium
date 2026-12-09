@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -28,6 +29,20 @@ class _Seerr implements HttpClientAdapter {
       },
     );
   }
+
+  @override
+  void close({bool force = false}) {}
+}
+
+/// Accepts the request and never answers it.
+class _Stalled implements HttpClientAdapter {
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<Uint8List>? requestStream,
+    Future<void>? cancelFuture,
+  ) =>
+      Completer<ResponseBody>().future;
 
   @override
   void close({bool force = false}) {}
@@ -77,6 +92,14 @@ void main() {
   test('connect keeps the image proxy when the flag is missing', () async {
     final SeerrApi api =
         await SeerrApi.connect(_dio(_Seerr(<String, dynamic>{'initialized': true})));
+    expect(api.imageUrl(_poster), startsWith('https://seerr.example.test/imageproxy/'));
+  });
+
+  test('connect gives up on a stalled settings read and keeps the proxy', () async {
+    final Dio dio = Dio(BaseOptions(baseUrl: 'https://seerr.example.test/'))
+      ..httpClientAdapter = _Stalled();
+    final SeerrApi api = await SeerrApi.connect(dio, probeTimeout: const Duration(milliseconds: 50))
+        .timeout(const Duration(seconds: 2));
     expect(api.imageUrl(_poster), startsWith('https://seerr.example.test/imageproxy/'));
   });
 }

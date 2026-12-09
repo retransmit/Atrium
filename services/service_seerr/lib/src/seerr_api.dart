@@ -18,14 +18,24 @@ class SeerrApi {
   /// A client whose artwork follows the server's Image Caching setting, read
   /// once from its public settings. When that cannot be read, artwork keeps
   /// coming from the image proxy, as it always did.
-  static Future<SeerrApi> connect(Dio dio) async {
+  ///
+  /// Every Seerr screen waits for this, so a server that accepts the request
+  /// and then stalls is given [probeTimeout], not the client's full timeout.
+  static Future<SeerrApi> connect(
+    Dio dio, {
+    Duration probeTimeout = const Duration(seconds: 3),
+  }) async {
     bool cache = true;
+    final CancelToken cancel = CancelToken();
     try {
-      final Response<dynamic> resp = await dio.get<dynamic>('$_base/settings/public');
+      final Response<dynamic> resp = await dio
+          .get<dynamic>('$_base/settings/public', cancelToken: cancel)
+          .timeout(probeTimeout);
       final Object? data = resp.data;
       if (data is Map && data['cacheImages'] == false) cache = false;
     } on Object {
-      // Not reachable or not Seerr's answer; the proxy stays.
+      // Not reachable, too slow, or not Seerr's answer; the proxy stays.
+      cancel.cancel();
     }
     return SeerrApi(dio, cacheImages: cache);
   }
