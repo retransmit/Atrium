@@ -278,6 +278,17 @@ void main() {
     expect(find.byType(EasyRefresh), findsOneWidget);
     expect(find.text('Protection is on'), findsOneWidget);
     expect(find.text(formatTechnitiumCompact(12450)), findsOneWidget);
+    // Tiles side by side line up: same top and same height, whether or not
+    // one of them has a percentage line under its number.
+    Rect tile(String label) =>
+        tester.getRect(find.widgetWithText(TechnitiumStatTile, label));
+    for (final (String a, String b) in <(String, String)>[
+      ('Total Queries', 'Blocked'),
+      ('Cached', 'Clients'),
+    ]) {
+      expect(tile(a).top, tile(b).top, reason: '$a / $b top');
+      expect(tile(a).height, tile(b).height, reason: '$a / $b height');
+    }
     await _capture(tester, boundaryKey, 'technitium_overview.png');
 
     // Open pause menu & trigger 5 minutes pause

@@ -170,46 +170,56 @@ class _TechnitiumOverviewTabState extends ConsumerState<TechnitiumOverviewTab> {
             data: (TechnitiumStats stats) => Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
-                Row(
-                  children: <Widget>[
-                    Expanded(
-                      child: TechnitiumStatTile(
-                        label: 'Total Queries',
-                        value: formatTechnitiumCompact(stats.totalQueries),
-                        color: cs.primary,
+                // Tiles in a row share one height, so a tile with a
+                // percentage line does not push its neighbour off line.
+                IntrinsicHeight(
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: <Widget>[
+                      Expanded(
+                        child: TechnitiumStatTile(
+                          label: 'Total Queries',
+                          value: formatTechnitiumCompact(stats.totalQueries),
+                          color: cs.primary,
+                        ),
                       ),
-                    ),
-                    const SizedBox(width: Insets.sm),
-                    Expanded(
-                      child: TechnitiumStatTile(
-                        label: 'Blocked',
-                        value: formatTechnitiumCompact(stats.blockedQueries),
-                        subValue: formatTechnitiumPercent(stats.blockedPercent),
-                        color: cs.error,
+                      const SizedBox(width: Insets.sm),
+                      Expanded(
+                        child: TechnitiumStatTile(
+                          label: 'Blocked',
+                          value: formatTechnitiumCompact(stats.blockedQueries),
+                          subValue: formatTechnitiumPercent(stats.blockedPercent),
+                          color: cs.error,
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
                 const SizedBox(height: Insets.sm),
-                Row(
-                  children: <Widget>[
-                    Expanded(
-                      child: TechnitiumStatTile(
-                        label: 'Cached',
-                        value: formatTechnitiumCompact(stats.cachedQueries),
-                        subValue: formatTechnitiumPercent(stats.cachedPercent),
-                        color: cs.tertiary,
+                // Tiles in a row share one height, so a tile with a
+                // percentage line does not push its neighbour off line.
+                IntrinsicHeight(
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: <Widget>[
+                      Expanded(
+                        child: TechnitiumStatTile(
+                          label: 'Cached',
+                          value: formatTechnitiumCompact(stats.cachedQueries),
+                          subValue: formatTechnitiumPercent(stats.cachedPercent),
+                          color: cs.tertiary,
+                        ),
                       ),
-                    ),
-                    const SizedBox(width: Insets.sm),
-                    Expanded(
-                      child: TechnitiumStatTile(
-                        label: 'Clients',
-                        value: '${stats.clientsCount}',
-                        color: cs.secondary,
+                      const SizedBox(width: Insets.sm),
+                      Expanded(
+                        child: TechnitiumStatTile(
+                          label: 'Clients',
+                          value: '${stats.clientsCount}',
+                          color: cs.secondary,
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
                 const SizedBox(height: Insets.md),
 
