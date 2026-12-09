@@ -17,16 +17,17 @@ class GlancesApi {
   String? get apiPrefix => _apiPrefix;
 
   /// Glances 5 serves only `/api/5` and Glances 4 only `/api/4`, each
-  /// answering 404 on the other's. Asked once; a failed check is not
-  /// remembered, so the next poll asks again.
+  /// answering 404 on the other's. Asked once, and asked again after a
+  /// failed check or a 404 on the stats (a server upgraded since). Only a
+  /// JSON answer counts as Glances 5: a proxy may answer any path with a page.
   Future<String> _prefix() async {
     final String? known = _apiPrefix;
     if (known != null) {
       return known;
     }
     try {
-      await _dio.get<dynamic>('api/5/core');
-      return _apiPrefix = 'api/5';
+      final Response<dynamic> resp = await _dio.get<dynamic>('api/5/core');
+      return _apiPrefix = resp.data is Map ? 'api/5' : 'api/4';
     } on DioException catch (e) {
       if (e.response?.statusCode == 404) {
         return _apiPrefix = 'api/4';
@@ -50,6 +51,7 @@ class GlancesApi {
   Future<GlancesStats> getStats() async {
     try {
       final String api = await _prefix();
+      final bool v5 = api == 'api/5';
       final List<Response<dynamic>> responses =
           await Future.wait(<Future<Response<dynamic>>>[
         _dio.get<dynamic>('$api/cpu'),
@@ -144,12 +146,13 @@ class GlancesApi {
         final Map<String, dynamic> map = n as Map<String, dynamic>;
         return GlancesNetwork(
           interface: map['interface_name'] as String? ?? 'Unknown',
-          // Glances 5 renamed the per-second rates to bytes_recv/bytes_sent.
-          rxSpeed: ((map['bytes_recv_rate_per_sec'] ?? map['bytes_recv'])
+          // Glances 5 renamed the per-second rates to bytes_recv/bytes_sent;
+          // in Glances 4 those names are counters.
+          rxSpeed: (map[v5 ? 'bytes_recv' : 'bytes_recv_rate_per_sec']
                       as num?)
                   ?.toInt() ??
               0,
-          txSpeed: ((map['bytes_sent_rate_per_sec'] ?? map['bytes_sent'])
+          txSpeed: (map[v5 ? 'bytes_sent' : 'bytes_sent_rate_per_sec']
                       as num?)
                   ?.toInt() ??
               0,
@@ -224,6 +227,9 @@ class GlancesApi {
         gpus: gpus,
       );
     } on DioException catch (e) {
+      if (e.response?.statusCode == 404) {
+        _apiPrefix = null;
+      }
       throw NetworkException.fromDio(e);
     }
   }

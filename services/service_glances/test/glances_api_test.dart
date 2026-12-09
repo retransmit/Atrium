@@ -283,4 +283,54 @@ void main() {
     await api.getStats();
     expect(api.apiPrefix, 'api/5');
   });
+
+  test('Glances 4 without rates yet shows 0, not its byte counters', () async {
+    // Glances 4 leaves the rate fields out on its first cycle after a start,
+    // and its bytes_recv/bytes_sent are counters, not rates.
+    final Map<String, (int, Object?)> v4 = _v4();
+    v4['api/4/network'] = (
+      200,
+      <Object?>[
+        <String, Object?>{
+          'interface_name': 'eth0',
+          'bytes_recv': 574671931776,
+          'bytes_sent': 33823588870,
+        },
+      ]
+    );
+
+    final GlancesStats s = await _api(_Routes(v4)).getStats();
+
+    expect(s.network.single.rxSpeed, 0);
+    expect(s.network.single.txSpeed, 0);
+  });
+
+  test('a server upgraded from Glances 4 to 5 is picked up', () async {
+    final _Routes routes = _Routes(_v4());
+    final GlancesApi api = _api(routes);
+    await api.getStats();
+    expect(api.apiPrefix, 'api/4');
+
+    routes.routes
+      ..clear()
+      ..addAll(_v5());
+    await expectLater(api.getStats(), throwsA(isA<NetworkException>()));
+    final GlancesStats s = await api.getStats();
+
+    expect(api.apiPrefix, 'api/5');
+    expect(s.uptime.totalSeconds, 5108837);
+  });
+
+  test('a web page on api/5/core is not taken for Glances 5', () async {
+    final _Routes routes = _Routes(<String, (int, Object?)>{
+      ..._v4(),
+      'api/5/core': (200, '<html>sign in</html>'),
+    });
+    final GlancesApi api = _api(routes);
+
+    final GlancesStats s = await api.getStats();
+
+    expect(api.apiPrefix, 'api/4');
+    expect(s.cpu.logicalCores, 8);
+  });
 }
