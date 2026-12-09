@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/legacy.dart';
 import 'package:meta/meta.dart';
 
+import 'models/rtorrent_activity.dart';
 import 'models/rtorrent_detail.dart';
 import 'models/rtorrent_settings.dart';
 import 'models/rtorrent_times.dart';
@@ -316,6 +317,20 @@ final rtorrentSettingsProvider =
   final RtorrentApi api = await ref.watch(rtorrentApiProvider(instance).future);
   return api.getSettings();
 });
+
+/// The Activity tab: errors from the list, and a timeline from each
+/// torrent's finish and add times.
+final rtorrentActivityProvider =
+    FutureProvider.autoDispose.family<RtorrentActivity, Instance>(
+  (Ref ref, Instance instance) => ref.polled(rtorrentSlowPollInterval, () async {
+    final RtorrentApi api = await ref.watch(rtorrentApiProvider(instance).future);
+    final List<RtorrentTorrent> all =
+        await ref.watch(rtorrentRawTorrentsProvider(instance).future);
+    final ({bool hasTimes, Map<String, ({int finished, int added})> times}) t =
+        await api.getActivityTimes();
+    return buildRtorrentActivity(all, t.times, hasTimes: t.hasTimes);
+  }),
+);
 
 /// How many torrents are in each status. Every status is a key, so a menu
 /// built from it lists them all and the counts add up to the whole list.

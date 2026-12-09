@@ -402,6 +402,47 @@ class RtorrentApi {
   // ---------------------------------------------------------------- limits
 
   /// Global caps in **bytes per second**; 0 clears the limit.
+  // -------------------------------------------------------------- activity
+
+  /// When each torrent finished and was added, by hash, in epoch seconds (0
+  /// when unknown). Both commands are optional, so only listed ones are
+  /// asked for; with neither, nothing is sent.
+  Future<({bool hasTimes, Map<String, ({int finished, int added})> times})>
+      getActivityTimes() async {
+    final Set<String> known = await methods();
+    const String finished = 'd.timestamp.finished';
+    final List<String> columns = <String>[
+      if (known.contains(finished)) finished,
+      if (known.contains(RtorrentTimes.addedCommand)) RtorrentTimes.addedCommand,
+    ];
+    if (columns.isEmpty) {
+      return (hasTimes: false, times: const <String, ({int finished, int added})>{});
+    }
+    final Object? result = await _call('d.multicall2', <Object?>[
+      '',
+      'main',
+      'd.hash=',
+      for (final String c in columns) '$c=',
+    ]);
+    final Map<String, ({int finished, int added})> times =
+        <String, ({int finished, int added})>{};
+    if (result is List<Object?>) {
+      for (final Object? row in result) {
+        if (row is! List<Object?> || row.isEmpty) continue;
+        int col(String c) {
+          final int i = columns.indexOf(c);
+          return i < 0 || i + 1 >= row.length ? 0 : _asInt(row[i + 1]);
+        }
+
+        times['${row.first}'] = (
+          finished: col(finished),
+          added: col(RtorrentTimes.addedCommand),
+        );
+      }
+    }
+    return (hasTimes: true, times: times);
+  }
+
   // -------------------------------------------------------------- settings
 
   /// The runtime settings Atrium shows, in one round trip. Only getters this

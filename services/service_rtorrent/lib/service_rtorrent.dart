@@ -3,6 +3,7 @@
 /// rTorrent XML-RPC client, models, Riverpod providers and screens.
 library;
 
+export 'src/models/rtorrent_activity.dart';
 export 'src/models/rtorrent_detail.dart';
 export 'src/models/rtorrent_settings.dart';
 export 'src/models/rtorrent_times.dart';
