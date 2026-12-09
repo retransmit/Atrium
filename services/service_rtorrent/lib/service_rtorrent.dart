@@ -9,6 +9,7 @@ export 'src/models/rtorrent_settings.dart';
 export 'src/models/rtorrent_times.dart';
 export 'src/models/rtorrent_torrent.dart';
 export 'src/rtorrent_actions.dart';
+export 'src/rtorrent_activity_tab.dart';
 export 'src/rtorrent_add_sheet.dart';
 export 'src/rtorrent_api.dart';
 export 'src/rtorrent_bulk_actions.dart';
