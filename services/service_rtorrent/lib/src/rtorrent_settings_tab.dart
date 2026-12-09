@@ -497,7 +497,6 @@ class _Row extends StatelessWidget {
             ),
             const SizedBox(width: Insets.md),
             Expanded(
-              flex: 3,
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: <Widget>[
@@ -513,9 +512,13 @@ class _Row extends StatelessWidget {
             ),
             if (trailing != null) ...<Widget>[
               const SizedBox(width: Insets.sm),
-              // The value gives way before the name does on a small phone at
-              // large text.
-              Flexible(flex: 2, child: trailing!),
+              // The value sits at the end and takes only what it needs, up to
+              // a cap, so the name keeps its room on a small phone at large
+              // text.
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 140),
+                child: trailing,
+              ),
             ],
           ],
         ),
