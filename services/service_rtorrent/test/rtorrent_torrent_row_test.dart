@@ -1,0 +1,101 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:progress_indicator_m3e/progress_indicator_m3e.dart';
+import 'package:service_rtorrent/service_rtorrent.dart';
+
+import 'support/rt_fixtures.dart';
+import 'support/rt_harness.dart';
+
+RtorrentRowActions _noop() => RtorrentRowActions(
+      onStartStop: () {},
+      onClose: () {},
+      onRemove: () {},
+      onRecheck: () {},
+      onReannounce: () {},
+      onPriority: () {},
+    );
+
+Widget _row(RtorrentTorrent t, {RtorrentRowPosition p = RtorrentRowPosition.only}) =>
+    Scaffold(
+      body: Padding(
+        padding: const EdgeInsets.all(12),
+        child: RtorrentTorrentRow(
+          torrent: t,
+          position: p,
+          onTap: () {},
+          actions: _noop(),
+        ),
+      ),
+    );
+
+LinearProgressIndicatorM3E _bar(WidgetTester tester) =>
+    tester.widget<LinearProgressIndicatorM3E>(find.byType(LinearProgressIndicatorM3E));
+
+void main() {
+  test('row position from index and length', () {
+    expect(rtorrentRowPosition(0, 1), RtorrentRowPosition.only);
+    expect(rtorrentRowPosition(0, 3), RtorrentRowPosition.first);
+    expect(rtorrentRowPosition(1, 3), RtorrentRowPosition.middle);
+    expect(rtorrentRowPosition(2, 3), RtorrentRowPosition.last);
+  });
+
+  testWidgets('waves while bytes are moving', (WidgetTester tester) async {
+    await pumpRt(tester, _row(rtDownloading(down: 5000)));
+    expect(_bar(tester).shape, ProgressM3EShape.wavy);
+  });
+
+  testWidgets('flat when idle', (WidgetTester tester) async {
+    await pumpRt(tester, _row(rtSeeding()));
+    expect(_bar(tester).shape, ProgressM3EShape.flat);
+  });
+
+  testWidgets('a finished torrent shows a full bar at any ratio', (WidgetTester tester) async {
+    await pumpRt(tester, _row(rtSeeding()));
+    expect(_bar(tester).value, 1.0);
+  });
+
+  testWidgets('shows the error message', (WidgetTester tester) async {
+    await pumpRt(tester, _row(rtTorrent(state: 1, message: 'Tracker: timed out')));
+    expect(find.text('Tracker: timed out'), findsOneWidget);
+  });
+
+  testWidgets('shows the label and seeding ratio', (WidgetTester tester) async {
+    await pumpRt(
+      tester,
+      _row(
+        rtTorrent(
+          label: 'linux',
+          state: 1,
+          open: true,
+          active: true,
+          complete: true,
+          size: 4509715660,
+          completed: 4509715660,
+          ratio: 1300,
+          uploaded: 5862630358,
+        ),
+      ),
+    );
+    expect(find.text('linux'), findsOneWidget);
+    expect(find.text('Seeding · 4.2 GB · ratio 1.30 · 5.5 GB up'), findsOneWidget);
+  });
+
+  testWidgets('a finished torrent with nothing uploaded leaves out the up amount',
+      (WidgetTester tester) async {
+    await pumpRt(
+      tester,
+      _row(rtTorrent(complete: true, size: 2048, completed: 2048)),
+    );
+    expect(find.text('Stopped · 2.0 KB · ratio 0.00'), findsOneWidget);
+  });
+
+  testWidgets('a very long name fits a small phone at large text', (WidgetTester tester) async {
+    await pumpRt(
+      tester,
+      _row(rtDownloading(name: 'x' * 200, label: 'a-rather-long-label', down: 123456789)),
+      size: const Size(360, 780),
+      textScale: 1.3,
+    );
+    expect(tester.takeException(), isNull);
+  });
+}

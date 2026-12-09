@@ -1,0 +1,416 @@
+import 'dart:async';
+
+import 'package:core_models/core_models.dart';
+import 'package:core_ui/core_ui.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
+import 'package:flutter_test/flutter_test.dart';
+import 'package:service_rtorrent/service_rtorrent.dart';
+
+import 'support/rt_fixtures.dart';
+import 'support/rt_harness.dart';
+
+void main() {
+  testWidgets('owns its app bar, search and add button', (WidgetTester tester) async {
+    final ProviderContainer c = await pumpRt(
+      tester,
+      const RtorrentHome(instance: rtInstance),
+      overrides: rtOverrides(torrents: <RtorrentTorrent>[rtSeeding(name: 'ubuntu')]),
+    );
+    expect(find.byType(Scaffold), findsWidgets);
+    expect(find.text('homeserver'), findsWidgets);
+    expect(find.byTooltip('Add torrent'), findsOneWidget);
+    expect(find.byTooltip('Sort'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Search'));
+    await tester.pump();
+    await tester.enterText(find.byType(TextField), 'ubu');
+    await tester.pump();
+    expect(c.read(rtorrentFilterProvider(rtInstance)).query, 'ubu');
+
+    await tester.tap(find.byTooltip('Close search'));
+    await tester.pump();
+    expect(c.read(rtorrentFilterProvider(rtInstance)).query, '');
+  });
+
+  testWidgets('search is a rounded search bar', (WidgetTester tester) async {
+    await pumpRt(
+      tester,
+      const RtorrentHome(instance: rtInstance),
+      overrides: rtOverrides(torrents: <RtorrentTorrent>[rtSeeding(name: 'ubuntu')]),
+    );
+    await tester.tap(find.byTooltip('Search'));
+    await tester.pump();
+    expect(find.byType(SearchBar), findsOneWidget);
+  });
+
+  testWidgets('the filter row has even gaps above and below', (WidgetTester tester) async {
+    await pumpRt(
+      tester,
+      const RtorrentHome(instance: rtInstance),
+      overrides: rtOverrides(
+        torrents: <RtorrentTorrent>[rtSeeding(name: 'a', label: 'linux'), rtTorrent(name: 'b')],
+      ),
+    );
+    final Rect tiles = tester.getRect(find.byType(RtorrentSpeedTiles));
+    final Rect filters = tester.getRect(find.byType(RtorrentFilterRow));
+    final Rect row = tester.getRect(find.byType(RtorrentTorrentRow).first);
+    expect(filters.top - tiles.bottom, row.top - filters.bottom);
+  });
+
+  testWidgets('detail tabs spread across the full width', (WidgetTester tester) async {
+    await pumpRt(
+      tester,
+      const RtorrentDetailScreen(instance: rtInstance, hash: 'h', initialName: 'x'),
+      overrides: <Override>[
+        rtorrentDetailProvider.overrideWith(
+          (Ref ref, RtorrentDetailArgs a) => Completer<RtorrentDetail>().future,
+        ),
+        rtorrentTorrentProvider.overrideWith(
+          (Ref ref, RtorrentDetailArgs a) async => null,
+        ),
+      ],
+    );
+    expect(tester.widget<TabBar>(find.byType(TabBar)).isScrollable, isFalse);
+  });
+
+  testWidgets('the refresh indicator sits under the app bar', (WidgetTester tester) async {
+    await pumpRt(
+      tester,
+      const RtorrentHome(instance: rtInstance),
+      overrides: rtOverrides(torrents: <RtorrentTorrent>[rtSeeding(name: 'a')]),
+    );
+    final EasyRefresh refresh = tester.widget<EasyRefresh>(find.byType(EasyRefresh));
+    expect(refresh.header!.position, IndicatorPosition.locator);
+    final List<Widget> slivers =
+        tester.widget<CustomScrollView>(find.byType(CustomScrollView)).slivers;
+    expect(slivers[0], isA<SliverAppBar>());
+    expect(slivers[1], isA<HeaderLocator>());
+  });
+
+  testWidgets('no torrents shows the empty state', (WidgetTester tester) async {
+    await pumpRt(tester, const RtorrentHome(instance: rtInstance), overrides: rtOverrides());
+    expect(find.text('No torrents'), findsOneWidget);
+    expect(find.text('Clear filters'), findsNothing);
+  });
+
+  testWidgets('a filter matching nothing offers Clear filters', (WidgetTester tester) async {
+    final ProviderContainer c = await pumpRt(
+      tester,
+      const RtorrentHome(instance: rtInstance),
+      overrides: rtOverrides(torrents: <RtorrentTorrent>[rtSeeding(name: 'ubuntu')]),
+    );
+    c.read(rtorrentFilterProvider(rtInstance).notifier).state =
+        const RtorrentFilter(query: 'zzz');
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('Nothing matches'), findsOneWidget);
+    await tester.tap(find.text('Clear filters'));
+    await tester.pump();
+    expect(c.read(rtorrentFilterProvider(rtInstance)), const RtorrentFilter());
+  });
+
+  testWidgets('builds rows lazily', (WidgetTester tester) async {
+    await pumpRt(
+      tester,
+      const RtorrentHome(instance: rtInstance),
+      overrides: rtOverrides(
+        torrents: <RtorrentTorrent>[
+          for (int i = 0; i < 500; i++) rtSeeding(name: 't$i').copyWith(hash: 'h$i'),
+        ],
+      ),
+    );
+    final int built = tester.widgetList(find.byType(RtorrentTorrentRow)).length;
+    expect(built, greaterThan(0));
+    expect(built, lessThan(500));
+  });
+
+  testWidgets('shows tiles, filter row and rows', (WidgetTester tester) async {
+    await pumpRt(
+      tester,
+      const RtorrentHome(instance: rtInstance),
+      overrides: rtOverrides(torrents: <RtorrentTorrent>[rtSeeding(name: 'ubuntu')]),
+    );
+    expect(find.byType(RtorrentSpeedTiles), findsOneWidget);
+    expect(find.byType(RtorrentFilterRow), findsOneWidget);
+    expect(find.byType(RtorrentTorrentRow), findsOneWidget);
+  });
+
+  testWidgets('tapping a row opens the detail screen', (WidgetTester tester) async {
+    await pumpRt(
+      tester,
+      const RtorrentHome(instance: rtInstance),
+      overrides: <Override>[
+        ...rtOverrides(torrents: <RtorrentTorrent>[rtSeeding(name: 'ubuntu')]),
+        rtorrentDetailProvider(const RtorrentDetailArgs(rtInstance, 'HASH'))
+            .overrideWith((Ref ref) async => const RtorrentDetail()),
+      ],
+    );
+    await tester.tap(find.byType(RtorrentTorrentRow));
+    await tester.pumpAndSettle();
+    expect(find.byType(RtorrentDetailScreen), findsOneWidget);
+  });
+
+  testWidgets('a slow poll keeps the list and graph in place', (WidgetTester tester) async {
+    int calls = 0;
+    final Completer<List<RtorrentTorrent>> slow = Completer<List<RtorrentTorrent>>();
+    final ProviderContainer c = await pumpRt(
+      tester,
+      const RtorrentHome(instance: rtInstance),
+      overrides: <Override>[
+        rtorrentRawTorrentsProvider(rtInstance).overrideWith((Ref ref) {
+          calls++;
+          return calls == 1
+              ? Future<List<RtorrentTorrent>>.value(<RtorrentTorrent>[rtSeeding(name: 'ubuntu')])
+              : slow.future;
+        }),
+        rtorrentGlobalProvider(rtInstance)
+            .overrideWith((Ref ref) async => const RtorrentGlobal(downRate: 7)),
+      ],
+    );
+    expect(c.read(rtorrentSpeedHistoryProvider(rtInstance)), isNotEmpty);
+    c.invalidate(rtorrentRawTorrentsProvider(rtInstance));
+    await tester.pump();
+    await tester.pump();
+    expect(find.byType(RtorrentTorrentRow), findsOneWidget);
+    expect(find.byType(RtorrentSpeedTiles), findsOneWidget);
+    expect(c.read(rtorrentSpeedHistoryProvider(rtInstance)), isNotEmpty);
+    slow.complete(<RtorrentTorrent>[rtSeeding(name: 'ubuntu')]);
+  });
+
+  testWidgets('Clear filters also closes search', (WidgetTester tester) async {
+    final ProviderContainer c = await pumpRt(
+      tester,
+      const RtorrentHome(instance: rtInstance),
+      overrides: rtOverrides(torrents: <RtorrentTorrent>[rtSeeding(name: 'ubuntu')]),
+    );
+    await tester.tap(find.byTooltip('Search'));
+    await tester.pump();
+    await tester.enterText(find.byType(TextField), 'zzz');
+    await tester.pump();
+    await tester.pump();
+    await tester.tap(find.text('Clear filters'));
+    await tester.pump();
+    expect(c.read(rtorrentFilterProvider(rtInstance)).query, '');
+    expect(find.byType(TextField), findsNothing);
+    expect(find.byTooltip('Search'), findsOneWidget);
+  });
+
+  testWidgets('a query kept from before reopens search', (WidgetTester tester) async {
+    final ProviderContainer c = ProviderContainer(
+      overrides: rtOverrides(torrents: <RtorrentTorrent>[rtSeeding(name: 'ubuntu')]),
+    );
+    addTearDown(c.dispose);
+    c.read(rtorrentFilterProvider(rtInstance).notifier).state =
+        const RtorrentFilter(query: 'ubu');
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: c,
+        child: const MaterialApp(home: RtorrentHome(instance: rtInstance)),
+      ),
+    );
+    await tester.pump();
+    expect(find.byType(TextField), findsOneWidget);
+    expect(tester.widget<TextField>(find.byType(TextField)).controller!.text, 'ubu');
+  });
+
+  testWidgets('shows the beta badge', (WidgetTester tester) async {
+    await pumpRt(tester, const RtorrentHome(instance: rtInstance), overrides: rtOverrides());
+    expect(find.byType(BetaBadge), findsWidgets);
+  });
+
+  testWidgets('fits a small phone at large text', (WidgetTester tester) async {
+    await pumpRt(
+      tester,
+      const RtorrentHome(instance: rtInstance),
+      overrides: rtOverrides(
+        torrents: <RtorrentTorrent>[
+          rtTorrent(
+            name: 'x' * 120,
+            label: 'linux',
+            state: 1,
+            open: true,
+            active: true,
+            size: 1000000000000,
+            completed: 10,
+            down: 1300000,
+          ),
+        ],
+        global: const RtorrentGlobal(downRate: 987654321, upLimit: 5000000),
+      ),
+      size: const Size(360, 780),
+      textScale: 2,
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('picking a status after the list fails does not throw',
+      (WidgetTester tester) async {
+    int calls = 0;
+    final ProviderContainer c = await pumpRt(
+      tester,
+      const RtorrentHome(instance: rtInstance),
+      overrides: <Override>[
+        rtorrentRawTorrentsProvider(rtInstance).overrideWith((Ref ref) async {
+          calls++;
+          if (calls > 1) throw Exception('server down');
+          return <RtorrentTorrent>[rtSeeding(name: 'ubuntu')];
+        }),
+        rtorrentGlobalProvider(rtInstance)
+            .overrideWith((Ref ref) async => const RtorrentGlobal()),
+      ],
+    );
+    await tester.tap(find.textContaining('All statuses'));
+    await tester.pumpAndSettle();
+    // A poll fails while the menu is open: the filter row goes away under it.
+    c.invalidate(rtorrentRawTorrentsProvider(rtInstance));
+    // Riverpod retries a failing provider for a while before it errors.
+    for (int i = 0; i < 30 && find.byType(RtorrentFilterRow).evaluate().isNotEmpty; i++) {
+      await tester.pump(const Duration(seconds: 10));
+    }
+    expect(find.byType(RtorrentFilterRow), findsNothing);
+    await tester.tap(find.text('Seeding').last);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    // Let the failing provider's retry timer run out.
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(minutes: 5));
+  });
+
+  testWidgets('switching to another instance shows that instance\'s search',
+      (WidgetTester tester) async {
+    const Instance other = Instance(
+      id: 'inst_rtorrent_2',
+      name: 'seedbox',
+      kind: ServiceKind.rtorrent,
+      localUrl: 'http://seedbox.example.com',
+      externalUrl: '',
+      urlMode: UrlMode.auto,
+      auth: InstanceAuthApiKey(apiKey: 'dummy'),
+    );
+    final ProviderContainer c = ProviderContainer(
+      overrides: <Override>[
+        ...rtOverrides(torrents: <RtorrentTorrent>[rtSeeding(name: 'ubuntu')]),
+        rtorrentRawTorrentsProvider(other)
+            .overrideWith((Ref ref) async => <RtorrentTorrent>[rtSeeding(name: 'debian')]),
+        rtorrentGlobalProvider(other)
+            .overrideWith((Ref ref) async => const RtorrentGlobal()),
+      ],
+    );
+    addTearDown(c.dispose);
+    c.read(rtorrentFilterProvider(rtInstance).notifier).state =
+        const RtorrentFilter(query: 'ubu');
+    Widget app(Instance i) => UncontrolledProviderScope(
+          container: c,
+          child: MaterialApp(home: RtorrentHome(instance: i)),
+        );
+    await tester.pumpWidget(app(rtInstance));
+    await tester.pump();
+    expect(find.byType(TextField), findsOneWidget);
+    // The app reuses the screen for the next instance (same route pattern).
+    await tester.pumpWidget(app(other));
+    await tester.pump();
+    await tester.pump();
+    expect(find.byType(TextField), findsNothing);
+    expect(find.text('debian'), findsOneWidget);
+  });
+
+  testWidgets('the speed graph keeps its history while the tiles are scrolled away',
+      (WidgetTester tester) async {
+    int rate = 0;
+    final ProviderContainer c = await pumpRt(
+      tester,
+      const RtorrentHome(instance: rtInstance),
+      overrides: <Override>[
+        rtorrentRawTorrentsProvider(rtInstance).overrideWith(
+          (Ref ref) async => <RtorrentTorrent>[
+            for (int i = 0; i < 300; i++) rtSeeding(name: 't$i').copyWith(hash: 'h$i'),
+          ],
+        ),
+        // A different rate on every poll, so each one is a new sample.
+        rtorrentGlobalProvider(rtInstance)
+            .overrideWith((Ref ref) async => RtorrentGlobal(downRate: ++rate)),
+      ],
+    );
+    for (int i = 0; i < 3; i++) {
+      c.invalidate(rtorrentGlobalProvider(rtInstance));
+      await tester.pump();
+      await tester.pump();
+    }
+    final int before = c.read(rtorrentSpeedHistoryProvider(rtInstance)).length;
+    expect(before, greaterThan(1));
+    await tester.drag(find.byType(CustomScrollView), const Offset(0, -6000));
+    await tester.pumpAndSettle();
+    expect(find.byType(RtorrentSpeedTiles), findsNothing);
+    await tester.drag(find.byType(CustomScrollView), const Offset(0, 8000));
+    await tester.pumpAndSettle();
+    expect(find.byType(RtorrentSpeedTiles), findsOneWidget);
+    expect(
+      c.read(rtorrentSpeedHistoryProvider(rtInstance)).length,
+      greaterThanOrEqualTo(before),
+    );
+  });
+
+  testWidgets('a label filter whose torrents are gone is cleared for good',
+      (WidgetTester tester) async {
+    List<RtorrentTorrent> list = <RtorrentTorrent>[
+      rtSeeding(name: 'deb', label: 'linux').copyWith(hash: 'a'),
+      rtSeeding(name: 'kali', label: 'security').copyWith(hash: 'b'),
+    ];
+    final ProviderContainer c = await pumpRt(
+      tester,
+      const RtorrentHome(instance: rtInstance),
+      overrides: <Override>[
+        rtorrentRawTorrentsProvider(rtInstance).overrideWith((Ref ref) async => list),
+        rtorrentGlobalProvider(rtInstance)
+            .overrideWith((Ref ref) async => const RtorrentGlobal()),
+      ],
+    );
+    c.read(rtorrentFilterProvider(rtInstance).notifier).state =
+        const RtorrentFilter(label: 'linux');
+    await tester.pump();
+    // The last linux torrent goes away.
+    list = <RtorrentTorrent>[list[1]];
+    c.invalidate(rtorrentRawTorrentsProvider(rtInstance));
+    await tester.pump();
+    await tester.pump();
+    expect(c.read(rtorrentFilterProvider(rtInstance)).label, '');
+    // A new linux torrent later must not bring the old filter back.
+    list = <RtorrentTorrent>[
+      list[0],
+      rtSeeding(name: 'arch', label: 'linux').copyWith(hash: 'c'),
+    ];
+    c.invalidate(rtorrentRawTorrentsProvider(rtInstance));
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('kali'), findsOneWidget);
+  });
+
+  testWidgets('a gone label is cleared even when the list was already loaded',
+      (WidgetTester tester) async {
+    final ProviderContainer c = ProviderContainer(
+      overrides: rtOverrides(
+        torrents: <RtorrentTorrent>[rtSeeding(name: 'kali', label: 'security')],
+      ),
+    );
+    addTearDown(c.dispose);
+    // Something else (the dashboard) already fetched the list, without linux.
+    final ProviderSubscription<AsyncValue<List<RtorrentTorrent>>> keep =
+        c.listen(rtorrentRawTorrentsProvider(rtInstance), (_, __) {});
+    addTearDown(keep.close);
+    await c.read(rtorrentRawTorrentsProvider(rtInstance).future);
+    c.read(rtorrentFilterProvider(rtInstance).notifier).state =
+        const RtorrentFilter(label: 'linux');
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: c,
+        child: const MaterialApp(home: RtorrentHome(instance: rtInstance)),
+      ),
+    );
+    await tester.pump();
+    await tester.pump();
+    expect(c.read(rtorrentFilterProvider(rtInstance)).label, '');
+  });
+}
+

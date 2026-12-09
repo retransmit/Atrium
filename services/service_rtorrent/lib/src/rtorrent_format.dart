@@ -65,8 +65,13 @@ String rtFmtLimit(int bytesPerSec) =>
 
 /// Colour for a status, taken from the active scheme so the palette follows the
 /// device's dynamic colour.
-Color rtStatusColor(ColorScheme scheme, RtorrentTorrent t) {
-  return switch (t.status) {
+Color rtStatusColor(ColorScheme scheme, RtorrentTorrent t) =>
+    rtStatusTint(scheme, t.status);
+
+/// The colour of a status on its own, for places that show a status without a
+/// torrent, like the status menu's dots.
+Color rtStatusTint(ColorScheme scheme, RtorrentStatus status) {
+  return switch (status) {
     RtorrentStatus.error => scheme.error,
     RtorrentStatus.downloading => scheme.primary,
     RtorrentStatus.seeding => scheme.tertiary,
