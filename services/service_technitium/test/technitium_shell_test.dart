@@ -81,8 +81,10 @@ void main() {
               ],
             ),
           ),
-          technitiumQueryLogProvider(technitiumTestInstance)
-              .overrideWith((_) async => queryLogPage),
+          technitiumQueryLogLoaderProvider(technitiumTestInstance).overrideWithValue(
+            ({required int page, required String filter, required String search}) async =>
+                queryLogPage,
+          ),
           technitiumActionsProvider(technitiumTestInstance).overrideWith(
             (Ref ref) => _NoopActions(ref, technitiumTestInstance),
           ),

@@ -10,12 +10,12 @@ import 'models/technitium_blocked_zone.dart';
 import 'models/technitium_cache.dart';
 import 'models/technitium_dhcp.dart';
 import 'models/technitium_dns_client.dart';
-import 'models/technitium_query_log.dart';
 import 'models/technitium_settings.dart';
 import 'models/technitium_stats.dart';
 import 'models/technitium_status.dart';
 import 'models/technitium_zone.dart';
 import 'technitium_api.dart';
+import 'technitium_query_log_notifier.dart';
 import 'technitium_session.dart';
 
 /// Preset timed pauses for protection.
@@ -283,29 +283,6 @@ final technitiumQueryLogSearchProvider =
     StateProvider.autoDispose.family<String, Instance>(
   (Ref ref, Instance _) => '',
 );
-
-/// Current page number for query log pagination.
-final technitiumQueryLogPageProvider =
-    StateProvider.autoDispose.family<int, Instance>((Ref ref, Instance _) => 1);
-
-/// Query log page stream.
-final technitiumQueryLogProvider =
-    FutureProvider.autoDispose.family<TechnitiumQueryLogPage, Instance>((
-  Ref ref,
-  Instance instance,
-) async {
-  final TechnitiumApi api =
-      await ref.watch(technitiumApiProvider(instance).future);
-  final String filter = ref.watch(technitiumQueryLogFilterProvider(instance));
-  final String search = ref.watch(technitiumQueryLogSearchProvider(instance));
-  final int page = ref.watch(technitiumQueryLogPageProvider(instance));
-
-  return api.getQueryLogs(
-    pageNumber: page,
-    filter: filter,
-    domain: search.isNotEmpty ? search : null,
-  );
-});
 
 /// Actions coordinator for mutations (pause, resume, flush, block domain).
 class TechnitiumActions {
@@ -726,7 +703,6 @@ class TechnitiumActions {
       _reload(technitiumDashboardStatsProvider(_instance)),
       _reload(technitiumSettingsProvider(_instance)),
       _reload(technitiumBlockedZonesProvider(_instance)),
-      _reload(technitiumQueryLogProvider(_instance)),
     ]);
   }
 
@@ -752,7 +728,7 @@ class TechnitiumActions {
 
   /// Refreshes the query-log tab.
   Future<void> refreshQueryLog() =>
-      _reload(technitiumQueryLogProvider(_instance));
+      _ref.read(technitiumQueryLogProvider(_instance).notifier).reload();
 }
 
 final technitiumActionsProvider = Provider.family<TechnitiumActions, Instance>(

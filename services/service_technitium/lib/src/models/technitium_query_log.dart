@@ -13,6 +13,7 @@ class TechnitiumQueryEntry {
     required this.answer,
     this.timestamp,
     this.clientName,
+    this.rowNumber = 0,
   });
 
   factory TechnitiumQueryEntry.fromJson(Map<String, dynamic> json) {
@@ -45,6 +46,7 @@ class TechnitiumQueryEntry {
       answer: answer,
       timestamp: ts,
       clientName: cName,
+      rowNumber: readInt(json['rowNumber'] ?? 0),
     );
   }
 
@@ -58,6 +60,11 @@ class TechnitiumQueryEntry {
   final String answer;
   final DateTime? timestamp;
   final String? clientName;
+
+  /// The entry's place in the server's log, counting up from the oldest. New
+  /// queries push older ones onto later pages, so this is how a page that
+  /// overlaps the one before is told apart. 0 when the server did not say.
+  final int rowNumber;
 
   bool get isBlocked =>
       responseType.toLowerCase().contains('block') ||

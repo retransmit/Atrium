@@ -34,6 +34,7 @@ export 'src/technitium_api.dart';
 export 'src/technitium_errors.dart';
 export 'src/technitium_format.dart';
 export 'src/technitium_providers.dart';
+export 'src/technitium_query_log_notifier.dart';
 export 'src/technitium_session.dart';
 export 'src/technitium_shell.dart';
 export 'src/widgets/technitium_countdown.dart';

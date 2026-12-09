@@ -220,11 +220,8 @@ void main() {
               ],
             ),
           ),
-          technitiumQueryLogProvider(technitiumTestInstance).overrideWith(
-            (Ref ref) async {
-              final String search = ref.watch(
-                technitiumQueryLogSearchProvider(technitiumTestInstance),
-              );
+          technitiumQueryLogLoaderProvider(technitiumTestInstance).overrideWithValue(
+            ({required int page, required String filter, required String search}) async {
               if (search == 'empty') {
                 return const TechnitiumQueryLogPage(
                   entries: <TechnitiumQueryEntry>[],
