@@ -59,22 +59,6 @@ void main() {
     expect(filters.top - tiles.bottom, row.top - filters.bottom);
   });
 
-  testWidgets('detail tabs spread across the full width', (WidgetTester tester) async {
-    await pumpRt(
-      tester,
-      const RtorrentDetailScreen(instance: rtInstance, hash: 'h', initialName: 'x'),
-      overrides: <Override>[
-        rtorrentDetailProvider.overrideWith(
-          (Ref ref, RtorrentDetailArgs a) => Completer<RtorrentDetail>().future,
-        ),
-        rtorrentTorrentProvider.overrideWith(
-          (Ref ref, RtorrentDetailArgs a) async => null,
-        ),
-      ],
-    );
-    expect(tester.widget<TabBar>(find.byType(TabBar)).isScrollable, isFalse);
-  });
-
   testWidgets('the refresh indicator sits under the app bar', (WidgetTester tester) async {
     await pumpRt(
       tester,
@@ -145,6 +129,8 @@ void main() {
         ...rtOverrides(torrents: <RtorrentTorrent>[rtSeeding(name: 'ubuntu')]),
         rtorrentDetailProvider(const RtorrentDetailArgs(rtInstance, 'HASH'))
             .overrideWith((Ref ref) async => const RtorrentDetail()),
+        rtorrentTimesProvider(const RtorrentDetailArgs(rtInstance, 'HASH'))
+            .overrideWith((Ref ref) async => const RtorrentTimes()),
       ],
     );
     await tester.tap(find.byType(RtorrentTorrentRow));

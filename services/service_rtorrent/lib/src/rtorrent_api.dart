@@ -4,6 +4,7 @@ import 'package:core_networking/core_networking.dart';
 import 'package:dio/dio.dart';
 
 import 'models/rtorrent_detail.dart';
+import 'models/rtorrent_times.dart';
 import 'models/rtorrent_torrent.dart';
 import 'xmlrpc.dart';
 
@@ -74,7 +75,71 @@ class RtorrentApi {
     return RtorrentGlobal.fromRows(result);
   }
 
+  Future<Set<String>>? _methods;
+
+  /// Every command this rTorrent knows, fetched once per connection.
+  ///
+  /// Used to ask for optional values only where they exist: an unknown command
+  /// faults the whole call it is in. `system.methodExist` is not defined on
+  /// rTorrent (0.16.22 answers -506), so the full list is the probe.
+  ///
+  /// The pending fetch is shared, so screens asking at once send one request.
+  /// A server that answers with a fault genuinely will not list them, and
+  /// counts as knowing nothing optional for good; a transport failure is only
+  /// a bad moment, so it is not remembered and the next call asks again.
+  Future<Set<String>> methods() => _methods ??= _fetchMethods();
+
+  Future<Set<String>> _fetchMethods() async {
+    try {
+      final Object? result = await _call('system.listMethods', <Object?>[]);
+      return result is List<Object?>
+          ? <String>{for (final Object? m in result) '$m'}
+          : <String>{};
+    } on NetworkServerException catch (e) {
+      // _call reports an XML-RPC fault as a server error with status 200.
+      if (e.status != 200) _methods = null;
+      return <String>{};
+    } on NetworkException {
+      _methods = null;
+      return <String>{};
+    }
+  }
+
+  /// When the torrent was added and last started, asking only for what the
+  /// server supports; nothing supported means no call at all.
+  Future<RtorrentTimes> getTimes(String hash) async {
+    final Set<String> known = await methods();
+    final List<String> asked = <String>[
+      RtorrentTimes.addedCommand,
+      RtorrentTimes.startedCommand,
+    ].where(known.contains).toList();
+    if (asked.isEmpty) return const RtorrentTimes();
+    final Object? result = await _call('system.multicall', <Object?>[
+      <Object?>[
+        for (final String m in asked)
+          <String, Object?>{
+            'methodName': m,
+            'params': <Object?>[hash],
+          },
+      ],
+    ]);
+    int valueOf(String command) {
+      final int i = asked.indexOf(command);
+      if (i < 0 || result is! List<Object?> || i >= result.length) return 0;
+      final Object? v = result[i];
+      return _asInt(v is List<Object?> && v.isNotEmpty ? v.first : v);
+    }
+
+    return RtorrentTimes(
+      addedAt: valueOf(RtorrentTimes.addedCommand),
+      startedAt: valueOf(RtorrentTimes.startedCommand),
+    );
+  }
+
   Future<RtorrentDetail> getDetail(String hash) async {
+    final Set<String> known = await methods();
+    final bool stats = RtorrentTracker.statFields
+        .every((String f) => known.contains(f.substring(0, f.length - 1)));
     final List<RtorrentFile> files = await _rows(
       'f.multicall',
       <Object?>[hash, '', ...RtorrentFile.fields],
@@ -82,7 +147,12 @@ class RtorrentApi {
     );
     final List<RtorrentTracker> trackers = await _rows(
       't.multicall',
-      <Object?>[hash, '', ...RtorrentTracker.fields],
+      <Object?>[
+        hash,
+        '',
+        ...RtorrentTracker.fields,
+        if (stats) ...RtorrentTracker.statFields,
+      ],
       RtorrentTracker.fromRow,
     );
     // A stopped torrent has no peers and rTorrent faults rather than returning
@@ -140,6 +210,70 @@ class RtorrentApi {
     await _call('f.priority.set', <Object?>['$hash:f$index', priority]);
     await _call('d.update_priorities', <Object?>[hash]);
   }
+
+  /// Sets several files' priority in one round trip, then applies it.
+  Future<void> setFilePriorities(
+    String hash,
+    List<int> indexes,
+    int priority,
+  ) async {
+    if (indexes.isEmpty) return;
+    await _call('system.multicall', <Object?>[
+      <Object?>[
+        for (final int i in indexes)
+          <String, Object?>{
+            'methodName': 'f.priority.set',
+            'params': <Object?>['$hash:f$i', priority],
+          },
+      ],
+    ]);
+    await _call('d.update_priorities', <Object?>[hash]);
+  }
+
+  /// Writes the label where ruTorrent keeps it, so both UIs agree. An empty
+  /// label clears it.
+  Future<void> setLabel(String hash, String label) =>
+      _call('d.custom1.set', <Object?>[hash, label.trim()]);
+
+  /// The folder the torrent's content sits in, as a person thinks of it.
+  ///
+  /// For a multi-file torrent `d.directory` is the torrent's own folder
+  /// (`parent/name`), and `d.directory.set` takes the parent and appends the
+  /// name again, so the parent is what has to be shown and sent back.
+  Future<String> location(String hash) async {
+    final bool multi = _asInt(await _call('d.is_multi_file', <Object?>[hash])) != 0;
+    final String dir = '${await _call('d.directory', <Object?>[hash]) ?? ''}';
+    if (!multi) return dir;
+    final String trimmed =
+        dir.length > 1 && dir.endsWith('/') ? dir.substring(0, dir.length - 1) : dir;
+    final int cut = trimmed.lastIndexOf('/');
+    if (cut < 0) return trimmed;
+    return cut == 0 ? '/' : trimmed.substring(0, cut);
+  }
+
+  /// Points the torrent at another folder. rTorrent cannot move files, so
+  /// this only changes where it looks: the files must already be there.
+  ///
+  /// The directory can only change while the torrent is closed, so it is
+  /// stopped and closed first and started again only if it was running. No
+  /// recheck is run; the user can ask for one.
+  Future<void> setLocation(String hash, String folder) async {
+    final bool wasStarted = _asInt(await _call('d.state', <Object?>[hash])) == 1;
+    await _call('d.stop', <Object?>[hash]);
+    await _call('d.close', <Object?>[hash]);
+    try {
+      await _call('d.directory.set', <Object?>[hash, folder]);
+    } catch (_) {
+      // The folder was refused; put a running torrent back as it was rather
+      // than leave it stopped by a change that did not happen.
+      if (wasStarted) await _call('d.start', <Object?>[hash]);
+      rethrow;
+    }
+    if (wasStarted) await _call('d.start', <Object?>[hash]);
+  }
+
+  static int _asInt(Object? v) =>
+      v is int ? v : (v is num ? v.toInt() : int.tryParse('$v') ?? 0);
 
   // ------------------------------------------------------------------- add
 

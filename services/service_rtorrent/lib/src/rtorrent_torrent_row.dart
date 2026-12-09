@@ -26,6 +26,8 @@ class RtorrentRowActions {
     required this.onRecheck,
     required this.onReannounce,
     required this.onPriority,
+    required this.onLabel,
+    required this.onSetLocation,
   });
 
   final VoidCallback onStartStop;
@@ -34,6 +36,8 @@ class RtorrentRowActions {
   final VoidCallback onRecheck;
   final VoidCallback onReannounce;
   final VoidCallback onPriority;
+  final VoidCallback onLabel;
+  final VoidCallback onSetLocation;
 }
 
 const Radius _outer = Radius.circular(20);
@@ -282,6 +286,8 @@ class RtorrentRowMenu extends StatelessWidget {
         _item('reannounce', Icons.campaign_outlined, 'Ask tracker for peers'),
         const PopupMenuDivider(),
         _item('priority', Icons.low_priority, 'Priority'),
+        _item('label', Icons.label_outline, 'Label'),
+        _item('location', Icons.drive_file_move_outline, 'Set location'),
         const PopupMenuDivider(),
         _item('remove', Icons.delete_outline, 'Remove'),
       ],
@@ -297,6 +303,10 @@ class RtorrentRowMenu extends StatelessWidget {
             actions.onReannounce();
           case 'priority':
             actions.onPriority();
+          case 'label':
+            actions.onLabel();
+          case 'location':
+            actions.onSetLocation();
           case 'remove':
             actions.onRemove();
         }
