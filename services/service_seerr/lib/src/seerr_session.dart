@@ -73,6 +73,10 @@ Future<Dio> createSeerrDio(DioFactory factory, Instance instance) async {
   return dio;
 }
 
+/// Request `extra` key for a call to a public endpoint, which is sent without
+/// waiting on a sign-in and is not retried under a new session.
+const String seerrNoSession = 'seerr.session.own';
+
 /// Gives [dio] a Seerr session when [auth] is an account rather than a key.
 void attachSeerrSession(Dio dio, InstanceAuth auth) {
   final SeerrSignIn? signIn = SeerrSignIn.fromAuth(auth);
@@ -102,7 +106,8 @@ class SeerrSessionInterceptor extends Interceptor {
   final SeerrSignIn signIn;
 
   /// Marks the interceptor's own requests, which must not wait on a sign-in.
-  static const String _ownRequest = 'seerr.session.own';
+  /// Also set on requests to public endpoints, which need no session.
+  static const String _ownRequest = seerrNoSession;
 
   /// Marks a request already sent again after a fresh sign-in.
   static const String _retried = 'seerr.session.retried';
