@@ -64,6 +64,9 @@ class RtorrentTorrentRow extends StatelessWidget {
     required this.position,
     required this.onTap,
     required this.actions,
+    this.onLongPress,
+    this.selecting = false,
+    this.selected = false,
     super.key,
   });
 
@@ -71,6 +74,15 @@ class RtorrentTorrentRow extends StatelessWidget {
   final RtorrentRowPosition position;
   final VoidCallback onTap;
   final RtorrentRowActions actions;
+
+  /// Starts selecting with this row.
+  final VoidCallback? onLongPress;
+
+  /// The list is in selection mode: a check slot replaces the menu.
+  final bool selecting;
+
+  /// This row is one of the selected torrents.
+  final bool selected;
 
   @override
   Widget build(BuildContext context) {
@@ -100,11 +112,12 @@ class RtorrentTorrentRow extends StatelessWidget {
             : 2,
       ),
       child: Material(
-        color: scheme.surfaceContainer,
+        color: selected ? scheme.primaryContainer : scheme.surfaceContainer,
         borderRadius: corners,
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: onTap,
+          onLongPress: onLongPress,
           child: Padding(
             padding: const EdgeInsets.fromLTRB(
               Insets.md,
@@ -193,11 +206,26 @@ class RtorrentTorrentRow extends StatelessWidget {
                     ],
                   ),
                 ),
-                RtorrentRowMenu(
-                  isStopped: t.state == 0,
-                  isOpen: t.isOpen,
-                  actions: actions,
-                ),
+                if (selecting)
+                  Semantics(
+                    selected: selected,
+                    child: SizedBox(
+                      width: 48,
+                      height: 48,
+                      child: Icon(
+                        selected
+                            ? Icons.check_circle
+                            : Icons.radio_button_unchecked,
+                        color: selected ? scheme.primary : scheme.outline,
+                      ),
+                    ),
+                  )
+                else
+                  RtorrentRowMenu(
+                    isStopped: t.state == 0,
+                    isOpen: t.isOpen,
+                    actions: actions,
+                  ),
               ],
             ),
           ),
