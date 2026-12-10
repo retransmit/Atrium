@@ -299,7 +299,8 @@ class _InstanceFormScreenState extends ConsumerState<InstanceFormScreen> {
   }
 
   bool get _warnAboutExternalHttp {
-    if (_kind != ServiceKind.speedtestTracker) {
+    if (_kind != ServiceKind.speedtestTracker &&
+        _kind != ServiceKind.technitium) {
       return false;
     }
     final Uri? uri = Uri.tryParse(_externalUrl.text.trim());
@@ -666,7 +667,8 @@ class _InstanceFormScreenState extends ConsumerState<InstanceFormScreen> {
                     _kind == ServiceKind.dashdot ||
                     _kind == ServiceKind.gluetun ||
                     _kind == ServiceKind.qbittorrent ||
-                    _kind == ServiceKind.slskd) ...<Widget>[
+                    _kind == ServiceKind.slskd ||
+                    _kind == ServiceKind.gotify) ...<Widget>[
                   const SizedBox(height: Insets.md),
                   TextFormField(
                     controller: _pollingInterval,
@@ -924,6 +926,26 @@ class _InstanceFormScreenState extends ConsumerState<InstanceFormScreen> {
             ),
           ];
         }
+        if (_kind == ServiceKind.gotify) {
+          return <Widget>[
+            TextFormField(
+              controller: _apiKey,
+              decoration: const InputDecoration(
+                border: OutlineInputBorder(),
+                labelText: 'Client token',
+                helperText: 'Create one under Clients in Gotify. An app '
+                    'token can only send messages, not read them.',
+                helperMaxLines: 2,
+              ),
+              obscureText: true,
+              autocorrect: false,
+              enableSuggestions: false,
+              onChanged: _clearConnectionTest,
+              validator: (String? v) =>
+                  (v == null || v.trim().isEmpty) ? 'Required' : null,
+            ),
+          ];
+        }
         // Gluetun's control server and slskd can run without auth, through a role with
         // auth = "none" or SLSKD_NO_AUTH=true, and then there is no key to give.
         final bool keyOptional =
@@ -934,11 +956,13 @@ class _InstanceFormScreenState extends ConsumerState<InstanceFormScreen> {
             decoration: InputDecoration(
               border: const OutlineInputBorder(),
               labelText: keyOptional ? 'API key (optional)' : 'API key',
-              helperText: keyOptional
-                  ? (_kind == ServiceKind.slskd
-                      ? 'Leave empty if authentication is disabled in slskd.'
-                      : 'Leave empty if the control server has auth turned off.')
-                  : null,
+              helperText: _kind == ServiceKind.technitium
+                  ? 'Create an API token in Administration > API Tokens in the Technitium console.'
+                  : keyOptional
+                      ? (_kind == ServiceKind.slskd
+                          ? 'Leave empty if authentication is disabled in slskd.'
+                          : 'Leave empty if the control server has auth turned off.')
+                      : null,
             ),
             autocorrect: false,
             onChanged: _clearConnectionTest,
@@ -993,7 +1017,9 @@ class _InstanceFormScreenState extends ConsumerState<InstanceFormScreen> {
         // lock users out of a perfectly reachable server.
         final bool authOptional = _kind == ServiceKind.transmission ||
             _kind == ServiceKind.rtorrent ||
-            _kind == ServiceKind.adguardHome;
+            _kind == ServiceKind.adguardHome ||
+            // Only a Glances with a password set asks for these.
+            _kind == ServiceKind.glances;
         // Emby/Jellyfin accounts may legitimately have no password; every other
         // username/password service (e.g. qBittorrent) requires one, where an
         // empty submission guarantees a failed login.
@@ -1018,6 +1044,12 @@ class _InstanceFormScreenState extends ConsumerState<InstanceFormScreen> {
             decoration: InputDecoration(
               border: const OutlineInputBorder(),
               labelText: authOptional ? 'Username (Optional)' : 'Username',
+              // Glances' own default. A login exists only when a password is set
+              // (`-w --password` in Glances 4, glances.conf in Glances 5).
+              hintText: _kind == ServiceKind.glances ? 'glances' : null,
+              helperText: _kind == ServiceKind.glances
+                  ? 'Only if Glances has a password set'
+                  : null,
             ),
             autocorrect: false,
             textInputAction: TextInputAction.next,

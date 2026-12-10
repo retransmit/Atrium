@@ -1,6 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:service_rtorrent/service_rtorrent.dart';
 
+import 'support/rt_fixtures.dart';
+
 /// A `d.multicall2` row in [RtorrentTorrent.fields] order. Defaults are values
 /// no test passes explicitly, so a test spelling out a field is saying
 /// something rather than repeating the default.
@@ -298,6 +300,26 @@ void main() {
       );
     });
 
+    test('tracker row with stats reads seeds, leechers, counters and last activity', () {
+      final RtorrentTracker tr = RtorrentTracker.fromRow(
+        <Object?>['http://t/a', 0, 1, 14, 52, 3, 1, 1700000000],
+      );
+      expect(tr.seeds, 14);
+      expect(tr.leechers, 52);
+      expect(tr.successes, 3);
+      expect(tr.failures, 1);
+      expect(tr.lastActivity, 1700000000);
+    });
+
+    test('tracker row without stats defaults them to 0', () {
+      final RtorrentTracker tr = RtorrentTracker.fromRow(<Object?>['x', 0, 1]);
+      expect(tr.seeds, 0);
+      expect(tr.leechers, 0);
+      expect(tr.successes, 0);
+      expect(tr.failures, 0);
+      expect(tr.lastActivity, 0);
+    });
+
     test('a peer s completed_percent becomes a 0-1 fraction', () {
       final RtorrentPeer p = RtorrentPeer.fromRow(
         <Object?>['10.0.0.5', 'qBittorrent 4.6', 100, 200, 40, 1],
@@ -415,4 +437,25 @@ void main() {
       expect(rtFmtEta(_t(complete: 1, down: 10)), '-');
     });
   });
+
+  group('ruTorrent labels', () {
+    test('a ruTorrent label is decoded', () {
+      expect(rtTorrent(label: 'Linux%20ISOs').label, 'Linux ISOs');
+    });
+
+    test('a raw label without percent signs reads unchanged', () {
+      expect(rtTorrent(label: 'Linux ISOs').label, 'Linux ISOs');
+    });
+
+    test('a stray percent reads as written', () {
+      expect(rtTorrent(label: '100%').label, '100%');
+    });
+
+    test('encode then decode gives the label back', () {
+      for (final String l in <String>['Linux ISOs', '映画', 'a/b&c', '']) {
+        expect(rtorrentDecodeLabel(rtorrentEncodeLabel(l)), l, reason: l);
+      }
+    });
+  });
 }
+

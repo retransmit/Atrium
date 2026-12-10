@@ -18,6 +18,7 @@ import 'package:service_qbittorrent/service_qbittorrent.dart';
 import 'package:service_radarr/service_radarr.dart';
 import 'package:service_sabnzbd/service_sabnzbd.dart';
 import 'package:service_glances/service_glances.dart';
+import 'package:service_gotify/service_gotify.dart';
 import 'package:service_beszel/service_beszel.dart';
 import 'package:service_sonarr/service_sonarr.dart';
 import 'package:service_speedtest_tracker/service_speedtest_tracker.dart';
@@ -35,6 +36,7 @@ import 'package:service_adguard_home/service_adguard_home.dart';
 import 'package:service_aria2/service_aria2.dart';
 import 'package:service_cleanuparr/service_cleanuparr.dart';
 import 'package:service_slskd/service_slskd.dart';
+import 'package:service_technitium/service_technitium.dart';
 
 import 'dashboard_screen.dart';
 
@@ -137,6 +139,15 @@ class _ServiceDetailScreenState extends ConsumerState<ServiceDetailScreen> {
         ),
       );
     }
+    if (instance.kind == ServiceKind.rtorrent) {
+      return RtorrentHome(
+        instance: instance,
+        drawer: ServicesDrawer(
+          instances: ref.watch(activeInstancesProvider),
+          profile: ref.watch(activeProfileProvider),
+        ),
+      );
+    }
     if (instance.kind == ServiceKind.transmission) {
       return TransmissionHome(
         instance: instance,
@@ -184,6 +195,15 @@ class _ServiceDetailScreenState extends ConsumerState<ServiceDetailScreen> {
     }
     if (instance.kind == ServiceKind.slskd) {
       return SlskdHome(
+        instance: instance,
+        drawer: ServicesDrawer(
+          instances: ref.watch(activeInstancesProvider),
+          profile: ref.watch(activeProfileProvider),
+        ),
+      );
+    }
+    if (instance.kind == ServiceKind.technitium) {
+      return TechnitiumShell(
         instance: instance,
         drawer: ServicesDrawer(
           instances: ref.watch(activeInstancesProvider),
@@ -399,7 +419,8 @@ class _ServiceDetailScreenState extends ConsumerState<ServiceDetailScreen> {
       ServiceKind.deluge => DelugeHome(instance: instance),
       // Owns its own scaffold, handled above.
       ServiceKind.transmission => const SizedBox.shrink(),
-      ServiceKind.rtorrent => RtorrentHome(instance: instance),
+      // Owns its own scaffold, handled above.
+      ServiceKind.rtorrent => const SizedBox.shrink(),
       ServiceKind.glances => GlancesHome(instance: instance),
       ServiceKind.beszel => BeszelHome(instance: instance),
       ServiceKind.dashdot => DashdotHome(instance: instance),
@@ -416,6 +437,8 @@ class _ServiceDetailScreenState extends ConsumerState<ServiceDetailScreen> {
       ServiceKind.cleanuparr => const SizedBox.shrink(),
       // Owns its own scaffold, handled above.
       ServiceKind.slskd => const SizedBox.shrink(),
+      ServiceKind.gotify => GotifyHome(instance: instance),
+      ServiceKind.technitium => const SizedBox.shrink(),
     };
   }
 }

@@ -27,6 +27,33 @@ class ReleaseNote {
 /// Newest first. Update alongside appVersion and the pubspec at each release.
 const List<ReleaseNote> releaseNotes = <ReleaseNote>[
   ReleaseNote(
+    version: '1.13.0',
+    date: '2026-12-10',
+    groups: <ChangeGroup>[
+      ChangeGroup(ChangeCategory.added, <String>[
+        'Technitium DNS Server (beta): protection switch with timed pauses, statistics and top lists, a query log with one-tap block and allow, blocked and allowed zones, block lists, DNS zones and records, server settings and a dashboard widget.',
+        'Gotify (beta): read your notifications by application, load older ones, delete one or clear a feed, and a dashboard widget.',
+        "Long-press Atrium's launcher icon to open one of your services. Pick which ones in Settings > Sidebar > Launcher shortcuts.",
+        "rTorrent: select several torrents with a long-press to start, stop, recheck, label or remove them together.",
+        "rTorrent: Settings and Activity tabs. Settings changes rTorrent's speed, peer, network and disk settings while it runs; Activity lists errors, then finished and added torrents.",
+        'rTorrent: add a torrent with a label and pick its folder from the ones in use; switch trackers on and off and add new ones.',
+        'Glances 5 works, alongside Glances 4. Atrium detects which one it is talking to.',
+        'Glances can sign in with a username and password, for a Glances that has a password set.',
+      ]),
+      ChangeGroup(ChangeCategory.improved, <String>[
+        "rTorrent's torrent list is rebuilt: search, sort, a status menu with counts, label chips, live download and upload graphs, and rows with a progress bar that show ratio and amount uploaded once a torrent is finished.",
+        "rTorrent's torrent screen is rebuilt with Info, Files, Peers and Trackers tabs, a folder tree with priorities per folder, labels and Set location.",
+        "The Glances dashboard card shows CPU, memory, GPU, network and storage as tiles with live graphs.",
+        'The calendar and the Upcoming releases widget show one row per show per day, with the other episodes behind "+N more".',
+      ]),
+      ChangeGroup(ChangeCategory.fixed, <String>[
+        "Seerr posters load when Seerr's Image Caching is off.",
+        'Seerr watchlist titles open the right movie or show and show their posters.',
+        "Tracearr's today stats and 7-day activity follow your phone's timezone, with one bar per day.",
+      ]),
+    ],
+  ),
+  ReleaseNote(
     version: '1.12.0',
     date: '2026-11-24',
     groups: <ChangeGroup>[

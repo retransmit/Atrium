@@ -15,7 +15,9 @@ Set<String> serviceAuthHeaderNames(ServiceKind kind, InstanceAuth auth) {
   switch (auth) {
     case InstanceAuthApiKey(:final String apiKey):
       switch (kind) {
-        case ServiceKind.speedtestTracker || ServiceKind.tracearr:
+        case ServiceKind.speedtestTracker ||
+              ServiceKind.tracearr ||
+              ServiceKind.technitium:
           return const <String>{'Authorization', 'Accept'};
         case ServiceKind.sabnzbd || ServiceKind.tautulli:
           // Query parameter, not a header, so nothing collides.
@@ -33,6 +35,8 @@ Set<String> serviceAuthHeaderNames(ServiceKind kind, InstanceAuth auth) {
           return const <String>{};
         case ServiceKind.slskd:
           return apiKey.isEmpty ? const <String>{} : const <String>{'X-Api-Key'};
+        case ServiceKind.gotify:
+          return const <String>{'X-Gotify-Key'};
         case _:
           return const <String>{'X-Api-Key'};
       }
@@ -45,10 +49,11 @@ Set<String> serviceAuthHeaderNames(ServiceKind kind, InstanceAuth auth) {
         when kind == ServiceKind.nzbget ||
             kind == ServiceKind.transmission ||
             kind == ServiceKind.rtorrent ||
-            kind == ServiceKind.adguardHome:
-      // Transmission's auth is optional, rTorrent has none of its own and an
-      // AdGuard Home may have no user, so with no credentials entered the
-      // interceptor sends no header at all.
+            kind == ServiceKind.adguardHome ||
+            kind == ServiceKind.glances:
+      // Transmission's auth is optional, rTorrent has none of its own, and an
+      // AdGuard Home may have no user and a Glances no password, so with no
+      // credentials entered the interceptor sends no header at all.
       return username.isEmpty && password.isEmpty
           ? const <String>{}
           : const <String>{'Authorization'};

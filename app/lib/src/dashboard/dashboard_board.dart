@@ -8,6 +8,7 @@ import 'package:service_adguard_home/service_adguard_home.dart';
 import 'package:service_dashdot/service_dashdot.dart';
 import 'package:service_emby/service_emby.dart' as emby;
 import 'package:service_glances/service_glances.dart';
+import 'package:service_gotify/service_gotify.dart';
 import 'package:service_jellyfin/service_jellyfin.dart' as jf;
 import 'package:service_deluge/service_deluge.dart';
 import 'package:service_nzbget/service_nzbget.dart';
@@ -26,6 +27,7 @@ import 'package:service_gluetun/service_gluetun.dart';
 import 'package:service_myspeed/service_myspeed.dart';
 import 'package:service_aria2/service_aria2.dart';
 import 'package:service_cleanuparr/service_cleanuparr.dart';
+import 'package:service_technitium/service_technitium.dart';
 import 'package:service_slskd/service_slskd.dart';
 
 import '../health_providers.dart';
@@ -34,9 +36,11 @@ import 'dashboard_layout.dart';
 import 'dashboard_widget_kind.dart';
 import 'widgets/adguard_home_widget.dart';
 import 'widgets/cleanuparr_widget.dart';
+import 'widgets/technitium_widget.dart';
 import 'widgets/dashdot_widget.dart';
 import 'widgets/downloads_widget.dart';
 import 'widgets/gluetun_status_widget.dart';
+import 'widgets/gotify_widget.dart';
 import 'widgets/myspeed_widget.dart';
 import 'widgets/recently_added_widget.dart';
 import 'widgets/recently_downloaded_widget.dart';
@@ -218,6 +222,14 @@ class DashboardBoard extends ConsumerWidget {
         return DashboardCleanuparrWidget(
           instances: _byKind(instances, ServiceKind.cleanuparr),
         );
+      case DashboardWidgetKind.gotify:
+        return DashboardGotifyWidget(
+          instances: _byKind(instances, ServiceKind.gotify),
+        );
+      case DashboardWidgetKind.technitium:
+        return DashboardTechnitiumWidget(
+          instances: _byKind(instances, ServiceKind.technitium),
+        );
       case DashboardWidgetKind.wakeOnLan:
         return const DashboardWakeOnLanWidget();
     }
@@ -295,9 +307,16 @@ class DashboardBoard extends ConsumerWidget {
           ref.invalidate(cleanuparrStrikesProvider(i));
           ref.invalidate(cleanuparrStrikesCountProvider(i));
           ref.invalidate(cleanuparrJobsProvider(i));
+        case ServiceKind.gotify:
+          ref.invalidate(gotifyMessagesProvider((instance: i, appId: null)));
         case ServiceKind.slskd:
           ref.invalidate(slskdDownloadsProvider(i));
           ref.invalidate(slskdUploadsProvider(i));
+        case ServiceKind.technitium:
+          ref.invalidate(technitiumStatusProvider(i));
+          ref.invalidate(technitiumStatsProvider(i));
+          ref.invalidate(technitiumDashboardStatsProvider(i));
+          ref.invalidate(technitiumSettingsProvider(i));
         default:
           break;
       }

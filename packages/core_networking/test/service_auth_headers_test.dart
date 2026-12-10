@@ -63,7 +63,7 @@ void main() {
     );
   });
 
-  test('the six kinds that spend Authorization on themselves are named', () {
+  test('the kinds that spend Authorization on themselves are named', () {
     // These are the ones where a user's own Authorization header never
     // reaches the wire, which is the whole reason the warning exists.
     final Set<ServiceKind> owners = <ServiceKind>{
@@ -76,10 +76,12 @@ void main() {
     expect(owners, <ServiceKind>{
       ServiceKind.speedtestTracker,
       ServiceKind.tracearr,
+      ServiceKind.technitium,
       ServiceKind.nzbget,
       ServiceKind.transmission,
       ServiceKind.rtorrent,
       ServiceKind.adguardHome,
+      ServiceKind.glances,
     });
   });
 
@@ -96,6 +98,10 @@ void main() {
     );
     expect(
       serviceAuthHeaderNames(ServiceKind.adguardHome, blankUserPass),
+      isEmpty,
+    );
+    expect(
+      serviceAuthHeaderNames(ServiceKind.glances, blankUserPass),
       isEmpty,
     );
   });

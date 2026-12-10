@@ -116,6 +116,27 @@ void main() {
     expect(request.headers.containsKey('Authorization'), isFalse);
   });
 
+  test('Gotify client token is sent only as X-Gotify-Key', () async {
+    const String token = 'placeholder-gotify-client-token';
+    final _RecordingAdapter adapter = _RecordingAdapter();
+    final Dio dio = Dio(BaseOptions(baseUrl: 'https://gotify.example.test/'))
+      ..httpClientAdapter = adapter
+      ..interceptors.add(
+        const AuthInterceptor(
+          kind: ServiceKind.gotify,
+          auth: InstanceAuth.apiKey(apiKey: token),
+        ),
+      );
+
+    await dio.get<dynamic>('message');
+
+    final RequestOptions request = adapter.request!;
+    expect(request.headers['X-Gotify-Key'], token);
+    expect(request.headers.containsKey('X-Api-Key'), isFalse);
+    expect(request.headers.containsKey('Authorization'), isFalse);
+    expect(request.uri.toString(), isNot(contains(token)));
+  });
+
   test('aria2 sends no auth header at all', () async {
     // The daemon reads its `--rpc-secret` from the first parameter of every
     // RPC call, not from a header. A header would hand the secret to every
@@ -141,6 +162,70 @@ void main() {
     expect(request.headers.containsKey('Authorization'), isFalse);
     expect(request.headers.values.join(), isNot(contains(secret)));
     expect(request.uri.toString(), isNot(contains(secret)));
+  });
+
+  group('Glances', () {
+    Dio dioFor(InstanceAuth auth, _RecordingAdapter adapter) =>
+        Dio(BaseOptions(baseUrl: 'http://glances.example.test:61208/'))
+          ..httpClientAdapter = adapter
+          ..interceptors.add(
+            AuthInterceptor(kind: ServiceKind.glances, auth: auth),
+          );
+
+    test('is signed with HTTP Basic when a password is set', () async {
+      final _RecordingAdapter adapter = _RecordingAdapter();
+      final Dio dio = dioFor(
+        const InstanceAuth.userPass(username: 'glances', password: 's3cret'),
+        adapter,
+      );
+
+      await dio.get<dynamic>('api/4/core');
+
+      expect(
+        adapter.request!.headers['Authorization'],
+        'Basic ${base64Encode(utf8.encode('glances:s3cret'))}',
+      );
+    });
+
+    test('a blank username means glances, its default', () async {
+      // The form hints `glances`; a password alone should not go out as
+      // `:password`, which Glances refuses.
+      final _RecordingAdapter adapter = _RecordingAdapter();
+      final Dio dio = dioFor(
+        const InstanceAuth.userPass(username: '', password: 's3cret'),
+        adapter,
+      );
+
+      await dio.get<dynamic>('api/4/core');
+
+      expect(
+        adapter.request!.headers['Authorization'],
+        'Basic ${base64Encode(utf8.encode('glances:s3cret'))}',
+      );
+    });
+
+    test('sends no Authorization without credentials', () async {
+      // A Glances with no password set answers anyone.
+      final _RecordingAdapter adapter = _RecordingAdapter();
+      final Dio dio = dioFor(
+        const InstanceAuth.userPass(username: '', password: ''),
+        adapter,
+      );
+
+      await dio.get<dynamic>('api/4/core');
+
+      expect(adapter.request!.headers.containsKey('Authorization'), isFalse);
+    });
+
+    test('an instance saved before credentials existed sends nothing', () async {
+      final _RecordingAdapter adapter = _RecordingAdapter();
+      // Saved with no auth, which the form stores as an empty key.
+      final Dio dio = dioFor(const InstanceAuth.apiKey(apiKey: ''), adapter);
+
+      await dio.get<dynamic>('api/4/core');
+
+      expect(adapter.request!.headers.containsKey('Authorization'), isFalse);
+    });
   });
 
   group('AdGuard Home', () {

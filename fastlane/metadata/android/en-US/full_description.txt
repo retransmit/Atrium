@@ -35,6 +35,9 @@ Supported services:
 * AdGuard Home - protection on, off or paused for a while, DNS statistics,
   the query log, filter lists, custom rules, blocked services, rewrites,
   per-client settings and the server's DNS settings
+* Technitium DNS - protection with timed pauses, statistics, the query log,
+  blocked and allowed zones, DNS zones and records, and server settings
+* Gotify - your notifications by application
 
 Features:
 
@@ -47,6 +50,7 @@ Features:
   cleanup and Wake-on-LAN
 * Share a magnet or torrent file to a download client, or a movie or show
   link (IMDb, TMDB, Letterboxd, Trakt) to Radarr or Sonarr
+* Launcher shortcuts that open a service straight from Atrium's icon
 * atrium:// links that open a service, movie or show from notifications and
   automation apps
 * Custom HTTP headers, for the whole profile or one instance, so services

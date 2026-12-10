@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 void main() {
   group('aria2 JSON-RPC health', _aria2Tests);
   group('AdGuard Home anonymous health', _adguardHomeTests);
+  group('Technitium DNS public health', _technitiumTests);
   group('proxy interception', _interceptionTests);
   group('Navidrome Subsonic health', _navidromeTests);
   group('Gluetun VPN health', _gluetunTests);
@@ -492,6 +493,65 @@ void _adguardHomeTests() {
   });
 
   test('no answer at all is offline', () {
+    expect(health(0), Health.error);
+  });
+}
+
+void _technitiumTests() {
+  Health health(int status, {Object? data, String? contentType}) =>
+      interpretServiceHealthResponse(
+        ServiceKind.technitium,
+        status,
+        data,
+        contentType: contentType,
+      );
+
+  test('status 200 with ok status envelope is online', () {
+    expect(
+      health(
+        200,
+        data: <String, dynamic>{'status': 'ok'},
+        contentType: 'application/json',
+      ),
+      Health.ok,
+    );
+    expect(
+      health(
+        200,
+        data: '{"status":"ok"}',
+        contentType: 'application/json',
+      ),
+      Health.ok,
+    );
+  });
+
+  test('status 200 with non-ok status or bad envelope is warning', () {
+    expect(
+      health(200, data: <String, dynamic>{'status': 'error'}),
+      Health.warning,
+    );
+    expect(
+      health(200, data: <String, dynamic>{'hello': 'world'}),
+      Health.warning,
+    );
+    expect(
+      health(200, data: 'not json at all'),
+      Health.warning,
+    );
+    expect(health(200), Health.warning);
+  });
+
+  test('status 200 with HTML interception is warning', () {
+    expect(
+      health(200, data: '<html>Login</html>', contentType: 'text/html'),
+      Health.warning,
+    );
+  });
+
+  test('non-200 responses are error', () {
+    expect(health(401), Health.error);
+    expect(health(404), Health.error);
+    expect(health(500), Health.error);
     expect(health(0), Health.error);
   });
 }
