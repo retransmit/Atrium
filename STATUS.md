@@ -1,6 +1,6 @@
 # Atrium - Status
 
-> Snapshot of what genuinely works and what is left, as of 2026-11-24.
+> Snapshot of what genuinely works and what is left, as of 2026-12-10.
 > Atrium is published on F-Droid and on the GitHub releases page. It is
 > still in early development and every module is work in progress; nothing
 > here is a release promise.
@@ -34,11 +34,15 @@ Atrium is a **controller** app. Video playback was removed by design
   the view picked is kept
   across launches (Bhavyashah94, PR #205, #203). The list opens at today,
   or at the next day with releases (the latest one when the whole month is
-  past), and builds only the rows near the screen (PR #254, #203)
+  past), and builds only the rows near the screen (PR #254, #203). Episodes
+  of one show on one day share a row in the calendar and the Upcoming
+  releases widget, showing the first episode and "+N more", which opens the
+  rest under the card in the calendar (PR #267, #203)
 - **Dashboard widgets**, reorderable from Customize dashboard: Active
   downloads, Now streaming, Upcoming releases, Recently added, Recently
   downloaded, Requests (Seerr and Ombi), Glances, Dashdot, Speedtest
-  results, MySpeed, Gluetun VPN, AdGuard Home, Technitium DNS, Cleanuparr and Wake on LAN
+  results, MySpeed, Gluetun VPN, AdGuard Home, Technitium DNS, Cleanuparr,
+  Gotify and Wake on LAN
 - **Settings**: theme, biometric lock, profile import/export (SAF,
   live-verified), **Wake-on-LAN devices** (profile-stored, magic packets
   over pure Dart UDP), **custom HTTP headers** (global + per-instance,
@@ -53,6 +57,11 @@ Atrium is a **controller** app. Video playback was removed by design
   only navigates; adding still takes a tap. Both run through one queue under
   the biometric lock. A Letterboxd share is the one request to a site the
   user did not set up (its `boxd.it` short link is opened to learn the film)
+- **Launcher shortcuts** (PR #271, #260): a long-press on Atrium's icon
+  lists the first four services of the active profile in sidebar order, or
+  the ones ticked in Settings > Sidebar > Launcher shortcuts (kept per
+  profile); each opens its service through an `atrium://` link and follows
+  profile switches, renames, reorders and deletes
 - Material 3 Expressive look app-wide: tonal cards, pills,
   poster-palette theming, backdrop session cards, M3 pull-to-refresh
 
@@ -153,7 +162,14 @@ Atrium is a **controller** app. Video playback was removed by design
   permission, and commenting on or resolving an issue needs Manage Issues
   or being its reporter. Test connection asks `auth/me` for both kinds,
   since Seerr's status endpoint answers without a key. Live-tested
-  2026-11-05 against Seerr 3.5.1 with Jellyfin in local Docker
+  2026-11-05 against Seerr 3.5.1 with Jellyfin in local Docker. Watchlist
+  titles open by their TMDB id (`tmdbId`, falling back to `id`, since a
+  non-Plex user's rows carry Seerr's own row number in `id`) and are filled
+  from `/movie` or `/tv` for their posters (PR #268, #266). Posters come
+  through Seerr's image proxy when Image Caching is on and straight from
+  TMDB when it is off, as Seerr's own web UI does; the setting is read
+  without signing in, with a 3-second limit, and read again after a failed
+  read (PR #293, #189)
 - **Ombi** (added 2026-09-19, out of beta since 2026-10-05, live-verified
   against 4.53, restyled 2026-10-02): its own screen with a bottom bar for Requests and Discover
   and search in the app bar. Requests for movies, TV and, where Lidarr is
@@ -184,7 +200,9 @@ Atrium is a **controller** app. Video playback was removed by design
   that already carry a thumb path and kept in a bounded Hive box, so the poster
   grid does not fan out a request per tile. Acknowledging or dismissing a
   violation is device-local and says so: those write routes need session auth
-  and are closed to public API keys
+  and are closed to public API keys. Today's stats and the 7-day activity
+  use the phone's timezone, and the chart has one bar per local day
+  (PR #274, #272, #273)
 - **Jellyfin / Emby**: auth (incl. passwordless accounts), library
   browse, item detail (backdrop, palette accents, cast, series/episode
   info), season/episode screens, music, in-server search, resume rows,
@@ -216,7 +234,13 @@ Atrium is a **controller** app. Video playback was removed by design
   search in the shape of Emby's; quick library scan; artwork and web UI
   links respect a reverse-proxy sub-path
 - **Glances**: per-instance polling, CPU/memory gauges, swap + per-core
-  bars, network with interface pinning, disks, uptime
+  bars, network with interface pinning, disks, uptime. Works with Glances 5
+  (`/api/5`) and Glances 4 (`/api/4`): the version is detected on the first
+  poll and again after a 404, so an upgraded server is picked up (PR #294,
+  #292, live-verified against 5.0.0 and 4.3.3). An optional username and
+  password are sent as Basic auth, for a Glances with a password set
+  (PR #291, #284). The dashboard card shows CPU, memory, GPU, network and
+  storage as tiles with graphs of the last 30 polls (PR #283, #280)
 - **Beszel**: systems list, live metrics, and a per-system detail screen
 - **dashdot**: live CPU, memory, disk, and GPU usage with a system-info tab,
   and a dashboard widget with a circular monitor and live vitals
@@ -365,7 +389,18 @@ Atrium is a **controller** app. Video playback was removed by design
   Test connection looks beneath the given address for ruTorrent's httprpc
   plugin and `RPC2`, and offers "Use this address" when rTorrent answers
   there; httprpc requests go to the address itself, without the trailing
-  slash nginx answers with a 404 (PR #246, #247)
+  slash nginx answers with a 404 (PR #246, #247). Rebuilt across PRs #285,
+  #287, #288, #289 and #290 (#278): a list with search, sort, a status menu
+  with counts, label chips (ruTorrent's `d.custom1`), live rate tiles that
+  set limits, and rows with an expressive progress bar; long-press selection
+  with Start / Stop / Recheck / Label / Remove for the whole selection in one
+  `system.multicall`; a torrent screen with Info, Files (folder tree with
+  per-folder priority), Peers and Trackers tabs, labels and set location;
+  adding with a label and a folder picked from those in use; trackers
+  switched on and off and added (rTorrent cannot remove one); a Settings tab
+  for the runtime speed, peer, network and disk settings (which last until
+  rTorrent restarts, and the screen says so); and an Activity tab of errors,
+  then finished and added torrents
 
 - **aria2** (beta; contributed by Bhavyashah94 in PR #202, #167; added 2026-10-21, modernized 2026-10-22, live-verified against 1.37.0): the
   client that speaks its own protocol rather than a REST API - JSON-RPC over
@@ -480,6 +515,13 @@ Atrium is a **controller** app. Video playback was removed by design
   - **Dashboard widget**: Compact `DashboardTechnitiumWidget` displaying protection state,
     countdown timer when paused, queries count, blocked percentage share ring, and traffic sparkline chart.
   - Full parity with AdGuard Home workflow and dynamic Material 3 theming.
+
+- **Gotify** (beta; contributed by abhinav12k in PR #239, #238): a
+  notification server's messages with a client token, filtered by
+  application, with refresh, older messages loaded on demand, delete one or
+  clear a feed after a confirmation, and a dashboard widget with the message
+  total, high-priority count and the latest message, for one or several
+  instances
 
 - **iOS**: the target exists and CI builds it unsigned on macOS on every
   change, so it cannot rot unnoticed. Deep links already no-op off Android and

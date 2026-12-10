@@ -1,0 +1,12 @@
+New: Technitium DNS Server and Gotify (both beta).
+
+rTorrent rebuilt: new list and torrent screen, labels, bulk actions,
+tracker editing, Settings and Activity tabs.
+
+Glances: works with Glances 5, an optional login, and a dashboard card
+with live graphs.
+
+Launcher shortcuts for your services.
+
+Seerr posters load with Image Caching off, and watchlist titles open
+correctly.

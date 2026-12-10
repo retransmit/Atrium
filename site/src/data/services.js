@@ -31,6 +31,7 @@ export const servicesList = [
   'gluetun',
   'adguard-home',
   'technitium',
+  'gotify',
   'unraid'
 ];
 
@@ -250,12 +251,12 @@ export const servicesData = {
       asset('assets/service_previews/rtorrent/rtorrent_1.png'),
       asset('assets/service_previews/rtorrent/rtorrent_2.png')
     ],
-    description: 'Direct communication with your rTorrent / ruTorrent server. Supervise massive torrent swarms with rapid polling and low overhead.',
+    description: 'Direct communication with your rTorrent / ruTorrent server. Search, sort and filter by status or label, act on many torrents at once, and tune rTorrent while it runs.',
     features: [
-      'High-Performance Torrent Queue Polling',
-      'Real-Time Transfer Rates & Peer Ratios',
-      'Granular Pause, Resume & Remove Actions',
-      'Detailed Tracker Status & Hash Checks'
+      'Search, Sort, Status Menu & Label Chips with Live Rate Graphs',
+      'Bulk Start, Stop, Recheck, Label & Remove',
+      'Torrent Detail with Folder Tree, Labels, Set Location & Tracker Editing',
+      'Runtime Settings & an Activity Timeline'
     ]
   },
   aria2: {
@@ -330,12 +331,12 @@ export const servicesData = {
       asset('assets/service_previews/glances/glances_1.png'),
       asset('assets/service_previews/glances/glances_2.png')
     ],
-    description: 'Live cross-platform system monitoring. Keep an eye on server CPU load, RAM utilization, network traffic, and disk storage usage.',
+    description: 'Live cross-platform system monitoring for Glances 4 and 5. Keep an eye on server CPU load, RAM utilization, network traffic, and disk storage usage.',
     features: [
       'Real-Time CPU & Memory Utilization Gauges',
       'Network I/O Throughput & Traffic Rates',
       'Storage Disk Volume Capacity Inspection',
-      'Temperature Sensors & System Uptime'
+      'Dashboard Card with Live Graphs & Optional Login'
     ]
   },
   'speedtest-tracker': {
@@ -513,6 +514,19 @@ export const servicesData = {
       'Blocked & Allowed Zones, Block Lists & Blocking Mode',
       'Authoritative & Forwarder Zones with Record CRUD & DNSSEC',
       'DNS & Forwarders, Cache Browser, DHCP, DNS Client, Apps & Admin'
+    ]
+  },
+  gotify: {
+    name: 'Gotify',
+    category: 'Downloads & Utilities',
+    icon: asset('assets/service_icons/gotify.png'),
+    screenshots: [],
+    description: 'Read the notifications your Gotify server collects, sorted by the application that sent them.',
+    features: [
+      'Messages Filtered by Application',
+      'Load Older Messages on Demand',
+      'Delete One or Clear a Feed',
+      'Dashboard Widget'
     ]
   },
   unraid: {
