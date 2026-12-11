@@ -1,4 +1,5 @@
 import 'package:core_models/core_models.dart';
+import 'package:core_router/core_router.dart';
 
 import 'torrent_share.dart';
 
@@ -24,6 +25,7 @@ final RegExp _imdbId = RegExp(r'^tt\d{7,}$');
 /// - `atrium://sonarr/series?tvdb=81189` opens a series, by `id`, `tvdb`,
 ///   `tmdb` or `imdb`.
 /// - `instance=<name>` on any of them picks the instance by name.
+/// - `atrium://calendar` opens the Calendar.
 ///
 /// An item link keeps one ID, the most exact it carries: the library ID,
 /// then the ID its service keys by (TMDB for a movie, TVDB for a series),
@@ -34,6 +36,10 @@ TorrentShare parseAtriumLink(String link) {
     return _unreadable;
   }
   final String host = uri.host.toLowerCase();
+  final String pagePath = uri.path.replaceAll(RegExp(r'^/+|/+$'), '');
+  if (host == 'calendar' && pagePath.isEmpty) {
+    return const PageLink(AtriumRoutes.calendarName);
+  }
   ServiceKind? service;
   for (final ServiceKind kind in ServiceKind.values) {
     if (kind.name.toLowerCase() == host) {
