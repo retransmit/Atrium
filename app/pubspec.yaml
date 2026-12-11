@@ -25,6 +25,7 @@ dependencies:
   palette_generator_plus: ^1.0.0
   material_color_utilities: ^0.13.0
   path_provider: ^2.1.5
+  crypto: ^3.0.7
   intl: ^0.20.1
   flutter:
     sdk: flutter
