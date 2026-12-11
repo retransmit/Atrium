@@ -537,6 +537,53 @@ void main() {
       expect(prefs.state.savedLocalAddress, 'http://192.168.1.10');
     });
 
+    testWidgets('leaving right after typing still saves the pending edit', (
+      WidgetTester tester,
+    ) async {
+      tester.view.physicalSize = const Size(900, 1400);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final _FakePreferences prefs = _FakePreferences();
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: <Override>[
+            preferencesProvider.overrideWith(() => prefs),
+          ],
+          child: MaterialApp(
+            home: Builder(
+              builder: (BuildContext context) => Scaffold(
+                body: TextButton(
+                  onPressed: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (BuildContext _) =>
+                          const SavedAddressesScreen(),
+                    ),
+                  ),
+                  child: const Text('Open'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Open'));
+      await tester.pumpAndSettle();
+
+      // Valid text whose debounce hasn't fired yet, then straight back.
+      await tester.enterText(
+        find.byKey(const Key('saved-local-address-field')),
+        '192.168.1.10',
+      );
+      await tester.tap(find.byIcon(Icons.arrow_back));
+      await tester.pumpAndSettle();
+
+      expect(prefs.state.savedLocalAddress, 'http://192.168.1.10');
+      expect(find.text('Open'), findsOneWidget);
+    });
+
     testWidgets('shows the saved addresses when reopened', (
       WidgetTester tester,
     ) async {

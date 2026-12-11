@@ -152,9 +152,25 @@ class _SavedAddressesScreenState extends ConsumerState<SavedAddressesScreen> {
       _localInput.text = prefs.savedLocalAddress ?? '';
       _externalInput.text = prefs.savedExternalAddress ?? '';
     }
-    return Scaffold(
-      appBar: AppBar(title: const Text('Saved addresses')),
-      body: ListView(
+    // Flush any pending autosave before leaving: disposal alone would
+    // cancel the debounce timers and lose a just-typed valid address.
+    return PopScope<Object?>(
+      canPop: false,
+      onPopInvokedWithResult: (bool didPop, Object? result) async {
+        if (didPop) {
+          return;
+        }
+        _localTimer?.cancel();
+        _externalTimer?.cancel();
+        await _autoSave(isLocal: true);
+        await _autoSave(isLocal: false);
+        if (context.mounted) {
+          Navigator.of(context).pop();
+        }
+      },
+      child: Scaffold(
+        appBar: AppBar(title: const Text('Saved addresses')),
+        body: ListView(
         padding: Insets.page,
         children: <Widget>[
           _AddressField(
@@ -186,7 +202,8 @@ class _SavedAddressesScreenState extends ConsumerState<SavedAddressesScreen> {
               _autoSave(isLocal: false);
             },
           ),
-        ],
+          ],
+        ),
       ),
     );
   }

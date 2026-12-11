@@ -345,10 +345,12 @@ class _InstanceFormScreenState extends ConsumerState<InstanceFormScreen> {
       _apiKey.text = result.token;
       final String? local = result.localUrl;
       if (local != null && local.isNotEmpty) {
+        _localTouched = true;
         _localUrl.text = local;
       }
       final String? external = result.externalUrl;
       if (external != null && external.isNotEmpty) {
+        _externalTouched = true;
         _externalUrl.text = external;
       }
       final String? serverName = result.serverName;
@@ -493,7 +495,15 @@ class _InstanceFormScreenState extends ConsumerState<InstanceFormScreen> {
   /// Puts the address the test found into the field it was testing, and tests
   /// again so the result shows it working.
   void _useSuggestedUrl(String which, String url) {
-    (which == 'External' ? _externalUrl : _localUrl).text = url;
+    // An accepted suggestion is the user's chosen address: mark it touched
+    // so a later service swap doesn't rewrite it as if it were pre-fill.
+    if (which == 'External') {
+      _externalTouched = true;
+      _externalUrl.text = url;
+    } else {
+      _localTouched = true;
+      _localUrl.text = url;
+    }
     _testConnection();
   }
 

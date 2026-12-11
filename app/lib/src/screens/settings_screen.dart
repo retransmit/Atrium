@@ -157,7 +157,7 @@ class SettingsScreen extends ConsumerWidget {
               prefs.savedLocalAddress == null &&
                       prefs.savedExternalAddress == null
                   ? 'Internal and external addresses for quick service setup'
-                  : 'Internal and external addresses saved',
+                  : 'Saved addresses configured',
             ),
             onTap: () =>
                 pushScreen<void>(context, const SavedAddressesScreen()),
