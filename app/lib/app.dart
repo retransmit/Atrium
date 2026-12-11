@@ -9,6 +9,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import 'src/home_widget/home_widget_sync.dart';
 import 'src/custom_theme_providers.dart';
 import 'src/launcher_shortcuts/launcher_shortcuts_publisher.dart';
 import 'src/preferences.dart';
@@ -61,6 +62,9 @@ class AtriumApp extends ConsumerWidget {
     // Keeps the long-press shortcuts on Atrium's launcher icon in step with
     // the active profile's services.
     ref.watch(launcherShortcutsSyncProvider);
+
+    // Keeps the home-screen widgets fed with the active profile's services.
+    ref.watch(homeWidgetSyncProvider);
 
     final ThemeSource themeSource =
         ref.watch(preferencesProvider.select((Preferences p) => p.themeSource));

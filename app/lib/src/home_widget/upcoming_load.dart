@@ -1,0 +1,108 @@
+import 'dart:typed_data';
+
+import 'package:core_models/core_models.dart';
+import 'package:core_networking/core_networking.dart';
+import 'package:core_profile/core_profile.dart';
+import 'package:dio/dio.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show ProviderListenable;
+import 'package:service_lidarr/service_lidarr.dart';
+import 'package:service_radarr/service_radarr.dart';
+import 'package:service_sonarr/service_sonarr.dart';
+
+import '../dashboard/widgets/upcoming_widget.dart' show upcomingWindowMonths;
+import '../screens/calendar_screen.dart';
+import 'upcoming_widget_refresher.dart';
+
+/// The value of [provider] once it settles, kept alive while it loads.
+///
+/// The calendar providers dispose themselves when nothing listens, so a bare
+/// read could drop one before it answers.
+Future<T> _settle<T>(
+  ProviderContainer container,
+  ProviderListenable<Future<T>> provider,
+) async {
+  final ProviderSubscription<Future<T>> sub =
+      container.listen<Future<T>>(provider, (_, __) {});
+  try {
+    return await sub.read();
+  } finally {
+    sub.close();
+  }
+}
+
+/// The next 7 days from the active profile's Sonarr, Radarr and Lidarr, with
+/// how many of them could not be reached.
+///
+/// Unlike the dashboard's calendar, a server that fails is counted rather
+/// than skipped, so the widget can tell a quiet week from an outage.
+Future<UpcomingLoadResult> loadUpcoming(
+  ProviderContainer container, {
+  DateTime? now,
+}) async {
+  final List<Instance> instances = container
+      .read(activeInstancesProvider)
+      .where((Instance i) =>
+          i.kind == ServiceKind.sonarr ||
+          i.kind == ServiceKind.radarr ||
+          i.kind == ServiceKind.lidarr)
+      .toList();
+  final List<DateTime> months = upcomingWindowMonths(now ?? DateTime.now());
+
+  final List<CalendarEvent> events = <CalendarEvent>[];
+  int failed = 0;
+  await Future.wait(instances.map((Instance instance) async {
+    try {
+      final List<CalendarEvent> found = <CalendarEvent>[];
+      for (final DateTime month in months) {
+        switch (instance.kind) {
+          case ServiceKind.radarr:
+            final RadarrApi api =
+                await _settle(container, radarrApiProvider(instance).future);
+            final List<RadarrMovie> movies = await _settle(container,
+                radarrCalendarProvider((instance, month, false)).future);
+            found.addAll(movies.map(
+                (RadarrMovie m) => radarrCalendarEvent(api, instance, month, m)));
+          case ServiceKind.sonarr:
+            final SonarrApi api =
+                await _settle(container, sonarrApiProvider(instance).future);
+            final List<SonarrEpisode> episodes = await _settle(container,
+                sonarrCalendarProvider((instance, month, false)).future);
+            found.addAll(episodes
+                .map((SonarrEpisode e) => sonarrCalendarEvent(api, instance, e)));
+          case ServiceKind.lidarr:
+            final List<AlbumResource> albums = await _settle(
+                container, lidarrCalendarProvider((instance, month)).future);
+            found.addAll(albums
+                .map((AlbumResource a) => lidarrCalendarEvent(instance, a)));
+          default:
+            break;
+        }
+      }
+      events.addAll(found);
+    } catch (_) {
+      failed++;
+    }
+  }));
+
+  return UpcomingLoadResult(
+    events: events,
+    hasServices: instances.isNotEmpty,
+    failedInstances: failed,
+    totalInstances: instances.length,
+  );
+}
+
+/// Downloads artwork through the instance's own client, so it carries the
+/// same auth and headers as every other request to it.
+ImageFetch upcomingImageFetch(ProviderContainer container) =>
+    (CalendarEvent event, String url) async {
+      final Dio dio =
+          await _settle(container, instanceDioProvider(event.instance).future);
+      final Response<List<int>> res = await dio.get<List<int>>(
+        url,
+        options: Options(responseType: ResponseType.bytes),
+      );
+      final List<int>? data = res.data;
+      return data == null ? null : Uint8List.fromList(data);
+    };
