@@ -30,6 +30,12 @@ class _SavedAddressesScreenState extends ConsumerState<SavedAddressesScreen> {
   Timer? _externalTimer;
   bool _initialized = false;
 
+  // True while the exit flush (and any Retry/Discard dialog it opens) runs.
+  // A second Back is ignored, and no debounced autosave may start: the
+  // dialog steals focus, and the blur handler's rewrite must not save a
+  // value Discard is about to drop. Retry writes through the flush instead.
+  bool _exitInFlight = false;
+
   @override
   void initState() {
     super.initState();
@@ -55,6 +61,9 @@ class _SavedAddressesScreenState extends ConsumerState<SavedAddressesScreen> {
   }
 
   void _scheduleLocalSave() {
+    if (_exitInFlight) {
+      return;
+    }
     _localTimer?.cancel();
     _localTimer = Timer(const Duration(milliseconds: 600), () async {
       // A failed background write surfaces on the exit flush's dialog;
@@ -66,6 +75,9 @@ class _SavedAddressesScreenState extends ConsumerState<SavedAddressesScreen> {
   }
 
   void _scheduleExternalSave() {
+    if (_exitInFlight) {
+      return;
+    }
     _externalTimer?.cancel();
     _externalTimer = Timer(const Duration(milliseconds: 600), () async {
       try {
@@ -170,9 +182,10 @@ class _SavedAddressesScreenState extends ConsumerState<SavedAddressesScreen> {
     return PopScope<Object?>(
       canPop: false,
       onPopInvokedWithResult: (bool didPop, Object? result) async {
-        if (didPop) {
+        if (didPop || _exitInFlight) {
           return;
         }
+        _exitInFlight = true;
         // Keep successful saves awaited before navigating; if a write
         // fails, offer Retry/Discard instead of trapping the user on
         // this screen (canPop stays false either way).
@@ -208,6 +221,10 @@ class _SavedAddressesScreenState extends ConsumerState<SavedAddressesScreen> {
             if (retry != true) {
               if (retry == false && context.mounted) {
                 Navigator.of(context).pop();
+              } else {
+                // Dismissed without a choice: stay on the screen and let
+                // the next Back start the exit flush afresh.
+                _exitInFlight = false;
               }
               return;
             }

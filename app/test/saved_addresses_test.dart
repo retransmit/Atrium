@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:atrium/src/preferences.dart';
@@ -47,6 +48,21 @@ class _FlakyPreferences extends _FakePreferences {
       throw StateError('settings box unavailable');
     }
     return super.setSavedLocalAddress(address);
+  }
+}
+
+/// Preferences whose local-address write blocks until [release] completes,
+/// then fails — so a second Back can arrive while the first exit flush is
+/// still in flight.
+class _BlockingFlakyPreferences extends _FakePreferences {
+  final Completer<void> release = Completer<void>();
+  int attempts = 0;
+
+  @override
+  Future<void> setSavedLocalAddress(String? address) async {
+    attempts++;
+    await release.future;
+    throw StateError('settings box unavailable');
   }
 }
 
@@ -682,6 +698,76 @@ void main() {
       await tester.tap(find.byIcon(Icons.arrow_back));
       await tester.pumpAndSettle();
       expect(find.text("Couldn't save your addresses"), findsOneWidget);
+
+      await tester.tap(find.text('Discard'));
+      await tester.pumpAndSettle();
+
+      expect(prefs.state.savedLocalAddress, isNull);
+      expect(find.text('Open'), findsOneWidget);
+    });
+
+    testWidgets('a second Back during a failing exit flush is ignored', (
+      WidgetTester tester,
+    ) async {
+      tester.view.physicalSize = const Size(900, 1400);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final _BlockingFlakyPreferences prefs = _BlockingFlakyPreferences();
+      await openScreen(tester, prefs);
+
+      await tester.enterText(
+        find.byKey(const Key('saved-local-address-field')),
+        '192.168.1.10',
+      );
+      await tester.tap(find.byIcon(Icons.arrow_back));
+      await tester.pump();
+      expect(prefs.attempts, 1);
+
+      // The first flush is still blocked in its write; a second Back must
+      // not start another exit handler.
+      await tester.tap(find.byIcon(Icons.arrow_back));
+      prefs.release.complete();
+      await tester.pumpAndSettle();
+
+      expect(prefs.attempts, 1);
+      expect(find.byType(AlertDialog), findsOneWidget);
+
+      await tester.tap(find.text('Discard'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Open'), findsOneWidget);
+      expect(prefs.state.savedLocalAddress, isNull);
+    });
+
+    testWidgets('no debounced save runs while the recovery dialog is open', (
+      WidgetTester tester,
+    ) async {
+      tester.view.physicalSize = const Size(900, 1400);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      // The exit flush fails once; the next write would succeed.
+      final _FlakyPreferences prefs = _FlakyPreferences(failures: 1);
+      await openScreen(tester, prefs);
+
+      await tester.enterText(
+        find.byKey(const Key('saved-local-address-field')),
+        '192.168.1.10',
+      );
+      await tester.tap(find.byIcon(Icons.arrow_back));
+      await tester.pumpAndSettle();
+      expect(find.text("Couldn't save your addresses"), findsOneWidget);
+
+      // The dialog takes focus from the field, whose blur handler rewrites
+      // the typed text with its normalized form. That must not start a
+      // debounced save behind the dialog's back.
+      FocusManager.instance.primaryFocus?.unfocus();
+      await tester.pump(const Duration(milliseconds: 700));
+      await tester.pumpAndSettle();
+      expect(prefs.state.savedLocalAddress, isNull);
 
       await tester.tap(find.text('Discard'));
       await tester.pumpAndSettle();
