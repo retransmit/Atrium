@@ -152,7 +152,6 @@ class _SavedAddressesScreenState extends ConsumerState<SavedAddressesScreen> {
       _localInput.text = prefs.savedLocalAddress ?? '';
       _externalInput.text = prefs.savedExternalAddress ?? '';
     }
-    final ThemeData theme = Theme.of(context);
     return Scaffold(
       appBar: AppBar(title: const Text('Saved addresses')),
       body: ListView(
@@ -186,14 +185,6 @@ class _SavedAddressesScreenState extends ConsumerState<SavedAddressesScreen> {
               _externalTimer?.cancel();
               _autoSave(isLocal: false);
             },
-          ),
-          const SizedBox(height: Insets.md),
-          Text(
-            'Only these two addresses are kept, and changes save '
-            'automatically. The port always comes from the service '
-            'being added.',
-            style: theme.textTheme.bodySmall
-                ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
           ),
         ],
       ),
