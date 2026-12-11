@@ -20,6 +20,7 @@ import 'changelog_screen.dart';
 import 'custom_headers_screen.dart';
 import 'launcher_shortcuts_screen.dart';
 import 'reorder_sidebar_screen.dart';
+import 'saved_addresses_screen.dart';
 import 'wake_on_lan_screen.dart';
 
 /// App settings: theme mode, optional biometric unlock, network tools
@@ -148,6 +149,19 @@ class SettingsScreen extends ConsumerWidget {
                   : '$wolCount device${wolCount == 1 ? '' : 's'} configured',
             ),
             onTap: () => pushScreen<void>(context, const WakeOnLanScreen()),
+          ),
+          ListTile(
+            leading: const Icon(Icons.dns_outlined),
+            title: const Text('Saved addresses'),
+            subtitle: Text(
+              prefs.localSavedAddresses.isEmpty &&
+                      prefs.externalSavedAddresses.isEmpty
+                  ? 'Local and external addresses for quick service setup'
+                  : '${prefs.localSavedAddresses.length} local · '
+                      '${prefs.externalSavedAddresses.length} external',
+            ),
+            onTap: () =>
+                pushScreen<void>(context, const SavedAddressesScreen()),
           ),
           ListTile(
             leading: const Icon(Icons.language_outlined),

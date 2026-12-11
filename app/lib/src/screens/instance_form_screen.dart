@@ -4,6 +4,7 @@ import 'package:core_router/core_router.dart';
 import 'package:core_ui/core_ui.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:service_plex/service_plex.dart';
 import 'package:service_seerr/service_seerr.dart';
@@ -12,6 +13,8 @@ import 'package:service_speedtest_tracker/service_speedtest_tracker.dart';
 import '../connection_test/connection_test_result.dart';
 import '../connection_test/connection_tester.dart';
 import '../plex_client_identifier.dart';
+import '../preferences.dart';
+import '../saved_addresses.dart';
 import '../service_icon.dart';
 
 const String speedtestConnectionSuccessMessage =
@@ -87,6 +90,12 @@ class _InstanceFormScreenState extends ConsumerState<InstanceFormScreen> {
   UrlMode _urlMode = UrlMode.auto;
   bool _allowSelfSigned = false;
   bool _loaded = false;
+
+  /// Whether the user has typed (or picked) a URL themselves. An untouched
+  /// field on the add form is pre-filled from the saved addresses; once
+  /// touched, clearing it stays cleared.
+  bool _localTouched = false;
+  bool _externalTouched = false;
 
   /// Not edited here: an instance's own headers live under Settings. Held so
   /// that saving the form, and testing it, carry them rather than drop them.
@@ -196,6 +205,195 @@ class _InstanceFormScreenState extends ConsumerState<InstanceFormScreen> {
     });
   }
 
+  /// The saved-address preferences. Bootstrap always wires the settings box
+  /// in the real app; bare test scopes pump this form without one, and there
+  /// the form simply behaves as it did before saved addresses existed.
+  /// Whether [error] is the settings box not being wired — Riverpod wraps
+  /// it in nested [ProviderException]s before it reaches the reader.
+  static bool _isMissingSettingsBox(Object error) {
+    Object current = error;
+    while (current is ProviderException) {
+      current = current.exception;
+    }
+    return current is UnimplementedError;
+  }
+
+  Preferences _readPreferences() {
+    try {
+      return ref.read(preferencesProvider);
+    } on ProviderException catch (e) {
+      if (_isMissingSettingsBox(e)) {
+        return const Preferences();
+      }
+      rethrow;
+    }
+  }
+
+  /// Base addresses offered for a URL field on the add form, best first:
+  /// the chosen default, then the last address a saved service used, then
+  /// the saved list, then the hosts existing services already live on.
+  List<String> _addressSuggestions({
+    required bool isLocal,
+    required Preferences prefs,
+    required List<Instance> instances,
+  }) {
+    final List<String> ordered = <String>[];
+    void offer(String? address) {
+      if (address != null &&
+          address.isNotEmpty &&
+          !ordered.contains(address)) {
+        ordered.add(address);
+      }
+    }
+
+    if (isLocal) {
+      offer(prefs.defaultLocalAddress);
+      offer(prefs.lastLocalAddress);
+      prefs.localSavedAddresses.forEach(offer);
+      for (final String base in rankedBaseAddresses(
+        instances.map((Instance i) => i.localUrl),
+      )) {
+        offer(base);
+      }
+    } else {
+      offer(prefs.defaultExternalAddress);
+      offer(prefs.lastExternalAddress);
+      prefs.externalSavedAddresses.forEach(offer);
+      for (final String base in rankedBaseAddresses(
+        instances.map((Instance i) => i.externalUrl),
+      )) {
+        offer(base);
+      }
+    }
+    return ordered;
+  }
+
+  /// Fills an untouched, still-empty add-form field with the best saved
+  /// address, using the picked service's default port.
+  void _prefillFromSuggestions(
+    TextEditingController controller,
+    bool touched,
+    List<String> suggestions, {
+    required bool isLocal,
+  }) {
+    if (touched || controller.text.isNotEmpty || suggestions.isEmpty) {
+      return;
+    }
+    final String? url = urlForSavedAddress(
+      suggestions.first,
+      defaultPort: _kind.defaultPort,
+      isLocal: isLocal,
+    );
+    if (url != null) {
+      controller.text = url;
+    }
+  }
+
+  Widget _addressSuggestionChips(
+    List<String> suggestions, {
+    required bool isLocal,
+    required String? defaultAddress,
+  }) {
+    if (suggestions.isEmpty) {
+      return const SizedBox.shrink();
+    }
+    return Padding(
+      padding: const EdgeInsets.only(top: Insets.xs),
+      child: Wrap(
+        spacing: Insets.xs,
+        runSpacing: Insets.xxs,
+        children: <Widget>[
+          for (final String suggestion in suggestions)
+            ActionChip(
+              avatar: suggestion == defaultAddress
+                  ? const Icon(Icons.star, size: 14)
+                  : null,
+              label: Text(
+                urlForSavedAddress(
+                      suggestion,
+                      defaultPort: _kind.defaultPort,
+                      isLocal: isLocal,
+                    ) ??
+                    suggestion,
+              ),
+              onPressed: () => _useAddressSuggestion(
+                suggestion,
+                isLocal: isLocal,
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  /// [current] re-pointed at the now-picked service's default port, unless
+  /// the user typed it themselves ([touched]).
+  String _urlForNewKind(
+    String current,
+    bool touched, {
+    required bool isLocal,
+  }) {
+    if (touched) {
+      return current;
+    }
+    final String? base = baseAddressOf(current);
+    if (base == null) {
+      return current;
+    }
+    return urlForSavedAddress(
+          base,
+          defaultPort: _kind.defaultPort,
+          isLocal: isLocal,
+        ) ??
+        current;
+  }
+
+  void _useAddressSuggestion(String baseAddress, {required bool isLocal}) {
+    final String? url = urlForSavedAddress(
+      baseAddress,
+      defaultPort: _kind.defaultPort,
+      isLocal: isLocal,
+    );
+    if (url == null) {
+      return;
+    }
+    setState(() {
+      if (isLocal) {
+        _localTouched = true;
+        _localUrl.text = url;
+      } else {
+        _externalTouched = true;
+        _externalUrl.text = url;
+      }
+      _connectionResults = <String, ConnectionTestResult>{};
+    });
+  }
+
+  /// Remembers the base addresses a saved service used, so the next add
+  /// suggests them. See [_readPreferences] for the missing-box case.
+  Future<void> _recordUsedAddresses(Instance instance) async {
+    final String? local = baseAddressOf(instance.localUrl);
+    final String? external = baseAddressOf(instance.externalUrl);
+    if (local == null && external == null) {
+      return;
+    }
+    try {
+      final PreferencesController prefs =
+          ref.read(preferencesProvider.notifier);
+      if (local != null) {
+        await prefs.recordLocalAddressUsed(local);
+      }
+      if (external != null) {
+        await prefs.recordExternalAddressUsed(external);
+      }
+    } on ProviderException catch (e) {
+      // No settings box wired (bare test scope): nowhere to remember.
+      if (!_isMissingSettingsBox(e)) {
+        rethrow;
+      }
+    }
+  }
+
   /// Swaps the service in place. What is typed so far stays, as it did with
   /// the old dropdown; only a connection result for the old service goes.
   Future<void> _changeService() async {
@@ -209,6 +407,20 @@ class _InstanceFormScreenState extends ConsumerState<InstanceFormScreen> {
     setState(() {
       _kind = picked;
       _connectionResults = <String, ConnectionTestResult>{};
+      // A URL we pre-filled carries the old service's port; re-point an
+      // untouched one at the new service. Typed addresses stay as typed.
+      if (!_isEdit) {
+        _localUrl.text = _urlForNewKind(
+          _localUrl.text,
+          _localTouched,
+          isLocal: true,
+        );
+        _externalUrl.text = _urlForNewKind(
+          _externalUrl.text,
+          _externalTouched,
+          isLocal: false,
+        );
+      }
     });
   }
 
@@ -322,6 +534,7 @@ class _InstanceFormScreenState extends ConsumerState<InstanceFormScreen> {
         ref.read(profileRepositoryProvider).newInstanceId();
     final Instance instance = _buildInstance(id);
     await controller.upsertInstance(profile.id, instance);
+    await _recordUsedAddresses(instance);
     if (mounted) {
       if (context.canPop()) {
         context.pop(true);
@@ -428,6 +641,39 @@ class _InstanceFormScreenState extends ConsumerState<InstanceFormScreen> {
       if (existing != null) {
         _hydrateFrom(existing);
       }
+    }
+
+    // On the add form, offer the saved base addresses: pre-fill untouched
+    // fields and show every suggestion as a chip under its field. Watching
+    // the active profile means the suggestions appear once it has loaded,
+    // even when the form opened before it did.
+    final Preferences prefs = _isEdit ? const Preferences() : _readPreferences();
+    final List<Instance> existingInstances = _isEdit
+        ? const <Instance>[]
+        : ref.watch(activeProfileProvider)?.instances ?? const <Instance>[];
+    final List<String> localSuggestions = _addressSuggestions(
+      isLocal: true,
+      prefs: prefs,
+      instances: existingInstances,
+    );
+    final List<String> externalSuggestions = _addressSuggestions(
+      isLocal: false,
+      prefs: prefs,
+      instances: existingInstances,
+    );
+    if (!_isEdit) {
+      _prefillFromSuggestions(
+        _localUrl,
+        _localTouched,
+        localSuggestions,
+        isLocal: true,
+      );
+      _prefillFromSuggestions(
+        _externalUrl,
+        _externalTouched,
+        externalSuggestions,
+        isLocal: false,
+      );
     }
 
     final ThemeData theme = Theme.of(context);
@@ -562,8 +808,16 @@ class _InstanceFormScreenState extends ConsumerState<InstanceFormScreen> {
                   ),
                   keyboardType: TextInputType.url,
                   autocorrect: false,
-                  onChanged: _clearConnectionTest,
+                  onChanged: (String v) {
+                    _localTouched = true;
+                    _clearConnectionTest(v);
+                  },
                   validator: _validateUrlsTogether,
+                ),
+                _addressSuggestionChips(
+                  localSuggestions,
+                  isLocal: true,
+                  defaultAddress: prefs.defaultLocalAddress,
                 ),
                 const SizedBox(height: Insets.md),
                 TextFormField(
@@ -577,8 +831,16 @@ class _InstanceFormScreenState extends ConsumerState<InstanceFormScreen> {
                   ),
                   keyboardType: TextInputType.url,
                   autocorrect: false,
-                  onChanged: _clearConnectionTest,
+                  onChanged: (String v) {
+                    _externalTouched = true;
+                    _clearConnectionTest(v);
+                  },
                   validator: _validateUrlsTogether,
+                ),
+                _addressSuggestionChips(
+                  externalSuggestions,
+                  isLocal: false,
+                  defaultAddress: prefs.defaultExternalAddress,
                 ),
                 if (_warnAboutExternalHttp) ...<Widget>[
                   const SizedBox(height: Insets.sm),

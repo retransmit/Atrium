@@ -127,5 +127,6 @@ void main() {
     expect(wol, findsOneWidget);
     expect(find.text('1 device configured'), findsOneWidget);
     expect(find.text('Custom Headers'), findsOneWidget);
+    expect(find.text('Saved addresses'), findsOneWidget);
   });
 }
