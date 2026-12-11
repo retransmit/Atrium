@@ -185,7 +185,6 @@ void main() {
         urlForSavedAddress(
           'http://192.168.1.10',
           defaultPort: 7878,
-          isLocal: true,
         ),
         'http://192.168.1.10:7878',
       );
@@ -196,7 +195,6 @@ void main() {
         urlForSavedAddress(
           'https://sonarr.example.com',
           defaultPort: 7878,
-          isLocal: false,
         ),
         'https://sonarr.example.com',
       );
@@ -207,7 +205,6 @@ void main() {
         urlForSavedAddress(
           'http://203.0.113.5',
           defaultPort: 8989,
-          isLocal: false,
         ),
         'http://203.0.113.5:8989',
       );
@@ -218,7 +215,6 @@ void main() {
         urlForSavedAddress(
           'http://192.168.1.10',
           defaultPort: 80,
-          isLocal: true,
         ),
         'http://192.168.1.10',
       );
@@ -226,9 +222,38 @@ void main() {
         urlForSavedAddress(
           'https://192.168.1.10',
           defaultPort: 443,
-          isLocal: true,
         ),
         'https://192.168.1.10',
+      );
+    });
+
+    test('an https address takes no port, even an IP', () {
+      // https on a service's own port (8989 serves plain http) can never
+      // work; https means a proxy on 443.
+      expect(
+        urlForSavedAddress(
+          'https://203.0.113.5',
+          defaultPort: 8989,
+        ),
+        'https://203.0.113.5',
+      );
+    });
+
+    test('an http hostname takes the service port, local or external', () {
+      // A DDNS name with port-forwards, or a Tailscale MagicDNS name.
+      expect(
+        urlForSavedAddress(
+          'http://myhome.duckdns.org',
+          defaultPort: 8989,
+        ),
+        'http://myhome.duckdns.org:8989',
+      );
+      expect(
+        urlForSavedAddress(
+          'http://nas.tail1234.ts.net',
+          defaultPort: 7878,
+        ),
+        'http://nas.tail1234.ts.net:7878',
       );
     });
 
@@ -237,7 +262,6 @@ void main() {
         urlForSavedAddress(
           'https://example.com',
           defaultPort: 7878,
-          isLocal: false,
         ),
         'https://example.com',
       );
@@ -245,11 +269,10 @@ void main() {
         urlForSavedAddress(
           'https://example.com',
           defaultPort: null,
-          isLocal: true,
         ),
         'https://example.com',
       );
-      expect(urlForSavedAddress(null, defaultPort: 8989, isLocal: true),
+      expect(urlForSavedAddress(null, defaultPort: 8989,),
           isNull);
     });
   });
@@ -432,6 +455,52 @@ void main() {
       expect(fieldText(tester, 'Local URL'), 'http://192.168.1.10:8989');
     });
 
+    testWidgets('the fallback skips hostnames that belong to one service', (
+      WidgetTester tester,
+    ) async {
+      await pumpForm(
+        tester,
+        prefs: _FakePreferences(),
+        profiles: _Profiles(
+          const Instance(
+            id: 'sonarr-1',
+            name: 'Sonarr',
+            kind: ServiceKind.sonarr,
+            localUrl: 'http://sonarr:8989',
+            externalUrl: 'https://sonarr.example.com',
+            urlMode: UrlMode.auto,
+            auth: InstanceAuth.apiKey(apiKey: ''),
+          ),
+        ),
+        kind: ServiceKind.radarr,
+      );
+
+      expect(fieldText(tester, 'Local URL'), '');
+      expect(fieldText(tester, 'External URL'), '');
+    });
+
+    testWidgets('an external IP of an existing service is offered', (
+      WidgetTester tester,
+    ) async {
+      await pumpForm(
+        tester,
+        prefs: _FakePreferences(),
+        profiles: _Profiles(
+          const Instance(
+            id: 'aria2-1',
+            name: 'Home aria2',
+            kind: ServiceKind.aria2,
+            localUrl: 'http://192.168.1.10:6800',
+            externalUrl: 'http://100.64.0.10:6800',
+            urlMode: UrlMode.auto,
+            auth: InstanceAuth.apiKey(apiKey: ''),
+          ),
+        ),
+      );
+
+      expect(fieldText(tester, 'External URL'), 'http://100.64.0.10:8989');
+    });
+
     testWidgets('saving a service does not overwrite the saved addresses', (
       WidgetTester tester,
     ) async {
@@ -552,9 +621,18 @@ void main() {
         'http://192.168.1.10',
       );
 
+      // A bare external address is http too: a Tailscale or VPN address is
+      // reached directly. A proxy is typed with https://.
       await tester.enterText(
         find.byKey(const Key('saved-external-address-field')),
-        'sonarr.example.com',
+        '100.64.0.10',
+      );
+      await settleSave();
+      expect(prefs.state.savedExternalAddress, 'http://100.64.0.10');
+
+      await tester.enterText(
+        find.byKey(const Key('saved-external-address-field')),
+        'https://sonarr.example.com',
       );
       await settleSave();
       expect(prefs.state.savedExternalAddress, 'https://sonarr.example.com');

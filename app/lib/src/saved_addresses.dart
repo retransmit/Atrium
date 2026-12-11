@@ -53,16 +53,14 @@ String? normalizeBaseAddress(String input, {required String defaultScheme}) {
 /// The URL to pre-fill for [baseAddress] when adding a service whose default
 /// port is [defaultPort].
 ///
-/// Local addresses always take the service's port. External addresses only
-/// take it when the host is an IP literal: an external hostname usually sits
-/// behind a reverse proxy on 443, where `https://host:7878` would be wrong,
-/// while a bare external IP is reached directly like a local one. A port
-/// that is the scheme's default (80 for http, 443 for https) is never
-/// written out.
+/// The scheme decides: an `http` address is reached directly (a LAN IP, a
+/// Tailscale or VPN address, a DDNS name with port-forwards), so it takes the
+/// service's port; an `https` address sits behind a reverse proxy on 443,
+/// where `https://host:8989` would be wrong, so it takes none. A port that
+/// is the scheme's default (80 for http) is never written out.
 String? urlForSavedAddress(
   String? baseAddress, {
   required int? defaultPort,
-  required bool isLocal,
 }) {
   if (baseAddress == null) {
     return null;
@@ -75,12 +73,7 @@ String? urlForSavedAddress(
   if (defaultPort == null) {
     return origin;
   }
-  if (!isLocal && !isIpLiteralHost(uri.host)) {
-    return origin;
-  }
-  final bool schemeDefault = (uri.scheme == 'http' && defaultPort == 80) ||
-      (uri.scheme == 'https' && defaultPort == 443);
-  if (schemeDefault) {
+  if (uri.scheme != 'http' || defaultPort == 80) {
     return origin;
   }
   return '$origin:$defaultPort';

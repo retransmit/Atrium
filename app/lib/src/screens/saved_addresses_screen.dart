@@ -110,7 +110,7 @@ class _SavedAddressesScreenState extends ConsumerState<SavedAddressesScreen> {
     }
     final String? address = normalizeBaseAddress(
       raw,
-      defaultScheme: isLocal ? 'http' : 'https',
+      defaultScheme: 'http',
     );
     if (address == null || address == current) {
       return;
@@ -160,7 +160,7 @@ class _SavedAddressesScreenState extends ConsumerState<SavedAddressesScreen> {
     }
     final String? address = normalizeBaseAddress(
       raw,
-      defaultScheme: isLocal ? 'http' : 'https',
+      defaultScheme: 'http',
     );
     if (address == null || address == controller.text) {
       return;
@@ -257,9 +257,11 @@ class _SavedAddressesScreenState extends ConsumerState<SavedAddressesScreen> {
           _AddressField(
             title: 'External address',
             subtitle:
-                'Pre-fills the External URL field when adding a service. '
+                'Pre-fills the External URL field when adding a service: '
+                'a Tailscale or VPN address gets the service\'s port, an '
+                'https:// address behind a reverse proxy gets none. '
                 'Leave empty to clear.',
-            hint: 'sonarr.example.com',
+            hint: '100.64.0.10 or https://home.example.com',
             fieldKey: const Key('saved-external-address-field'),
             controller: _externalInput,
             focusNode: _externalFocus,

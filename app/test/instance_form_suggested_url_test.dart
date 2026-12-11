@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:atrium/src/connection_test/connection_test_result.dart';
 import 'package:atrium/src/connection_test/connection_tester.dart';
+import 'package:atrium/src/preferences.dart';
 import 'package:atrium/src/screens/instance_form_screen.dart';
 import 'package:core_models/core_models.dart';
 import 'package:core_profile/core_profile.dart';
@@ -70,6 +71,8 @@ void main() {
           activeProfileIdProvider.overrideWith(_Active.new),
           connectionTesterProvider
               .overrideWith((Ref ref) => _Tester(ref, tested, found, () => gate)),
+          // A saved internal address, so the add form arrives pre-filled.
+          preferencesProvider.overrideWith(_SavedLocal.new),
         ],
         child: MaterialApp.router(routerConfig: router),
       ),
@@ -138,11 +141,11 @@ void main() {
       find.widgetWithText(TextFormField, 'Name'),
       'Home rTorrent',
     );
-    // The Local URL field arrives pre-filled from the existing instance's
-    // host (path stripped, rTorrent's port filled in), untouched —
-    // accepting the suggestion must mark it touched.
+    // The Local URL field arrives pre-filled from the saved internal
+    // address (rTorrent's port filled in), untouched; accepting the
+    // suggestion must mark it touched.
     expect(
-      find.widgetWithText(TextFormField, 'https://seedbox.test:8000'),
+      find.widgetWithText(TextFormField, 'http://10.0.0.5:8000'),
       findsOneWidget,
     );
     await tap(tester, 'Test connection');
@@ -226,4 +229,10 @@ class _Active extends ActiveProfileIdController {
 
   @override
   Future<void> select(String? id) async => state = id;
+}
+
+class _SavedLocal extends PreferencesController {
+  @override
+  Preferences build() =>
+      const Preferences(savedLocalAddress: 'http://10.0.0.5');
 }

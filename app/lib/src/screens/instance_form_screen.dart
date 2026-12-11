@@ -247,10 +247,15 @@ class _InstanceFormScreenState extends ConsumerState<InstanceFormScreen> {
     }
 
     offer(isLocal ? prefs.savedLocalAddress : prefs.savedExternalAddress);
+    // Only IP addresses: a hostname such as `sonarr.example.com` or a
+    // container name usually belongs to that one service, so offering it for
+    // another would point the new service at the old one.
     for (final String base in rankedBaseAddresses(
       instances.map((Instance i) => isLocal ? i.localUrl : i.externalUrl),
     )) {
-      offer(base);
+      if (isIpLiteralHost(Uri.parse(base).host)) {
+        offer(base);
+      }
     }
     return ordered;
   }
@@ -269,7 +274,6 @@ class _InstanceFormScreenState extends ConsumerState<InstanceFormScreen> {
     final String? url = urlForSavedAddress(
       suggestions.first,
       defaultPort: _kind.defaultPort,
-      isLocal: isLocal,
     );
     if (url != null) {
       controller.text = url;
@@ -293,7 +297,6 @@ class _InstanceFormScreenState extends ConsumerState<InstanceFormScreen> {
     return urlForSavedAddress(
           base,
           defaultPort: _kind.defaultPort,
-          isLocal: isLocal,
         ) ??
         current;
   }
