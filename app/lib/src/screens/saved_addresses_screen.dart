@@ -56,18 +56,22 @@ class _SavedAddressesScreenState extends ConsumerState<SavedAddressesScreen> {
 
   void _scheduleLocalSave() {
     _localTimer?.cancel();
-    _localTimer = Timer(
-      const Duration(milliseconds: 600),
-      () => _autoSave(isLocal: true),
-    );
+    _localTimer = Timer(const Duration(milliseconds: 600), () async {
+      // A failed background write surfaces on the exit flush's dialog;
+      // while typing, just let the next debounce (or the flush) retry.
+      try {
+        await _autoSave(isLocal: true);
+      } catch (_) {}
+    });
   }
 
   void _scheduleExternalSave() {
     _externalTimer?.cancel();
-    _externalTimer = Timer(
-      const Duration(milliseconds: 600),
-      () => _autoSave(isLocal: false),
-    );
+    _externalTimer = Timer(const Duration(milliseconds: 600), () async {
+      try {
+        await _autoSave(isLocal: false);
+      } catch (_) {}
+    });
   }
 
   /// Saves the field's address once it parses (or clears it when empty).
@@ -106,6 +110,15 @@ class _SavedAddressesScreenState extends ConsumerState<SavedAddressesScreen> {
         : ref
               .read(preferencesProvider.notifier)
               .setSavedExternalAddress(address));
+  }
+
+  /// Saves both fields now (cancelling any pending debounce). Throws if a
+  /// settings-box write fails; callers decide how to recover.
+  Future<void> _flushPendingSaves() async {
+    _localTimer?.cancel();
+    _externalTimer?.cancel();
+    await _autoSave(isLocal: true);
+    await _autoSave(isLocal: false);
   }
 
   void _onLocalFocusChange() => _normalizeOnBlur(
@@ -160,10 +173,46 @@ class _SavedAddressesScreenState extends ConsumerState<SavedAddressesScreen> {
         if (didPop) {
           return;
         }
-        _localTimer?.cancel();
-        _externalTimer?.cancel();
-        await _autoSave(isLocal: true);
-        await _autoSave(isLocal: false);
+        // Keep successful saves awaited before navigating; if a write
+        // fails, offer Retry/Discard instead of trapping the user on
+        // this screen (canPop stays false either way).
+        while (mounted) {
+          try {
+            await _flushPendingSaves();
+            break;
+          } catch (_) {
+            if (!context.mounted) {
+              return;
+            }
+            final bool? retry = await showDialog<bool>(
+              context: context,
+              builder: (BuildContext dialogContext) => AlertDialog(
+                title: const Text("Couldn't save your addresses"),
+                content: const Text(
+                  'The addresses could not be written. Try again, or '
+                  'discard the pending change and leave.',
+                ),
+                actions: <Widget>[
+                  TextButton(
+                    onPressed: () =>
+                        Navigator.of(dialogContext).pop(false),
+                    child: const Text('Discard'),
+                  ),
+                  FilledButton(
+                    onPressed: () => Navigator.of(dialogContext).pop(true),
+                    child: const Text('Retry'),
+                  ),
+                ],
+              ),
+            );
+            if (retry != true) {
+              if (retry == false && context.mounted) {
+                Navigator.of(context).pop();
+              }
+              return;
+            }
+          }
+        }
         if (context.mounted) {
           Navigator.of(context).pop();
         }

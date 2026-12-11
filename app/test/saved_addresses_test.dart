@@ -34,6 +34,22 @@ class _FakePreferences extends PreferencesController {
   }
 }
 
+/// Preferences whose local-address write fails [failures] times first.
+class _FlakyPreferences extends _FakePreferences {
+  _FlakyPreferences({this.failures = 1});
+
+  int failures;
+
+  @override
+  Future<void> setSavedLocalAddress(String? address) async {
+    if (failures > 0) {
+      failures--;
+      throw StateError('settings box unavailable');
+    }
+    return super.setSavedLocalAddress(address);
+  }
+}
+
 const Instance _existing = Instance(
   id: 'aria2-1',
   name: 'Home aria2',
@@ -581,6 +597,96 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(prefs.state.savedLocalAddress, 'http://192.168.1.10');
+      expect(find.text('Open'), findsOneWidget);
+    });
+
+    Future<void> openScreen(
+      WidgetTester tester,
+      _FakePreferences prefs,
+    ) async {
+      tester.view.physicalSize = const Size(900, 1400);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: <Override>[
+            preferencesProvider.overrideWith(() => prefs),
+          ],
+          child: MaterialApp(
+            home: Builder(
+              builder: (BuildContext context) => Scaffold(
+                body: TextButton(
+                  onPressed: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (BuildContext _) =>
+                          const SavedAddressesScreen(),
+                    ),
+                  ),
+                  child: const Text('Open'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Open'));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('a failed save on leaving offers Retry, which then saves', (
+      WidgetTester tester,
+    ) async {
+      tester.view.physicalSize = const Size(900, 1400);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final _FlakyPreferences prefs = _FlakyPreferences(failures: 1);
+      await openScreen(tester, prefs);
+
+      await tester.enterText(
+        find.byKey(const Key('saved-local-address-field')),
+        '192.168.1.10',
+      );
+      await tester.tap(find.byIcon(Icons.arrow_back));
+      await tester.pumpAndSettle();
+
+      // Still on the screen, with a way out offered.
+      expect(find.text("Couldn't save your addresses"), findsOneWidget);
+      expect(find.text('Open'), findsNothing);
+
+      await tester.tap(find.text('Retry'));
+      await tester.pumpAndSettle();
+
+      expect(prefs.state.savedLocalAddress, 'http://192.168.1.10');
+      expect(find.text('Open'), findsOneWidget);
+    });
+
+    testWidgets('Discard leaves without saving when the write keeps failing', (
+      WidgetTester tester,
+    ) async {
+      tester.view.physicalSize = const Size(900, 1400);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      final _FlakyPreferences prefs = _FlakyPreferences(failures: 99);
+      await openScreen(tester, prefs);
+
+      await tester.enterText(
+        find.byKey(const Key('saved-local-address-field')),
+        '192.168.1.10',
+      );
+      await tester.tap(find.byIcon(Icons.arrow_back));
+      await tester.pumpAndSettle();
+      expect(find.text("Couldn't save your addresses"), findsOneWidget);
+
+      await tester.tap(find.text('Discard'));
+      await tester.pumpAndSettle();
+
+      expect(prefs.state.savedLocalAddress, isNull);
       expect(find.text('Open'), findsOneWidget);
     });
 
