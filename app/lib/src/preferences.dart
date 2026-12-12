@@ -33,6 +33,8 @@ class Preferences {
     this.customImageColorsCsv,
     this.calendarShowUnmonitored = false,
     this.calendarListView = false,
+    this.savedLocalAddress,
+    this.savedExternalAddress,
   });
 
   final ThemeMode themeMode;
@@ -51,6 +53,14 @@ class Preferences {
   /// Whether the calendar renders in list view rather than monthly grid view.
   final bool calendarListView;
 
+  /// The one internal (local) base address (origin, no port — see
+  /// `saved_addresses.dart`) used to pre-fill the Local URL field when
+  /// adding a service, when set.
+  final String? savedLocalAddress;
+
+  /// The one external base address, likewise for the External URL field.
+  final String? savedExternalAddress;
+
   Preferences copyWith({
     ThemeMode? themeMode,
     bool? biometricEnabled,
@@ -62,6 +72,8 @@ class Preferences {
     String? Function()? customImageColorsCsv,
     bool? calendarShowUnmonitored,
     bool? calendarListView,
+    String? Function()? savedLocalAddress,
+    String? Function()? savedExternalAddress,
   }) =>
       Preferences(
         themeMode: themeMode ?? this.themeMode,
@@ -80,6 +92,11 @@ class Preferences {
         calendarShowUnmonitored:
             calendarShowUnmonitored ?? this.calendarShowUnmonitored,
         calendarListView: calendarListView ?? this.calendarListView,
+        savedLocalAddress:
+            savedLocalAddress != null ? savedLocalAddress() : this.savedLocalAddress,
+        savedExternalAddress: savedExternalAddress != null
+            ? savedExternalAddress()
+            : this.savedExternalAddress,
       );
 }
 
@@ -107,6 +124,8 @@ class PreferencesController extends Notifier<Preferences> {
   static const String _calendarShowUnmonitoredKey =
       'pref.calendarShowUnmonitored';
   static const String _calendarListViewKey = 'pref.calendarListView';
+  static const String _savedLocalAddressKey = 'pref.savedLocalAddress';
+  static const String _savedExternalAddressKey = 'pref.savedExternalAddress';
 
   Box<String> get _box => ref.read(settingsBoxProvider);
 
@@ -142,6 +161,8 @@ class PreferencesController extends Notifier<Preferences> {
       calendarShowUnmonitored:
           _box.get(_calendarShowUnmonitoredKey) == 'true',
       calendarListView: _box.get(_calendarListViewKey) == 'true',
+      savedLocalAddress: _box.get(_savedLocalAddressKey),
+      savedExternalAddress: _box.get(_savedExternalAddressKey),
     );
   }
 
@@ -209,5 +230,26 @@ class PreferencesController extends Notifier<Preferences> {
       await _box.put(_customImageColorsCsvKey, csv);
     }
     state = state.copyWith(customImageColorsCsv: () => csv);
+  }
+
+  /// Sets the internal base address pre-filled when adding a service, or
+  /// clears it with null. There is exactly one saved address per kind.
+  Future<void> setSavedLocalAddress(String? address) async {
+    if (address == null) {
+      await _box.delete(_savedLocalAddressKey);
+    } else {
+      await _box.put(_savedLocalAddressKey, address);
+    }
+    state = state.copyWith(savedLocalAddress: () => address);
+  }
+
+  /// Sets the external base address; see [setSavedLocalAddress].
+  Future<void> setSavedExternalAddress(String? address) async {
+    if (address == null) {
+      await _box.delete(_savedExternalAddressKey);
+    } else {
+      await _box.put(_savedExternalAddressKey, address);
+    }
+    state = state.copyWith(savedExternalAddress: () => address);
   }
 }

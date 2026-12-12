@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:atrium/src/connection_test/connection_test_result.dart';
 import 'package:atrium/src/connection_test/connection_tester.dart';
+import 'package:atrium/src/preferences.dart';
 import 'package:atrium/src/screens/instance_form_screen.dart';
 import 'package:core_models/core_models.dart';
 import 'package:core_profile/core_profile.dart';
@@ -34,7 +35,7 @@ void main() {
   /// When set, every test waits for it before answering.
   Completer<void>? gate;
 
-  Future<void> edit(WidgetTester tester) async {
+  Future<void> edit(WidgetTester tester, {bool add = false}) async {
     tester.view.physicalSize = const Size(900, 1600);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -52,8 +53,11 @@ void main() {
           routes: <RouteBase>[
             GoRoute(
               path: 'edit',
-              builder: (BuildContext _, GoRouterState __) =>
-                  InstanceFormScreen(instanceId: rtorrent.id),
+              builder: (BuildContext _, GoRouterState __) => add
+                  ? const InstanceFormScreen(
+                      initialKind: ServiceKind.rtorrent,
+                    )
+                  : InstanceFormScreen(instanceId: rtorrent.id),
             ),
           ],
         ),
@@ -67,6 +71,8 @@ void main() {
           activeProfileIdProvider.overrideWith(_Active.new),
           connectionTesterProvider
               .overrideWith((Ref ref) => _Tester(ref, tested, found, () => gate)),
+          // A saved internal address, so the add form arrives pre-filled.
+          preferencesProvider.overrideWith(_SavedLocal.new),
         ],
         child: MaterialApp.router(routerConfig: router),
       ),
@@ -124,6 +130,40 @@ void main() {
     expect(find.text('Use this address'), findsNothing);
     expect(find.textContaining('Local:'), findsNothing);
     expect(find.widgetWithText(TextFormField, edited), findsOneWidget);
+  });
+
+  testWidgets('an accepted suggestion survives a service switch', (
+    WidgetTester tester,
+  ) async {
+    await edit(tester, add: true);
+
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Name'),
+      'Home rTorrent',
+    );
+    // The Local URL field arrives pre-filled from the saved internal
+    // address (rTorrent's port filled in), untouched; accepting the
+    // suggestion must mark it touched.
+    expect(
+      find.widgetWithText(TextFormField, 'http://10.0.0.5:8000'),
+      findsOneWidget,
+    );
+    await tap(tester, 'Test connection');
+    await tap(tester, 'Use this address');
+    expect(find.widgetWithText(TextFormField, found), findsOneWidget);
+
+    // Swapping service re-points pre-filled ports, but an accepted
+    // suggestion is the user's chosen address: its path must survive.
+    await tester.tap(find.byKey(const Key('service_header')));
+    await tester.pumpAndSettle();
+    final Finder transmission =
+        find.byKey(const ValueKey<String>('service_option_transmission'));
+    await tester.ensureVisible(transmission);
+    await tester.pumpAndSettle();
+    await tester.tap(transmission);
+    await tester.pumpAndSettle();
+
+    expect(find.widgetWithText(TextFormField, found), findsOneWidget);
   });
 
   testWidgets('no button without a suggestion', (WidgetTester tester) async {
@@ -189,4 +229,10 @@ class _Active extends ActiveProfileIdController {
 
   @override
   Future<void> select(String? id) async => state = id;
+}
+
+class _SavedLocal extends PreferencesController {
+  @override
+  Preferences build() =>
+      const Preferences(savedLocalAddress: 'http://10.0.0.5');
 }
