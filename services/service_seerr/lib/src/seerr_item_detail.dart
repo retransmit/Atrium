@@ -514,8 +514,9 @@ class _WatchlistButtonState extends ConsumerState<_WatchlistButton> {
   @override
   void didUpdateWidget(_WatchlistButton old) {
     super.didUpdateWidget(old);
-    // Fresh details are the truth again once they arrive.
-    if (old.item.onUserWatchlist != widget.item.onUserWatchlist) _on = null;
+    // Fresh details are the truth again once they arrive, even when they
+    // carry the same flag as before.
+    if (!identical(old.item, widget.item)) _on = null;
   }
 
   Future<void> _toggle() async {

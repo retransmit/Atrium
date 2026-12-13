@@ -646,6 +646,8 @@ class SeerrApi {
         queryParameters: <String, dynamic>{'mediaType': mediaType},
       );
     } on DioException catch (e) {
+      // Already gone, e.g. removed from another device: the goal is met.
+      if (e.response?.statusCode == 404) return;
       throw NetworkException.fromDio(e);
     }
   }

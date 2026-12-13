@@ -24,6 +24,10 @@ class _FakeApi extends SeerrApi {
   int removes = 0;
   int detailReads = 0;
 
+  /// Whether a successful add or remove shows up in the next details
+  /// read, as on a real Seerr. False plays another client undoing it.
+  bool persist = true;
+
   Future<SeerrUser>? meFuture;
 
   @override
@@ -35,7 +39,8 @@ class _FakeApi extends SeerrApi {
     int tmdbId,
   ) async {
     detailReads++;
-    return details;
+    // A fresh object each read, like a real network response.
+    return details.copyWith();
   }
 
   @override
@@ -45,7 +50,10 @@ class _FakeApi extends SeerrApi {
     String? title,
   }) {
     adds++;
-    return addResult?.call() ?? Future<void>.value();
+    final Future<void> r = addResult?.call() ?? Future<void>.value();
+    return r.then((_) {
+      if (persist) details = details.copyWith(onUserWatchlist: true);
+    });
   }
 
   @override
@@ -54,7 +62,10 @@ class _FakeApi extends SeerrApi {
     required String mediaType,
   }) {
     removes++;
-    return removeResult?.call() ?? Future<void>.value();
+    final Future<void> r = removeResult?.call() ?? Future<void>.value();
+    return r.then((_) {
+      if (persist) details = details.copyWith(onUserWatchlist: false);
+    });
   }
 
   @override
@@ -285,5 +296,20 @@ void main() {
     await tester.tap(find.text('open'));
     await tester.pumpAndSettle();
     expect(_on, findsOneWidget);
+  });
+
+  testWidgets('refreshed details win over the last tap',
+      (WidgetTester tester) async {
+    final _FakeApi api = _FakeApi(
+      details: const SeerrDiscoverResult(id: 550, title: 'Fight Club'),
+    )..persist = false;
+    await _pump(tester, api);
+
+    await tester.tap(_off);
+    await tester.pumpAndSettle();
+
+    expect(api.adds, 1);
+    expect(api.detailReads, greaterThan(1));
+    expect(_off, findsOneWidget);
   });
 }

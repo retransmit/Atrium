@@ -263,6 +263,12 @@ void main() {
       expect(rec.query, <String, dynamic>{'mediaType': 'tv'});
     });
 
+    test('removeFromWatchlist treats 404 as already removed', () async {
+      final _Recorder rec = _Recorder(404);
+      await _recApi(rec).removeFromWatchlist(tmdbId: 1399, mediaType: 'tv');
+      expect(rec.method, 'DELETE');
+    });
+
     test('removeFromWatchlist throws on 500', () async {
       final _Recorder rec = _Recorder(500);
       await expectLater(
