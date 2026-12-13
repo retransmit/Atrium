@@ -470,8 +470,10 @@ class _ActionRow extends ConsumerWidget {
           ),
         ],
         // Seerr's web UI offers the watchlist to everyone but Plex accounts,
-        // whose list lives in Plex, and never on a blocklisted title.
-        if (me?.userType != _plexUserType &&
+        // whose list lives in Plex, and never on a blocklisted title. Until
+        // the account is known it could be a Plex one, so wait for it.
+        if (me != null &&
+            me.userType != _plexUserType &&
             item.mediaInfo?.status != _blocklistedStatus) ...<Widget>[
           if (showRequest || canReport) const SizedBox(width: Insets.xs),
           _WatchlistButton(instance: instance, item: item, accent: accent),
@@ -521,9 +523,13 @@ class _WatchlistButtonState extends ConsumerState<_WatchlistButton> {
     final bool on = _on ?? widget.item.onUserWatchlist;
     setState(() => _busy = true);
     final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
+    // Held past the page: leaving before Seerr answers must still refresh
+    // the cached details and the Discover row.
+    final ProviderContainer container =
+        ProviderScope.containerOf(context, listen: false);
     try {
       final SeerrApi api =
-          await ref.read(seerrApiProvider(widget.instance).future);
+          await container.read(seerrApiProvider(widget.instance).future);
       if (on) {
         await api.removeFromWatchlist(
           tmdbId: widget.item.id,
@@ -536,19 +542,20 @@ class _WatchlistButtonState extends ConsumerState<_WatchlistButton> {
           title: widget.item.displayTitle,
         );
       }
-      if (!mounted) return;
-      setState(() {
-        _on = !on;
-        _busy = false;
-      });
       final SeerrMediaDetailsArgs args = (
         instance: widget.instance,
         mediaType: widget.item.mediaType,
         tmdbId: widget.item.id,
       );
-      ref
+      container
         ..invalidate(seerrWatchlistProvider(widget.instance))
         ..invalidate(seerrMediaDetailsProvider(args));
+      if (mounted) {
+        setState(() {
+          _on = !on;
+          _busy = false;
+        });
+      }
       messenger.showSnackBar(
         SnackBar(
           content: Text(on ? 'Removed from watchlist' : 'Added to watchlist'),

@@ -24,8 +24,10 @@ class _FakeApi extends SeerrApi {
   int removes = 0;
   int detailReads = 0;
 
+  Future<SeerrUser>? meFuture;
+
   @override
-  Future<SeerrUser> me() async => user;
+  Future<SeerrUser> me() => meFuture ?? Future<SeerrUser>.value(user);
 
   @override
   Future<SeerrDiscoverResult> getMediaDetails(
@@ -218,6 +220,70 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(api.detailReads, greaterThan(before));
+    expect(_on, findsOneWidget);
+  });
+
+  testWidgets('no toggle until the account is known',
+      (WidgetTester tester) async {
+    final Completer<SeerrUser> me = Completer<SeerrUser>();
+    final _FakeApi api = _FakeApi(
+      details: const SeerrDiscoverResult(id: 550, title: 'Fight Club'),
+    )..meFuture = me.future;
+    await _pump(tester, api);
+
+    expect(_off, findsNothing);
+
+    me.complete(const SeerrUser(id: 7, permissions: 2, userType: 3));
+    await tester.pumpAndSettle();
+    expect(_off, findsOneWidget);
+  });
+
+  testWidgets('leaving before Seerr answers still refreshes the title',
+      (WidgetTester tester) async {
+    final Completer<void> held = Completer<void>();
+    final _FakeApi api = _FakeApi(
+      details: const SeerrDiscoverResult(id: 550, title: 'Fight Club'),
+    )..addResult = () => held.future;
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          seerrApiProvider.overrideWith((Ref ref, Instance i) async => api),
+        ],
+        child: MaterialApp(
+          home: Builder(
+            builder: (BuildContext context) => TextButton(
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => const SeerrItemDetailScreen(
+                    instance: _instance,
+                    item: SeerrDiscoverResult(id: 550, title: 'Fight Club'),
+                  ),
+                ),
+              ),
+              child: const Text('open'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(_off);
+    await tester.pump();
+    Navigator.of(tester.element(find.byTooltip('Add to watchlist'))).pop();
+    await tester.pumpAndSettle();
+
+    api.details = const SeerrDiscoverResult(
+      id: 550,
+      title: 'Fight Club',
+      onUserWatchlist: true,
+    );
+    held.complete();
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('open'));
+    await tester.pumpAndSettle();
     expect(_on, findsOneWidget);
   });
 }
