@@ -469,7 +469,121 @@ class _ActionRow extends ConsumerWidget {
             ),
           ),
         ],
+        // Seerr's web UI offers the watchlist to everyone but Plex accounts,
+        // whose list lives in Plex, and never on a blocklisted title. Until
+        // the account is known it could be a Plex one, so wait for it.
+        if (me != null &&
+            me.userType != _plexUserType &&
+            item.mediaInfo?.status != _blocklistedStatus) ...<Widget>[
+          if (showRequest || canReport) const SizedBox(width: Insets.xs),
+          _WatchlistButton(instance: instance, item: item, accent: accent),
+        ],
       ],
+    );
+  }
+}
+
+/// Seerr's `UserType.PLEX`.
+const int _plexUserType = 1;
+
+/// Seerr's `MediaStatus.BLOCKLISTED`.
+const int _blocklistedStatus = 6;
+
+/// Bookmark toggle for the signed-in user's Seerr watchlist. Starts from the
+/// details' `onUserWatchlist` and flips once Seerr confirms the change.
+class _WatchlistButton extends ConsumerStatefulWidget {
+  const _WatchlistButton({
+    required this.instance,
+    required this.item,
+    required this.accent,
+  });
+
+  final Instance instance;
+  final SeerrDiscoverResult item;
+  final ColorScheme accent;
+
+  @override
+  ConsumerState<_WatchlistButton> createState() => _WatchlistButtonState();
+}
+
+class _WatchlistButtonState extends ConsumerState<_WatchlistButton> {
+  /// What Seerr last confirmed here; null follows the details.
+  bool? _on;
+  bool _busy = false;
+
+  @override
+  void didUpdateWidget(_WatchlistButton old) {
+    super.didUpdateWidget(old);
+    // Fresh details are the truth again once they arrive, even when they
+    // carry the same flag as before.
+    if (!identical(old.item, widget.item)) _on = null;
+  }
+
+  Future<void> _toggle() async {
+    if (_busy) return;
+    final bool on = _on ?? widget.item.onUserWatchlist;
+    setState(() => _busy = true);
+    final ScaffoldMessengerState messenger = ScaffoldMessenger.of(context);
+    // Held past the page: leaving before Seerr answers must still refresh
+    // the cached details and the Discover row.
+    final ProviderContainer container =
+        ProviderScope.containerOf(context, listen: false);
+    try {
+      final SeerrApi api =
+          await container.read(seerrApiProvider(widget.instance).future);
+      if (on) {
+        await api.removeFromWatchlist(
+          tmdbId: widget.item.id,
+          mediaType: widget.item.mediaType,
+        );
+      } else {
+        await api.addToWatchlist(
+          tmdbId: widget.item.id,
+          mediaType: widget.item.mediaType,
+          title: widget.item.displayTitle,
+        );
+      }
+      final SeerrMediaDetailsArgs args = (
+        instance: widget.instance,
+        mediaType: widget.item.mediaType,
+        tmdbId: widget.item.id,
+      );
+      container
+        ..invalidate(seerrWatchlistProvider(widget.instance))
+        ..invalidate(seerrMediaDetailsProvider(args));
+      if (mounted) {
+        setState(() {
+          _on = !on;
+          _busy = false;
+        });
+      }
+      messenger.showSnackBar(
+        SnackBar(
+          content: Text(on ? 'Removed from watchlist' : 'Added to watchlist'),
+        ),
+      );
+    } on Object catch (e) {
+      if (!mounted) return;
+      setState(() => _busy = false);
+      messenger.showSnackBar(
+        SnackBar(content: Text('Watchlist update failed: $e')),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final bool on = _on ?? widget.item.onUserWatchlist;
+    return IconButton.outlined(
+      tooltip: on ? 'Remove from watchlist' : 'Add to watchlist',
+      color: widget.accent.primary,
+      onPressed: _busy ? null : _toggle,
+      icon: _busy
+          ? const SizedBox.square(
+              dimension: 20,
+              child: ExpressiveProgressIndicator(strokeWidth: 2),
+            )
+          : Icon(on ? Icons.bookmark_added : Icons.bookmark_add_outlined),
     );
   }
 }

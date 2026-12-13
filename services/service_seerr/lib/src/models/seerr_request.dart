@@ -64,6 +64,10 @@ abstract class SeerrUser with _$SeerrUser {
     @Default('') String displayName,
     @Default('') String username,
     @Default(0) int permissions,
+
+    /// Seerr's account kind: 1 Plex, 2 local, 3 Jellyfin, 4 Emby. 0 when
+    /// the server doesn't say.
+    @Default(0) int userType,
   }) = _SeerrUser;
 
   factory SeerrUser.fromJson(Map<String, dynamic> json) =>
