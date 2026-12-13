@@ -169,7 +169,11 @@ Atrium is a **controller** app. Video playback was removed by design
   through Seerr's image proxy when Image Caching is on and straight from
   TMDB when it is off, as Seerr's own web UI does; the setting is read
   without signing in, with a 3-second limit, and read again after a failed
-  read (PR #293, #189)
+  read (PR #293, #189). A bookmark on a movie or show adds it to or removes
+  it from the user's Seerr watchlist (`POST` and `DELETE /watchlist`, a
+  409 counting as already added), hidden for Plex accounts, whose list
+  lives in Plex, and for blocklisted titles, as Seerr's web UI does
+  (#266). Live-tested 2026-12-13 against Seerr on the homeserver
 - **Ombi** (added 2026-09-19, out of beta since 2026-10-05, live-verified
   against 4.53, restyled 2026-10-02): its own screen with a bottom bar for Requests and Discover
   and search in the app bar. Requests for movies, TV and, where Lidarr is
