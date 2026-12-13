@@ -37,6 +37,10 @@ abstract class SeerrDiscoverResult with _$SeerrDiscoverResult {
     bool? adult,
     String? posterPath,
     SeerrMedia? mediaInfo,
+
+    /// Whether the title is on the signed-in user's Seerr watchlist. Sent
+    /// with movie and TV details only.
+    @Default(false) bool onUserWatchlist,
     // Detail-only fields (populated by GET /{movie|tv}/{id}).
     String? backdropPath,
 

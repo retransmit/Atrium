@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:core_networking/core_networking.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:service_seerr/service_seerr.dart';
@@ -222,4 +223,111 @@ void main() {
 
     expect(await _api(fake).getWatchlist(), isEmpty);
   });
+
+  group('watchlist add and remove', () {
+    test('addToWatchlist posts the title', () async {
+      final _Recorder rec = _Recorder(201);
+      await _recApi(rec).addToWatchlist(
+        tmdbId: 550,
+        mediaType: 'movie',
+        title: 'Fight Club',
+      );
+      expect(rec.method, 'POST');
+      expect(rec.path, endsWith('api/v1/watchlist'));
+      expect(rec.body, <String, dynamic>{
+        'tmdbId': 550,
+        'mediaType': 'movie',
+        'title': 'Fight Club',
+      });
+    });
+
+    test('addToWatchlist treats 409 as already added', () async {
+      final _Recorder rec = _Recorder(409);
+      await _recApi(rec).addToWatchlist(tmdbId: 550, mediaType: 'movie');
+      expect(rec.method, 'POST');
+    });
+
+    test('addToWatchlist throws on 500', () async {
+      final _Recorder rec = _Recorder(500);
+      await expectLater(
+        _recApi(rec).addToWatchlist(tmdbId: 550, mediaType: 'movie'),
+        throwsA(isA<NetworkException>()),
+      );
+    });
+
+    test('removeFromWatchlist deletes with the media type', () async {
+      final _Recorder rec = _Recorder(204);
+      await _recApi(rec).removeFromWatchlist(tmdbId: 1399, mediaType: 'tv');
+      expect(rec.method, 'DELETE');
+      expect(rec.path, endsWith('api/v1/watchlist/1399'));
+      expect(rec.query, <String, dynamic>{'mediaType': 'tv'});
+    });
+
+    test('removeFromWatchlist throws on 500', () async {
+      final _Recorder rec = _Recorder(500);
+      await expectLater(
+        _recApi(rec).removeFromWatchlist(tmdbId: 1399, mediaType: 'tv'),
+        throwsA(isA<NetworkException>()),
+      );
+    });
+
+    test('details read onUserWatchlist', () {
+      expect(
+        SeerrDiscoverResult.fromJson(
+          <String, dynamic>{'id': 5, 'onUserWatchlist': true},
+        ).onUserWatchlist,
+        isTrue,
+      );
+      expect(
+        SeerrDiscoverResult.fromJson(<String, dynamic>{'id': 5})
+            .onUserWatchlist,
+        isFalse,
+      );
+    });
+
+    test('me reads userType', () {
+      expect(
+        SeerrUser.fromJson(<String, dynamic>{'id': 1, 'userType': 1}).userType,
+        1,
+      );
+    });
+  });
 }
+
+/// Answers every request with [status] and records the last one.
+class _Recorder implements HttpClientAdapter {
+  _Recorder(this.status);
+
+  final int status;
+  String? method;
+  String? path;
+  Map<String, dynamic>? query;
+  Object? body;
+
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<Uint8List>? requestStream,
+    Future<void>? cancelFuture,
+  ) async {
+    method = options.method;
+    path = options.path;
+    query = options.queryParameters;
+    body = options.data;
+    return ResponseBody.fromString(
+      status == 204 ? '' : '{}',
+      status,
+      headers: <String, List<String>>{
+        Headers.contentTypeHeader: <String>[Headers.jsonContentType],
+      },
+    );
+  }
+
+  @override
+  void close({bool force = false}) {}
+}
+
+SeerrApi _recApi(_Recorder rec) => SeerrApi(
+      Dio(BaseOptions(baseUrl: 'http://seerr.test/'))
+        ..httpClientAdapter = rec,
+    );

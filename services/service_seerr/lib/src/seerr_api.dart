@@ -613,6 +613,43 @@ class SeerrApi {
     }
   }
 
+  /// Puts a title on the signed-in user's Seerr watchlist. Seerr answers
+  /// 409 when it is already there, which counts as done.
+  Future<void> addToWatchlist({
+    required int tmdbId,
+    required String mediaType,
+    String? title,
+  }) async {
+    try {
+      await _dio.post<dynamic>(
+        '$_base/watchlist',
+        data: <String, dynamic>{
+          'tmdbId': tmdbId,
+          'mediaType': mediaType,
+          if (title != null) 'title': title,
+        },
+      );
+    } on DioException catch (e) {
+      if (e.response?.statusCode == 409) return;
+      throw NetworkException.fromDio(e);
+    }
+  }
+
+  /// Takes a title off the signed-in user's Seerr watchlist.
+  Future<void> removeFromWatchlist({
+    required int tmdbId,
+    required String mediaType,
+  }) async {
+    try {
+      await _dio.delete<dynamic>(
+        '$_base/watchlist/$tmdbId',
+        queryParameters: <String, dynamic>{'mediaType': mediaType},
+      );
+    } on DioException catch (e) {
+      throw NetworkException.fromDio(e);
+    }
+  }
+
   Future<SeerrDiscoverResult> _withDetails(SeerrDiscoverResult item) async {
     try {
       final SeerrDiscoverResult full =
