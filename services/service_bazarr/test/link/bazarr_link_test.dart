@@ -777,7 +777,14 @@ void main() {
           inst('r1', ServiceKind.radarr, key: 'radarr-secret'),
           inst('r2', ServiceKind.radarr, key: '  '),
         ]),
-        'r1,r2:nokey,s1',
+        'radarr:r1,radarr:r2:nokey,sonarr:s1',
+      );
+    });
+
+    test('changes when an instance changes kind', () {
+      expect(
+        arrFingerprint(<Instance>[inst('x', ServiceKind.radarr)]),
+        isNot(arrFingerprint(<Instance>[inst('x', ServiceKind.sonarr)])),
       );
     });
 

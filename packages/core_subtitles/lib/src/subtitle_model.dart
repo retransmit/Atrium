@@ -175,7 +175,8 @@ List<SubtitleRow> buildSubtitleRows({
   for (final sub in subtitles ?? const <SubtitleTrack>[]) {
     // Before Bazarr 1.6 embedded tracks carry no id, so two tracks of one
     // language would share a key; number the repeats.
-    final where = sub.path ?? 'track${sub.embeddedTrackId ?? sub.id ?? ''}';
+    final where =
+        sub.isFile ? sub.path! : 'track${sub.embeddedTrackId ?? sub.id ?? ''}';
     final base = '${sub.code2}|${_flags(sub.forced, sub.hi)}|$where';
     final n = seen[base] ?? 0;
     seen[base] = n + 1;

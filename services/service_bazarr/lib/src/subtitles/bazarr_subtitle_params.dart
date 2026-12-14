@@ -427,10 +427,11 @@ String _formatNum(num n) {
 /// Common video frame rates, for the frame-rate picker.
 const List<num> frameRates = <num>[23.976, 24, 25, 29.97, 30, 50, 59.94, 60];
 
-/// Is this an external file Bazarr's text tools can edit? (.srt only.)
+/// Is this an external file Bazarr's text tools (clean up, timing) can
+/// edit? Bazarr checks for exactly `.srt`, so `.SRT` doesn't qualify.
 bool isModifiable(BazarrSubtitle sub) {
   final String? path = sub.path;
-  return path != null && path.toLowerCase().endsWith('.srt');
+  return path != null && path.endsWith('.srt');
 }
 
 /// A track inside the video file rather than a file next to it.

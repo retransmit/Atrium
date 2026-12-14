@@ -118,6 +118,8 @@ class LanguageLines extends StatelessWidget {
       button: true,
       label: semanticLabel,
       excludeSemantics: semanticLabel != null,
+      // Excluding the children drops the InkWell's tap action too.
+      onTap: semanticLabel != null ? onTap : null,
       child: InkWell(
         onTap: onTap,
         borderRadius: const BorderRadius.all(Radius.circular(Radii.sm)),

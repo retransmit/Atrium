@@ -240,7 +240,8 @@ void main() {
   group('isModifiable / isEmbedded', () {
     test('allows text tools on external .srt only', () {
       expect(isModifiable(external), isTrue);
-      expect(isModifiable(external.copyWith(path: '/x/Film.de.SRT')), isTrue);
+      // Bazarr compares the extension exactly and answers 409 to .SRT.
+      expect(isModifiable(external.copyWith(path: '/x/Film.de.SRT')), isFalse);
       expect(isModifiable(external.copyWith(path: '/x/Film.de.ass')), isFalse);
       expect(isModifiable(embedded), isFalse);
     });

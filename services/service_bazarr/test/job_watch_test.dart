@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:service_bazarr/src/subtitles/job_watch.dart';
 
@@ -256,5 +258,59 @@ void main() {
     await h.advance(0);
     expect(h.refreshes, hasLength(1));
     expect(h.scheduler.pending, 0);
+  });
+
+  test('a failed poll breaks the run of empty polls', () async {
+    final Harness<String> h = Harness<String>(
+      <List<int>?>[<int>[], <int>[], <int>[]],
+      throwOn: (int call) => call == 2 ? StateError('down') : null,
+    );
+    h.watch.track(<String>['x']);
+    await h.advance(1000); // []
+    await h.advance(1000); // error
+    await h.advance(1000); // []
+    expect(h.watch.active, isTrue);
+    await h.advance(1000); // [] again — done
+    expect(h.watch.active, isFalse);
+  });
+
+  test("an empty poll sent before a track doesn't count for it", () async {
+    final FakeScheduler scheduler = FakeScheduler();
+    final List<Completer<List<int>?>> polls = <Completer<List<int>?>>[];
+    final JobWatch<String> watch = JobWatch<String>(
+      fetchActiveJobIds: () {
+        final Completer<List<int>?> poll = Completer<List<int>?>();
+        polls.add(poll);
+        return poll.future;
+      },
+      refresh: (List<String> keys, {required bool midway}) {},
+      schedule: scheduler.schedule,
+      now: () => scheduler.now,
+      interval: const Duration(seconds: 1),
+      maxDuration: const Duration(seconds: 60),
+    );
+    watch.track(<String>['a']);
+    await scheduler.advance(const Duration(seconds: 1));
+    polls.last.complete(<int>[]); // first empty poll for a
+    await flush();
+    await scheduler.advance(const Duration(seconds: 1));
+    expect(polls, hasLength(2));
+
+    // A new action is tracked while the second poll is still out.
+    watch.track(<String>['b']);
+    polls.last.complete(<int>[]);
+    await flush();
+    expect(watch.active, isTrue);
+
+    await scheduler.advance(const Duration(seconds: 1));
+    polls.last.complete(<int>[]);
+    await flush();
+    expect(watch.active, isTrue);
+
+    await scheduler.advance(const Duration(seconds: 1));
+    polls.last.complete(<int>[]);
+    await flush();
+    expect(watch.active, isFalse);
+    watch.dispose();
   });
 }

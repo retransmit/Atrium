@@ -66,6 +66,18 @@ void main() {
       expect(grid.seasons[0].gaps, 1);
     });
 
+    test('counts an episode missing a track no column shows', () {
+      final episodes = [
+        ep(1, 1, [sub('en', '/a.en.srt')], [miss('en', hi: true)]),
+      ];
+      final grid = buildCoverageGrid(
+        episodes,
+        profileColumns: [CoverageLanguage.of('en')],
+      );
+      expect(grid.seasons.single.gaps, 1);
+      expect(grid.seasons.single.gaps, seasonGapCount(episodes, 1));
+    });
+
     test('keeps plain and HI columns of one language apart', () {
       final grid = buildCoverageGrid([
         ep(1, 1, [sub('en', '/a.en.srt')], [miss('en', hi: true)]),

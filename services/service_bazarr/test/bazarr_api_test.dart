@@ -450,7 +450,7 @@ void main() {
         'forced': 'False',
         'original_format': 'False',
       });
-      expect(r.receiveTimeout, const Duration(seconds: 90));
+      expect(r.receiveTimeout, const Duration(seconds: 120));
     });
 
     test('the old download method delegates to the JSON body', () async {

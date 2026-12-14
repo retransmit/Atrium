@@ -543,19 +543,21 @@ Instance withLink(Instance bazarr, ServiceKind kind, String? value) {
   return bazarr.copyWith(links: links);
 }
 
-/// The Radarr then Sonarr ids of [instances] in order, each suffixed
-/// `:nokey` when it has no usable API key. Never contains a key: it ends up
-/// in a provider argument.
+/// The Radarr then Sonarr ids of [instances] in order, each with its kind
+/// and suffixed `:nokey` when it has no usable API key. Never contains a
+/// key: it ends up in a provider argument.
 ///
-/// A new or removed arr re-runs detection, and so does a key added to an
-/// instance that had none. A changed key is picked up by "Detect".
+/// A new, removed or re-kinded arr re-runs detection, and so does a key
+/// added to an instance that had none. A changed key is picked up by
+/// "Detect".
 String arrFingerprint(List<Instance> instances) {
   String part(Instance i) {
     final bool keyed = switch (i.auth) {
       InstanceAuthApiKey(:final String apiKey) => apiKey.trim().isNotEmpty,
       _ => false,
     };
-    return keyed ? i.id : '${i.id}:nokey';
+    final String id = '${i.kind.name}:${i.id}';
+    return keyed ? id : '$id:nokey';
   }
 
   return <String>[

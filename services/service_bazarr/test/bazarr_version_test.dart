@@ -21,6 +21,13 @@ void main() {
       expect(compareVersions('1.6', '1.6.0'), 0);
     });
 
+    test('a part too long for an int counts as 0 instead of throwing', () {
+      expect(
+        compareVersions('1.99999999999999999999999.0', '1.6.2'),
+        lessThan(0),
+      );
+    });
+
     test('ignores a leading v', () {
       expect(compareVersions('v1.6.2', '1.6.2'), 0);
       expect(compareVersions('V1.6.2', 'v1.6.1'), greaterThan(0));

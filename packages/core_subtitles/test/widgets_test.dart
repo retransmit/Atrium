@@ -210,6 +210,9 @@ void main() {
       expect(find.bySemanticsLabel('Episode subtitles'), findsOneWidget);
       await tester.tap(find.byType(LanguageLines));
       expect(taps, 1);
+      // A screen reader activates it through the label's own tap action.
+      tester.semantics.tap(find.semantics.byLabel('Episode subtitles'));
+      expect(taps, 2);
       handle.dispose();
     });
   });

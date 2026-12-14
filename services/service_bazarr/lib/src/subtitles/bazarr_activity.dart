@@ -159,6 +159,10 @@ class BazarrActivity extends Notifier<BazarrActivityState> {
     final T result;
     try {
       final BazarrApi api = await _api();
+      // The instance was edited or removed while its client was built.
+      if (!_isCurrent(generation)) {
+        throw StateError('Bazarr instance $bazarrId changed');
+      }
       result = await action(api);
     } on Object {
       if (_isCurrent(generation)) {

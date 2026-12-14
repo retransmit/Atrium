@@ -197,7 +197,9 @@ CoverageGrid buildCoverageGrid(
     );
     bySeason[ep.season] = (
       episodes: prev.episodes,
-      gaps: prev.gaps + (cells.contains(CoverageCell.missing) ? 1 : 0),
+      // As seasonGapCount: an episode counts when it misses anything, even
+      // a track no column shows.
+      gaps: prev.gaps + (ep.missing.isNotEmpty ? 1 : 0),
     );
   }
 

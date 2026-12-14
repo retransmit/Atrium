@@ -37,7 +37,7 @@ List<int> _parts(String version) {
       version.trim().replaceFirst(_leadingV, '').split(_suffix).first;
   return core.split('.').map((String p) {
     final String? digits = _leadingDigits.firstMatch(p)?.group(0);
-    return digits == null ? 0 : int.parse(digits);
+    return digits == null ? 0 : int.tryParse(digits) ?? 0;
   }).toList();
 }
 

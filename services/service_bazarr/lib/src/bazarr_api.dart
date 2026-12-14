@@ -23,6 +23,10 @@ class BazarrApi {
   /// synchronously.
   static const Duration manualSearchTimeout = Duration(seconds: 180);
 
+  /// Receive timeout for downloading a manual-search result. Before 1.5.6
+  /// Bazarr answers only once the download is done.
+  static const Duration downloadTimeout = Duration(seconds: 120);
+
   static Options get _actionOptions => Options(receiveTimeout: actionTimeout);
 
   Future<BazarrBadges> getBadges() async {
@@ -783,7 +787,7 @@ class BazarrApi {
         data: downloadResultParams(target, result),
         options: Options(
           contentType: Headers.jsonContentType,
-          receiveTimeout: actionTimeout,
+          receiveTimeout: downloadTimeout,
         ),
       );
     } on DioException catch (e) {

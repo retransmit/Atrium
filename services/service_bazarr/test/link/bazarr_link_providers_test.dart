@@ -121,7 +121,7 @@ void main() {
         sonarr1,
       ]);
       final String fingerprint = container.read(arrFingerprintProvider);
-      expect(fingerprint, 'r1,r2,s1');
+      expect(fingerprint, 'radarr:r1,radarr:r2,sonarr:s1');
       final ArrLinkDetection detection = await container.read(
         bazarrLinkDetectionProvider(
           (bazarrId: 'b1', fingerprint: fingerprint),

@@ -71,6 +71,42 @@ void main() {
     expect(b2.links, const <String, String>{'radarr': Instance.linkNone});
   });
 
+  test('import gives instances sharing an id their own ids and keys',
+      () async {
+    final Profile edited = Profile(
+      id: 'p1',
+      name: 'Home',
+      instances: <Instance>[
+        _instance('x', ServiceKind.radarr).copyWith(name: 'first'),
+        _instance('x', ServiceKind.radarr).copyWith(
+          name: 'second',
+          auth: const InstanceAuth.apiKey(apiKey: 'key-second'),
+        ),
+        _instance(
+          'b1',
+          ServiceKind.bazarr,
+          links: const <String, String>{'radarr': 'x'},
+        ),
+      ],
+    );
+    final String json = repo.exportProfile(edited, includeSecrets: true);
+
+    final Profile imported = await repo.importProfile(json);
+    final Profile reloaded = (await repo.getProfile(imported.id))!;
+
+    final Instance first =
+        reloaded.instances.firstWhere((Instance i) => i.name == 'first');
+    final Instance second =
+        reloaded.instances.firstWhere((Instance i) => i.name == 'second');
+    final Instance b1 =
+        reloaded.instances.firstWhere((Instance i) => i.name == 'b1');
+    expect(first.id, isNot(second.id));
+    expect(first.auth, const InstanceAuth.apiKey(apiKey: 'key-x'));
+    expect(second.auth, const InstanceAuth.apiKey(apiKey: 'key-second'));
+    // Which of the two it meant is unknowable: back to automatic.
+    expect(b1.links, isEmpty);
+  });
+
   test('deleting an instance drops the links that point at it', () async {
     await repo.saveProfile(sample());
 

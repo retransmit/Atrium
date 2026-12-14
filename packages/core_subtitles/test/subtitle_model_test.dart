@@ -86,6 +86,15 @@ void main() {
       expect(rows.single.state, SubtitleState.embedded);
     });
 
+    test('keys embedded tracks with an empty path by id', () {
+      List<String> keys(List<SubtitleTrack> subs) =>
+          buildSubtitleRows(subtitles: subs).map((r) => r.key).toList();
+      final a = sub('en', '', embeddedTrackId: 2);
+      final b = sub('en', '', embeddedTrackId: 5);
+      expect(keys([a, b]), ['en||track2', 'en||track5']);
+      expect(keys([b, a]), ['en||track5', 'en||track2']);
+    });
+
     test('sorts each group by name, ignoring case', () {
       final rows = buildSubtitleRows(
         missing: const [

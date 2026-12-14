@@ -199,25 +199,36 @@ class ProfileRepository {
   /// where this phone's certificate goes.
   ///
   /// Links between the imported instances follow them to their new ids. A
-  /// link to an instance that isn't part of the import is dropped, so that
-  /// side goes back to automatic.
+  /// link to an instance that isn't part of the import, or to an id that
+  /// several imported instances share, is dropped, so that side goes back to
+  /// automatic.
   @visibleForTesting
   static Profile prepareImport(Profile incoming, String Function() newId) {
     final String profileId = newId();
+    // Every instance gets its own id, even when a hand-edited file repeats
+    // one; otherwise two instances would share a keystore entry.
+    final List<String> freshIds = <String>[
+      for (final Instance _ in incoming.instances) newId(),
+    ];
+    final Map<String, int> idCounts = <String, int>{};
+    for (final Instance i in incoming.instances) {
+      idCounts[i.id] = (idCounts[i.id] ?? 0) + 1;
+    }
     final Map<String, String> newIds = <String, String>{
-      for (final Instance i in incoming.instances) i.id: newId(),
+      for (int n = 0; n < incoming.instances.length; n++)
+        if (idCounts[incoming.instances[n].id] == 1)
+          incoming.instances[n].id: freshIds[n],
     };
     return incoming.copyWith(
       id: profileId,
-      instances: incoming.instances
-          .map(
-            (Instance i) => i.copyWith(
-              id: newIds[i.id]!,
-              links: _remapLinks(i.links, newIds),
-              useClientCertificate: false,
-            ),
-          )
-          .toList(),
+      instances: <Instance>[
+        for (int n = 0; n < incoming.instances.length; n++)
+          incoming.instances[n].copyWith(
+            id: freshIds[n],
+            links: _remapLinks(incoming.instances[n].links, newIds),
+            useClientCertificate: false,
+          ),
+      ],
     );
   }
 

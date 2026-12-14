@@ -406,15 +406,27 @@ class _LinkBadge extends StatelessWidget {
 }
 
 /// The picker for one row. Watches the live state, so a detection finishing
-/// while it is open shows up.
-class _LinkPickerSheet extends ConsumerWidget {
+/// while it is open shows up. A pick is saved before the sheet closes, so
+/// the form's Save or another pick never reads the links from before it.
+class _LinkPickerSheet extends ConsumerStatefulWidget {
   const _LinkPickerSheet({required this.bazarrId, required this.kind});
 
   final String bazarrId;
   final ServiceKind kind;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_LinkPickerSheet> createState() => _LinkPickerSheetState();
+}
+
+class _LinkPickerSheetState extends ConsumerState<_LinkPickerSheet> {
+  ServiceKind get kind => widget.kind;
+  String get bazarrId => widget.bazarrId;
+
+  /// A pick is being written; further picks and closing wait for it.
+  bool _saving = false;
+
+  @override
+  Widget build(BuildContext context) {
     final Instance? bazarr = ref.watch(instanceByIdProvider(bazarrId));
     if (bazarr == null) {
       return const SizedBox.shrink();
@@ -424,79 +436,90 @@ class _LinkPickerSheet extends ConsumerWidget {
     final String? selected = model.row.selected;
     final String? address = model.address;
 
-    return SafeArea(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.only(bottom: Insets.lg),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: <Widget>[
-            Padding(
-              padding: Insets.pageH,
-              child: Text(model.label, style: theme.textTheme.titleMedium),
-            ),
-            if (address != null && address.isNotEmpty)
+    return PopScope(
+      canPop: !_saving,
+      child: SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.only(bottom: Insets.lg),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
               Padding(
-                padding: const EdgeInsets.fromLTRB(
-                  Insets.lg,
-                  Insets.xs,
-                  Insets.lg,
-                  0,
-                ),
-                child: Align(
-                  alignment: AlignmentDirectional.centerStart,
-                  child: _AddressChip(address: address),
-                ),
+                padding: Insets.pageH,
+                child: Text(model.label, style: theme.textTheme.titleMedium),
               ),
-            const SizedBox(height: Insets.sm),
-            // Radios as in the app's other single-choice lists. The rows
-            // handle taps themselves, because re-picking the selected row
-            // can mean something (back to automatic), which a radio's own
-            // tap never reports.
-            RadioGroup<String>(
-              groupValue: selected ?? _notLinked,
-              onChanged: (_) {},
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: <Widget>[
-                  if (selected == null)
-                    _PickOption(
-                      value: _notLinked,
-                      label: 'Not linked',
-                      description: model.notLinkedReason,
-                      selected: true,
-                      onTap: () => Navigator.of(context).pop(),
-                    ),
-                  for (final Instance arr in model.arrs)
-                    _PickOption(
-                      value: arr.id,
-                      label: arr.name,
-                      description: model.descriptionOf(arr.id),
-                      badge: model.badgeOf(arr.id),
-                      selected: arr.id == selected,
-                      onTap: () => _pick(context, ref, model, arr.id),
-                    ),
-                  if (model.state.how == LinkHow.stale && model.stored != null)
-                    _PickOption(
-                      value: model.stored!,
-                      label: 'Unavailable instance',
-                      description:
-                          'Deleted or disabled. Pick another one, or None.',
-                      selected: selected == model.stored,
-                      onTap: () => Navigator.of(context).pop(),
-                    ),
-                  _PickOption(
-                    value: Instance.linkNone,
-                    label: 'None',
-                    description: "Don't show subtitles on ${model.label} pages",
-                    selected: selected == Instance.linkNone,
-                    onTap: () => _pick(context, ref, model, Instance.linkNone),
+              if (address != null && address.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                    Insets.lg,
+                    Insets.xs,
+                    Insets.lg,
+                    0,
                   ),
-                ],
+                  child: Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: _AddressChip(address: address),
+                  ),
+                ),
+              const SizedBox(height: Insets.sm),
+              // Radios as in the app's other single-choice lists. The rows
+              // handle taps themselves, because re-picking the selected row
+              // can mean something (back to automatic), which a radio's own
+              // tap never reports.
+              RadioGroup<String>(
+                groupValue: selected ?? _notLinked,
+                // Arrow keys on a focused radio. Taps go through the rows.
+                onChanged: (String? value) {
+                  if (value == Instance.linkNone ||
+                      model.arrs.any((Instance a) => a.id == value)) {
+                    _pick(context, model, value!);
+                  }
+                },
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: <Widget>[
+                    if (selected == null)
+                      _PickOption(
+                        value: _notLinked,
+                        label: 'Not linked',
+                        description: model.notLinkedReason,
+                        selected: true,
+                        onTap: () => Navigator.of(context).pop(),
+                      ),
+                    for (final Instance arr in model.arrs)
+                      _PickOption(
+                        value: arr.id,
+                        label: arr.name,
+                        description: model.descriptionOf(arr.id),
+                        badge: model.badgeOf(arr.id),
+                        selected: arr.id == selected,
+                        onTap: () => _pick(context, model, arr.id),
+                      ),
+                    if (model.state.how == LinkHow.stale &&
+                        model.stored != null)
+                      _PickOption(
+                        value: model.stored!,
+                        label: 'Unavailable instance',
+                        description:
+                            'Deleted or disabled. Pick another one, or None.',
+                        selected: selected == model.stored,
+                        onTap: () => Navigator.of(context).pop(),
+                      ),
+                    _PickOption(
+                      value: Instance.linkNone,
+                      label: 'None',
+                      description:
+                          "Don't show subtitles on ${model.label} pages",
+                      selected: selected == Instance.linkNone,
+                      onTap: () => _pick(context, model, Instance.linkNone),
+                    ),
+                  ],
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -504,11 +527,13 @@ class _LinkPickerSheet extends ConsumerWidget {
 
   Future<void> _pick(
     BuildContext context,
-    WidgetRef ref,
     _RowModel model,
     String pick,
   ) async {
-    // Everything the write needs is read before the sheet closes.
+    if (_saving) {
+      return;
+    }
+    final NavigatorState navigator = Navigator.of(context);
     final ScaffoldMessengerState? messenger =
         ScaffoldMessenger.maybeOf(context);
     final Map<String, String?> plan = planLinkPick(
@@ -523,8 +548,8 @@ class _LinkPickerSheet extends ConsumerWidget {
     final String? profileId = ref.read(activeProfileProvider)?.id;
     final ProfileListController profiles =
         ref.read(profileListProvider.notifier);
-    Navigator.of(context).pop();
     if (plan.isEmpty || profileId == null) {
+      navigator.pop();
       return;
     }
 
@@ -532,8 +557,19 @@ class _LinkPickerSheet extends ConsumerWidget {
       for (final Instance b in model.bazarrs)
         if (plan.containsKey(b.id)) withLink(b, kind, plan[b.id]),
     ];
+    setState(() => _saving = true);
+    bool saved = false;
     try {
       await profiles.upsertInstances(profileId, changed);
+      saved = true;
+    } catch (_) {
+      // Reported below, once the sheet is closed.
+    }
+    if (mounted) {
+      setState(() => _saving = false);
+      navigator.pop();
+    }
+    if (saved) {
       final String? arrName =
           model.arrs.firstWhereOrNull((Instance a) => a.id == pick)?.name;
       messenger?.showSnackBar(
@@ -545,7 +581,7 @@ class _LinkPickerSheet extends ConsumerWidget {
           ),
         ),
       );
-    } catch (_) {
+    } else {
       messenger?.showSnackBar(
         const SnackBar(content: Text("Couldn't save the link")),
       );

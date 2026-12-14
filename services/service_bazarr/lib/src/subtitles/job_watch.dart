@@ -71,6 +71,10 @@ class JobWatch<K> {
   List<K> _tracked = <K>[];
   Set<int> _lastIds = <int>{};
   int _emptyPolls = 0;
+
+  /// Bumped by [track]: an empty answer to a poll sent before the latest
+  /// [track] may predate its job, so it doesn't count toward [_emptyPolls].
+  int _trackGeneration = 0;
   DateTime _deadline = DateTime.fromMillisecondsSinceEpoch(0);
   void Function()? _cancelTimer;
   bool _polling = false;
@@ -103,6 +107,7 @@ class JobWatch<K> {
       _deadline = candidate;
     }
     _emptyPolls = 0;
+    _trackGeneration += 1;
     if (!_polling) {
       _polling = true;
       _onActiveChange?.call(true);
@@ -166,12 +171,15 @@ class JobWatch<K> {
       return;
     }
 
+    final int generation = _trackGeneration;
     List<int>? ids;
     bool known = true;
     try {
       ids = await _fetchActiveJobIds();
     } on Object {
       known = false; // transient: just try again next tick
+      // Two empty answers must be in a row; an error breaks the streak.
+      _emptyPolls = 0;
     }
     if (_disposed) {
       return;
@@ -186,7 +194,9 @@ class JobWatch<K> {
       final bool someFinished = _lastIds.any((int id) => !current.contains(id));
       _lastIds = current;
       if (current.isEmpty) {
-        _emptyPolls += 1;
+        if (generation == _trackGeneration) {
+          _emptyPolls += 1;
+        }
         if (_emptyPolls >= 2) {
           _finish();
           return;

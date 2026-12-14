@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:collection/collection.dart';
 import 'package:core_models/core_models.dart';
 import 'package:core_profile/core_profile.dart';
@@ -121,6 +123,9 @@ class FakeProfiles extends ProfileListController {
   final List<Instance> initial;
   final List<List<Instance>> upserts = <List<Instance>>[];
 
+  /// While set, writes wait for it to complete.
+  Completer<void>? hold;
+
   List<Instance> get instances =>
       state.value?.single.instances ?? const <Instance>[];
 
@@ -134,6 +139,7 @@ class FakeProfiles extends ProfileListController {
   @override
   Future<void> upsertInstances(String profileId, List<Instance> changed) async {
     upserts.add(changed);
+    await hold?.future;
     replace(changed);
   }
 

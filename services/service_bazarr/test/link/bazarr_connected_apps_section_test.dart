@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:core_models/core_models.dart';
 import 'package:core_ui/core_ui.dart';
 import 'package:flutter/material.dart';
@@ -160,6 +162,30 @@ void main() {
     expect(find.text('Linked Movies'), findsOneWidget);
     expect(find.text('Set by you'), findsOneWidget);
     expect(recorder.calls, 1, reason: 'a pick does not re-detect');
+  });
+
+  testWidgets('the sheet stays open, taking no other pick, until saved',
+      (WidgetTester tester) async {
+    await show(tester, bazarr('b1', name: 'Bazarr'));
+    profiles.hold = Completer<void>();
+
+    await openPicker(tester, 'Radarr');
+    await tester.tap(find.text('Movies'));
+    // Long past the sheet's closing animation.
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text("Don't show subtitles on Radarr pages"), findsOneWidget);
+    await tester.tap(find.text('None'));
+    await tester.pump();
+    expect(profiles.upserts, hasLength(1));
+
+    profiles.hold!.complete();
+    await tester.pumpAndSettle();
+    expect(find.text("Don't show subtitles on Radarr pages"), findsNothing);
+    expect(
+      profiles.upserts.single.single.links,
+      <String, String>{'radarr': 'r1'},
+    );
   });
 
   testWidgets('Detect reads the settings again',
