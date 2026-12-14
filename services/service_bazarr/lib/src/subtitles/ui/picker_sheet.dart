@@ -45,7 +45,6 @@ class _PickerSheetState<T> extends State<PickerSheet<T>> {
 
   @override
   Widget build(BuildContext context) {
-    final ThemeData theme = Theme.of(context);
     final bool searchable =
         widget.searchable ?? widget.options.length > pickerSearchThreshold;
     final String q = _query.trim().toLowerCase();
@@ -59,42 +58,13 @@ class _PickerSheetState<T> extends State<PickerSheet<T>> {
     if (widget.loading) {
       body = const Padding(
         padding: EdgeInsets.all(Insets.xl),
-        child: Center(child: CircularProgressIndicator()),
+        child: Center(child: ExpressiveProgressIndicator()),
       );
     } else if (widget.options.isEmpty) {
-      body = Padding(
-        padding: const EdgeInsets.fromLTRB(
-          Insets.xl,
-          Insets.sm,
-          Insets.xl,
-          Insets.xl,
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: <Widget>[
-            Icon(
-              Icons.search_off,
-              size: 40,
-              color: theme.colorScheme.onSurfaceVariant,
-            ),
-            const SizedBox(height: Insets.md),
-            Text(
-              widget.emptyTitle,
-              style: theme.textTheme.titleMedium,
-              textAlign: TextAlign.center,
-            ),
-            if (widget.emptyMessage != null) ...<Widget>[
-              const SizedBox(height: Insets.xs),
-              Text(
-                widget.emptyMessage!,
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  color: theme.colorScheme.onSurfaceVariant,
-                ),
-                textAlign: TextAlign.center,
-              ),
-            ],
-          ],
-        ),
+      body = EmptyView(
+        icon: Icons.search_off,
+        title: widget.emptyTitle,
+        message: widget.emptyMessage,
       );
     } else {
       body = ListView.builder(
@@ -105,7 +75,7 @@ class _PickerSheetState<T> extends State<PickerSheet<T>> {
           final PickerOption<T> o = shown[i];
           final bool selected = widget.selected.contains(o.value);
           return ListTile(
-            contentPadding: const EdgeInsets.symmetric(horizontal: Insets.xl),
+            contentPadding: Insets.pageH,
             title: Text(o.label),
             subtitle: o.description == null ? null : Text(o.description!),
             selected: selected,
@@ -126,9 +96,9 @@ class _PickerSheetState<T> extends State<PickerSheet<T>> {
           if (searchable && !widget.loading && widget.options.isNotEmpty)
             Padding(
               padding: const EdgeInsets.fromLTRB(
-                Insets.xl,
+                Insets.lg,
                 0,
-                Insets.xl,
+                Insets.lg,
                 Insets.sm,
               ),
               child: TextField(

@@ -1891,13 +1891,24 @@ void _showEpisodeBottomSheet({
                 ),
 
                 // Subtitles from the Bazarr serving this series
+                // Compact like the action row above it.
                 if (showSubtitles) ...[
-                  const SizedBox(height: Insets.sm),
+                  const SizedBox(height: 6),
                   SizedBox(
                     width: double.infinity,
-                    child: FilledButton.tonalIcon(
-                      icon: const Icon(Icons.closed_caption_outlined),
-                      label: const Text('Subtitles'),
+                    child: FilledButton.tonal(
+                      style: FilledButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(horizontal: 4),
+                        visualDensity: VisualDensity.compact,
+                      ),
+                      child: const Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: <Widget>[
+                          Icon(Icons.closed_caption_outlined, size: 16),
+                          SizedBox(width: 4),
+                          Text('Subtitles', style: TextStyle(fontSize: 13)),
+                        ],
+                      ),
                       onPressed: () {
                         Navigator.pop(sheetContext);
                         ref.read(subtitlesBridgeProvider).openEpisode(
@@ -1933,49 +1944,31 @@ class _SeasonSubtitleGaps extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return MenuAnchor(
-      menuChildren: <Widget>[
-        MenuItemButton(
-          leadingIcon: const Icon(Icons.closed_caption_outlined),
-          onPressed: onSearch,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: <Widget>[
-              const Text('Search missing subtitles'),
-              Text(
-                '$gaps episode${gaps == 1 ? '' : 's'} missing a language',
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: Theme.of(context).colorScheme.onSurfaceVariant,
-                    ),
-              ),
-            ],
+    // A popup menu like the page's other menus; as a button it takes the
+    // tap, so the season doesn't expand.
+    return PopupMenuButton<String>(
+      tooltip: 'Missing subtitles',
+      onSelected: (_) => onSearch(),
+      itemBuilder: (BuildContext context) => <PopupMenuEntry<String>>[
+        PopupMenuItem<String>(
+          value: 'search_missing_subtitles',
+          child: ListTile(
+            leading: const Icon(Icons.closed_caption_outlined),
+            title: const Text('Search missing subtitles'),
+            subtitle: Text(
+              '$gaps episode${gaps == 1 ? '' : 's'} missing a language',
+            ),
+            contentPadding: EdgeInsets.zero,
           ),
         ),
       ],
-      builder: (
-        BuildContext context,
-        MenuController controller,
-        Widget? child,
-      ) {
-        // Its own InkWell, so a tap here opens the menu rather than
-        // expanding the season.
-        return Semantics(
-          button: true,
-          child: InkWell(
-            borderRadius: BorderRadius.circular(Radii.sm),
-            onTap: () =>
-                controller.isOpen ? controller.close() : controller.open(),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(
-                horizontal: Insets.sm,
-                vertical: Insets.xs,
-              ),
-              child: SeasonGapBadge(gaps: gaps),
-            ),
-          ),
-        );
-      },
+      child: Padding(
+        padding: const EdgeInsets.symmetric(
+          horizontal: Insets.sm,
+          vertical: Insets.xs,
+        ),
+        child: SeasonGapBadge(gaps: gaps),
+      ),
     );
   }
 }

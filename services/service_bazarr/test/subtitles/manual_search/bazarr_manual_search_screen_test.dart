@@ -174,7 +174,8 @@ void main() {
     await pumpHome(tester);
     await open(tester);
 
-    expect(find.text('Subtitles · Movie'), findsOneWidget);
+    expect(find.text('Manual Search'), findsOneWidget);
+    expect(find.text('Movie'), findsOneWidget);
     expect(find.text('Searching providers…'), findsOneWidget);
     expect(find.text('Restart search'), findsNothing);
     expect(api.searchCalls, 1);

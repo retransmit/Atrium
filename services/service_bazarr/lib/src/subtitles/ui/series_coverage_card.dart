@@ -158,7 +158,7 @@ class _BazarrSeriesCoverageCardState extends State<BazarrSeriesCoverageCard> {
         onTap: _toggle,
         child: Padding(
           padding: const EdgeInsets.fromLTRB(
-            Insets.md,
+            Insets.lg,
             Insets.md,
             Insets.lg,
             Insets.md,
@@ -166,12 +166,6 @@ class _BazarrSeriesCoverageCardState extends State<BazarrSeriesCoverageCard> {
           child: Row(
             spacing: Insets.sm,
             children: <Widget>[
-              AnimatedRotation(
-                turns: _expanded ? 0.25 : 0,
-                duration: const Duration(milliseconds: 200),
-                child:
-                    Icon(Icons.chevron_right, color: scheme.onSurfaceVariant),
-              ),
               Expanded(
                 child: Padding(
                   padding: const EdgeInsets.only(top: Insets.xs),
@@ -194,14 +188,8 @@ class _BazarrSeriesCoverageCardState extends State<BazarrSeriesCoverageCard> {
                             ),
                             SizedBox(
                               width: 32,
-                              height: 4,
-                              child: ClipRRect(
-                                borderRadius: BorderRadius.circular(2),
-                                child: LinearProgressIndicator(
-                                  value: t.total > 0 ? t.done / t.total : 0,
-                                  backgroundColor:
-                                      scheme.surfaceContainerHighest,
-                                ),
+                              child: SubtitleCoverageBar(
+                                value: t.total > 0 ? t.done / t.total : 0,
                               ),
                             ),
                             Text(
@@ -215,6 +203,13 @@ class _BazarrSeriesCoverageCardState extends State<BazarrSeriesCoverageCard> {
                     ],
                   ),
                 ),
+              ),
+              // Trailing and turning half a circle, like the expandable
+              // season cards on the same page.
+              AnimatedRotation(
+                turns: _expanded ? 0.5 : 0,
+                duration: const Duration(milliseconds: 200),
+                child: Icon(Icons.expand_more, color: scheme.onSurfaceVariant),
               ),
             ],
           ),

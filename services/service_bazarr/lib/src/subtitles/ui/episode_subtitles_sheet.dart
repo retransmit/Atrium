@@ -6,6 +6,7 @@ import 'package:core_ui/core_ui.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../bazarr_providers.dart';
 import '../../models/bazarr_models.dart';
 import '../bazarr_subtitle_mapping.dart';
 import '../bazarr_subtitle_params.dart';
@@ -120,23 +121,30 @@ class _EpisodeSubtitlesSheetState extends ConsumerState<EpisodeSubtitlesSheet> {
     final EpisodeSubtitlesInfo? info = widget.episodeInfo?.call(_episodeId);
 
     if (view == null || episode == null) {
+      // The app's loading, error and empty views.
       return SubtitleSheetFrame(
         title: 'Subtitles',
-        child: Padding(
-          padding: const EdgeInsets.all(Insets.xl),
-          child: Center(
-            child: view == null && !episodes.hasError
-                ? const CircularProgressIndicator()
-                : Text(
-                    episodes.hasError && view == null
-                        ? "Couldn't reach ${bazarrDisplayName(widget.bazarr)}."
-                        : "Bazarr doesn't list this episode yet.",
-                    textAlign: TextAlign.center,
-                    style: theme.textTheme.bodyMedium
-                        ?.copyWith(color: scheme.onSurfaceVariant),
+        child: view == null && !episodes.hasError
+            ? const Padding(
+                padding: EdgeInsets.all(Insets.xl),
+                child: Center(child: ExpressiveProgressIndicator()),
+              )
+            : view == null
+                ? ErrorView(
+                    title: "Couldn't reach ${bazarrDisplayName(widget.bazarr)}",
+                    message: 'Check that Bazarr is running and reachable.',
+                    onRetry: () => ref.invalidate(
+                      bazarrEpisodesProvider(
+                        (instance: widget.bazarr, seriesId: widget.seriesId),
+                      ),
+                    ),
+                  )
+                : const EmptyView(
+                    icon: Icons.subtitles_off_outlined,
+                    title: "Bazarr doesn't list this episode yet",
+                    message: 'It picks up new Sonarr episodes on its next '
+                        'sync.',
                   ),
-          ),
-        ),
       );
     }
 

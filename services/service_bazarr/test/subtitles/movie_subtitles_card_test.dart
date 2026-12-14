@@ -73,7 +73,7 @@ void main() {
     await tester.pump();
     expect(find.text('Subtitles'), findsOneWidget);
     expect(find.text('Bazarr'), findsOneWidget);
-    expect(find.byType(SubtitlesSkeleton), findsOneWidget);
+    expect(find.byType(SubtitlesLoading), findsOneWidget);
   });
 
   testWidgets('keeps the chips compact and the Bazarr name at the end',

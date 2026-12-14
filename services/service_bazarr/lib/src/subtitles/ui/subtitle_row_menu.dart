@@ -171,7 +171,7 @@ class SubtitleRowMenu extends StatelessWidget {
           for (final SubtitleRowMenuEntry e
               in subtitleRowMenuEntries(row, version))
             ListTile(
-              contentPadding: const EdgeInsets.symmetric(horizontal: Insets.xl),
+              contentPadding: Insets.pageH,
               enabled: e.enabled,
               leading: Icon(
                 e.icon,

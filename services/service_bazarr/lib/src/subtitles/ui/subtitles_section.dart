@@ -1,11 +1,13 @@
 import 'package:core_ui/core_ui.dart';
 import 'package:flutter/material.dart';
+import 'package:progress_indicator_m3e/progress_indicator_m3e.dart';
 
 // The pieces around a subtitles section on the Radarr and Sonarr pages:
 // heading, loading, unreachable and not-listed states.
 
 /// "Subtitles" with the serving Bazarr's name on the right, and a cloud-off
-/// icon when Bazarr couldn't be reached but older data is shown.
+/// icon when Bazarr couldn't be reached but older data is shown. Styled like
+/// the pages' other section titles: titleMedium bold, Insets.md below.
 class SubtitlesSectionHeader extends StatelessWidget {
   const SubtitlesSectionHeader({
     required this.bazarrName,
@@ -22,13 +24,13 @@ class SubtitlesSectionHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
     return Padding(
-      padding: const EdgeInsets.only(bottom: Insets.sm),
+      padding: const EdgeInsets.only(bottom: Insets.md),
       child: Row(
         children: <Widget>[
           Text(
             'Subtitles',
             style: theme.textTheme.titleMedium
-                ?.copyWith(fontWeight: FontWeight.w600),
+                ?.copyWith(fontWeight: FontWeight.bold),
           ),
           const SizedBox(width: Insets.md),
           // Spacer plus a Flexible name would split the free space and leave
@@ -71,38 +73,41 @@ class SubtitlesSectionHeader extends StatelessWidget {
   }
 }
 
-/// The tonal box the section's states sit in.
+/// The tonal box the section's states sit in. With [boxed] false only the
+/// content, for a section whose card already draws the box.
 class SubtitlesStateBox extends StatelessWidget {
-  const SubtitlesStateBox({required this.child, super.key});
+  const SubtitlesStateBox({required this.child, this.boxed = true, super.key});
 
   final Widget child;
+  final bool boxed;
 
   @override
-  Widget build(BuildContext context) => Container(
-        width: double.infinity,
-        padding: const EdgeInsets.symmetric(
-          horizontal: Insets.lg,
-          vertical: Insets.md,
-        ),
-        decoration: BoxDecoration(
-          color: Theme.of(context).colorScheme.surfaceContainerHigh,
-          borderRadius: BorderRadius.circular(Radii.lg),
-        ),
-        child: child,
-      );
+  Widget build(BuildContext context) => !boxed
+      ? child
+      : Container(
+          width: double.infinity,
+          padding: const EdgeInsets.symmetric(
+            horizontal: Insets.lg,
+            vertical: Insets.md,
+          ),
+          decoration: BoxDecoration(
+            color: Theme.of(context).colorScheme.surfaceContainerHigh,
+            borderRadius: BorderRadius.circular(Radii.lg),
+          ),
+          child: child,
+        );
 }
 
-/// A 52 px placeholder while Bazarr's data loads.
-class SubtitlesSkeleton extends StatelessWidget {
-  const SubtitlesSkeleton({super.key});
+/// The app's loading indicator while Bazarr's data loads.
+class SubtitlesLoading extends StatelessWidget {
+  const SubtitlesLoading({this.boxed = true, super.key});
+
+  final bool boxed;
 
   @override
-  Widget build(BuildContext context) => Container(
-        height: 52,
-        decoration: BoxDecoration(
-          color: Theme.of(context).colorScheme.surfaceContainerHigh,
-          borderRadius: BorderRadius.circular(Radii.lg),
-        ),
+  Widget build(BuildContext context) => SubtitlesStateBox(
+        boxed: boxed,
+        child: const Center(child: ExpressiveProgressIndicator()),
       );
 }
 
@@ -111,16 +116,19 @@ class SubtitlesUnreachable extends StatelessWidget {
   const SubtitlesUnreachable({
     required this.bazarrName,
     required this.onRetry,
+    this.boxed = true,
     super.key,
   });
 
   final String bazarrName;
   final VoidCallback onRetry;
+  final bool boxed;
 
   @override
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
     return SubtitlesStateBox(
+      boxed: boxed,
       child: Row(
         children: <Widget>[
           Expanded(
@@ -143,6 +151,7 @@ class SubtitlesNotListed extends StatelessWidget {
   const SubtitlesNotListed({
     required this.bazarrName,
     this.series = false,
+    this.boxed = true,
     super.key,
   });
 
@@ -150,11 +159,13 @@ class SubtitlesNotListed extends StatelessWidget {
 
   /// A series rather than a movie.
   final bool series;
+  final bool boxed;
 
   @override
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
     return SubtitlesStateBox(
+      boxed: boxed,
       child: Text(
         series
             ? "$bazarrName doesn't list this series yet. It picks up new "
@@ -217,6 +228,28 @@ class LanguageProfileRow extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// A subtitle coverage bar in the app's style: the flat M3E bar, primary
+/// while incomplete and tertiary when complete, as Sonarr's season bars.
+class SubtitleCoverageBar extends StatelessWidget {
+  const SubtitleCoverageBar({required this.value, super.key});
+
+  /// 0 to 1.
+  final double value;
+
+  @override
+  Widget build(BuildContext context) {
+    final ColorScheme scheme = Theme.of(context).colorScheme;
+    return LinearProgressIndicatorM3E(
+      value: value,
+      size: LinearProgressM3ESize.s,
+      shape: ProgressM3EShape.flat,
+      inset: 0,
+      trackColor: scheme.surfaceContainerHighest,
+      activeColor: value >= 1 ? scheme.tertiary : scheme.primary,
     );
   }
 }

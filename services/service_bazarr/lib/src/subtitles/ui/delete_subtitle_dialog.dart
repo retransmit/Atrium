@@ -16,7 +16,6 @@ Future<bool> confirmDeleteSubtitle(
     builder: (BuildContext ctx) {
       final ColorScheme scheme = Theme.of(ctx).colorScheme;
       return AlertDialog(
-        icon: const Icon(Icons.delete_outline),
         title: const Text('Delete subtitle'),
         content: Text(deleteSubtitleMessage(row)),
         actions: <Widget>[

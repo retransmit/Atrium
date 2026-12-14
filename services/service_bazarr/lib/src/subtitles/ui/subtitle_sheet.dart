@@ -19,7 +19,8 @@ Future<T?> showSubtitleSheet<T>(
     );
 
 /// The layout of a subtitle sheet: a title and subtitle, scrolling content,
-/// an optional footer pinned below it. Lifts above the keyboard.
+/// an optional footer pinned below it. Lifts above the keyboard. The title
+/// and padding match the Radarr and Sonarr sheets: titleMedium bold, 16 px.
 class SubtitleSheetFrame extends StatelessWidget {
   const SubtitleSheetFrame({
     required this.title,
@@ -53,13 +54,14 @@ class SubtitleSheetFrame extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: Insets.xl),
+              padding: const EdgeInsets.symmetric(horizontal: Insets.lg),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: <Widget>[
                   Text(
                     title,
-                    style: theme.textTheme.titleLarge,
+                    style: theme.textTheme.titleMedium
+                        ?.copyWith(fontWeight: FontWeight.bold),
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                   ),
@@ -83,9 +85,9 @@ class SubtitleSheetFrame extends StatelessWidget {
               child: scrollable
                   ? SingleChildScrollView(
                       padding: const EdgeInsets.fromLTRB(
-                        Insets.xl,
+                        Insets.lg,
                         0,
-                        Insets.xl,
+                        Insets.lg,
                         Insets.lg,
                       ),
                       child: child,
@@ -95,9 +97,9 @@ class SubtitleSheetFrame extends StatelessWidget {
             if (footer != null)
               Padding(
                 padding: const EdgeInsets.fromLTRB(
-                  Insets.xl,
+                  Insets.lg,
                   Insets.sm,
-                  Insets.xl,
+                  Insets.lg,
                   Insets.lg,
                 ),
                 child: footer,
@@ -163,7 +165,7 @@ class SheetLabel extends StatelessWidget {
   }
 }
 
-/// A 16 px spinner for a busy button.
+/// A 16 px spinner for a busy button, the app's progress indicator.
 class SmallSpinner extends StatelessWidget {
   const SmallSpinner({this.color, super.key});
 
@@ -172,6 +174,6 @@ class SmallSpinner extends StatelessWidget {
   @override
   Widget build(BuildContext context) => SizedBox.square(
         dimension: 16,
-        child: CircularProgressIndicator(strokeWidth: 2, color: color),
+        child: ExpressiveProgressIndicator(strokeWidth: 2, color: color),
       );
 }

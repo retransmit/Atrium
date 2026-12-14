@@ -48,34 +48,69 @@ class _BazarrMovieSubtitlesCardState
     final String name = bazarrDisplayName(widget.bazarr);
     final BazarrMovie? movie = item.value;
 
+    // States sit inside the card, below its title.
+    const EdgeInsets statePadding =
+        EdgeInsets.fromLTRB(Insets.lg, 0, Insets.lg, Insets.lg);
     final Widget body;
     if (!item.hasValue && !item.hasError) {
-      body = const SubtitlesSkeleton();
+      body = const Padding(
+        padding: statePadding,
+        child: SubtitlesLoading(boxed: false),
+      );
     } else if (!item.hasValue) {
-      body = SubtitlesUnreachable(
-        bazarrName: name,
-        onRetry: () => ref.invalidate(bazarrMovieItemProvider(key)),
+      body = Padding(
+        padding: statePadding,
+        child: SubtitlesUnreachable(
+          bazarrName: name,
+          boxed: false,
+          onRetry: () => ref.invalidate(bazarrMovieItemProvider(key)),
+        ),
       );
     } else if (movie == null) {
-      body = SubtitlesNotListed(bazarrName: name);
+      body = Padding(
+        padding: statePadding,
+        child: SubtitlesNotListed(bazarrName: name, boxed: false),
+      );
     } else {
-      body = _card(context, movie);
+      body = _content(context, movie);
     }
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: <Widget>[
-        const SizedBox(height: Insets.lg),
-        SubtitlesSectionHeader(
-          bazarrName: name,
-          unreachable: item.hasError && item.hasValue,
+    // One card with its title inside, like the movie page's other sections
+    // (File Information, Release Dates).
+    final ColorScheme scheme = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.only(top: Insets.lg),
+      child: Card(
+        margin: EdgeInsets.zero,
+        elevation: 0,
+        color: scheme.surfaceContainerHigh,
+        clipBehavior: Clip.antiAlias,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(Radii.lg),
         ),
-        body,
-      ],
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: <Widget>[
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                Insets.lg,
+                Insets.lg,
+                Insets.lg,
+                0,
+              ),
+              child: SubtitlesSectionHeader(
+                bazarrName: name,
+                unreachable: item.hasError && item.hasValue,
+              ),
+            ),
+            body,
+          ],
+        ),
+      ),
     );
   }
 
-  Widget _card(BuildContext context, BazarrMovie movie) {
+  Widget _content(BuildContext context, BazarrMovie movie) {
     final ThemeData theme = Theme.of(context);
     final ColorScheme scheme = theme.colorScheme;
     final List<SubtitleRow> rows = movie.subtitleRows();
@@ -96,108 +131,104 @@ class _BazarrMovieSubtitlesCardState
       profileOwner: MovieProfileOwner(widget.movie.radarrId),
     );
 
-    return Card(
-      margin: EdgeInsets.zero,
-      color: scheme.surfaceContainerHigh,
-      clipBehavior: Clip.antiAlias,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(Radii.lg),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: <Widget>[
-          Semantics(
-            button: true,
-            expanded: _expanded,
-            label: 'Subtitles, ${coverage.have} of ${coverage.total} '
-                'languages present',
-            excludeSemantics: true,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: <Widget>[
+        // Its own node: the card would merge it with the title otherwise.
+        Semantics(
+          container: true,
+          button: true,
+          expanded: _expanded,
+          label: 'Subtitles, ${coverage.have} of ${coverage.total} '
+              'languages present',
+          excludeSemantics: true,
+          onTap: _toggle,
+          child: InkWell(
             onTap: _toggle,
-            child: InkWell(
-              onTap: _toggle,
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(
-                  Insets.md,
-                  Insets.md,
-                  Insets.lg,
-                  Insets.md,
-                ),
-                child: Row(
-                  spacing: Insets.sm,
-                  children: <Widget>[
-                    AnimatedRotation(
-                      turns: _expanded ? 0.25 : 0,
-                      duration: const Duration(milliseconds: 200),
-                      child: Icon(
-                        Icons.chevron_right,
-                        color: scheme.onSurfaceVariant,
-                      ),
-                    ),
-                    Expanded(
-                      child: chips.isEmpty
-                          ? Text(
-                              'None',
-                              style: theme.textTheme.bodyMedium?.copyWith(
-                                color: scheme.onSurfaceVariant,
-                              ),
-                            )
-                          : Padding(
-                              // Room for the corner badges.
-                              padding: const EdgeInsets.only(top: Insets.xs),
-                              child: Wrap(
-                                spacing: 10,
-                                runSpacing: Insets.sm,
-                                children: <Widget>[
-                                  for (final SubtitleChip c in chips)
-                                    SubtitleTrackChip.fromChip(
-                                      c,
-                                      ringColor: scheme.surfaceContainerHigh,
-                                    ),
-                                ],
-                              ),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(
+                Insets.lg,
+                0,
+                Insets.lg,
+                Insets.md,
+              ),
+              child: Row(
+                spacing: Insets.sm,
+                children: <Widget>[
+                  Expanded(
+                    child: chips.isEmpty
+                        ? Text(
+                            'None',
+                            style: theme.textTheme.bodyMedium?.copyWith(
+                              color: scheme.onSurfaceVariant,
                             ),
-                    ),
-                    if (coverage.total > 0)
-                      Text.rich(
-                        TextSpan(
-                          children: <InlineSpan>[
-                            TextSpan(
-                              text: '${coverage.have}',
-                              style: TextStyle(
-                                fontWeight: FontWeight.w600,
-                                color: scheme.onSurface,
-                              ),
+                          )
+                        : Padding(
+                            // Room for the corner badges.
+                            padding: const EdgeInsets.only(top: Insets.xs),
+                            child: Wrap(
+                              spacing: 10,
+                              runSpacing: Insets.sm,
+                              children: <Widget>[
+                                for (final SubtitleChip c in chips)
+                                  SubtitleTrackChip.fromChip(
+                                    c,
+                                    ringColor: scheme.surfaceContainerHigh,
+                                  ),
+                              ],
                             ),
-                            TextSpan(text: '/${coverage.total}'),
-                          ],
-                        ),
-                        style: theme.textTheme.labelMedium
-                            ?.copyWith(color: scheme.onSurfaceVariant),
+                          ),
+                  ),
+                  if (coverage.total > 0)
+                    Text.rich(
+                      TextSpan(
+                        children: <InlineSpan>[
+                          TextSpan(
+                            text: '${coverage.have}',
+                            style: TextStyle(
+                              fontWeight: FontWeight.w600,
+                              color: scheme.onSurface,
+                            ),
+                          ),
+                          TextSpan(text: '/${coverage.total}'),
+                        ],
                       ),
-                  ],
-                ),
+                      style: theme.textTheme.labelMedium
+                          ?.copyWith(color: scheme.onSurfaceVariant),
+                    ),
+                  // Trailing and turning half a circle, like the
+                  // expandable season cards on Sonarr's series page.
+                  AnimatedRotation(
+                    turns: _expanded ? 0.5 : 0,
+                    duration: const Duration(milliseconds: 200),
+                    child: Icon(
+                      Icons.expand_more,
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
               ),
             ),
           ),
-          if (_expanded) ...<Widget>[
-            if (audio.isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(
-                  Insets.lg,
-                  0,
-                  Insets.lg,
-                  Insets.md,
-                ),
-                child: AudioLine(
-                  audio: audio,
-                  ringColor: scheme.surfaceContainerHigh,
-                  singleSeparator: ', ',
-                ),
+        ),
+        if (_expanded) ...<Widget>[
+          if (audio.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                Insets.lg,
+                0,
+                Insets.lg,
+                Insets.md,
               ),
-            BazarrSubtitlesBlock(bazarr: widget.bazarr, subject: subject),
-          ],
+              child: AudioLine(
+                audio: audio,
+                ringColor: scheme.surfaceContainerHigh,
+                singleSeparator: ', ',
+              ),
+            ),
+          BazarrSubtitlesBlock(bazarr: widget.bazarr, subject: subject),
         ],
-      ),
+      ],
     );
   }
 

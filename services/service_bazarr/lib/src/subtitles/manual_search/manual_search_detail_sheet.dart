@@ -120,7 +120,11 @@ class _ManualSearchDetailSheetState
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
-                Text('Subtitle details', style: theme.textTheme.titleLarge),
+                Text(
+                  'Subtitle details',
+                  style: theme.textTheme.titleMedium
+                      ?.copyWith(fontWeight: FontWeight.bold),
+                ),
                 const SizedBox(height: Insets.xxs),
                 Text(
                   '${r.provider}${uploader != null ? ' · $uploader' : ''}',

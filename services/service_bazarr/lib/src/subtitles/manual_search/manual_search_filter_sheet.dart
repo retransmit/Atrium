@@ -88,7 +88,11 @@ class _ManualSearchFilterSheetState extends State<ManualSearchFilterSheet> {
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
           children: <Widget>[
-            Text('Filter & sort subtitles', style: theme.textTheme.titleLarge),
+            Text(
+              'Filter & sort subtitles',
+              style: theme.textTheme.titleMedium
+                  ?.copyWith(fontWeight: FontWeight.bold),
+            ),
             const SizedBox(height: Insets.lg),
             Text('Language', style: section),
             const SizedBox(height: Insets.sm),

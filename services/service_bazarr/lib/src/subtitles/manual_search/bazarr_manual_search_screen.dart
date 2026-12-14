@@ -132,11 +132,22 @@ class _BazarrManualSearchScreenState
       body = _results(value.requireValue, refreshing: value.isLoading);
     }
     return Scaffold(
+      // Two lines like the Radarr and Sonarr release searches: the screen,
+      // then what it searches for.
       appBar: AppBar(
-        title: Text(
-          'Subtitles · ${widget.title}',
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
+        title: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            const Text('Manual Search'),
+            Text(
+              widget.title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
+            ),
+          ],
         ),
       ),
       body: body,
@@ -272,7 +283,21 @@ class _BazarrManualSearchScreenState
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
         header,
-        Expanded(child: EasyRefresh(onRefresh: _refresh, child: list)),
+        Expanded(
+          child: EasyRefresh(
+            header: const ClassicHeader(
+              dragText: 'Pull to refresh',
+              armedText: 'Release ready',
+              readyText: 'Refreshing...',
+              processingText: 'Refreshing...',
+              processedText: 'Succeeded',
+              failedText: 'Failed',
+              messageText: 'Last updated at %T',
+            ),
+            onRefresh: _refresh,
+            child: list,
+          ),
+        ),
       ],
     );
   }
