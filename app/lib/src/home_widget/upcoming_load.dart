@@ -98,7 +98,7 @@ Future<UpcomingLoadResult> loadUpcoming(
 /// TVDB, the covers Lidarr has not cached yet) goes out bare, so the key and
 /// custom headers never leave the user's servers.
 ImageFetch upcomingImageFetch(ProviderContainer container) {
-  final Dio bare = Dio();
+  final Dio bare = upcomingBareDio();
   return (CalendarEvent event, String url) async {
     final Dio own =
         await _settle(container, instanceDioProvider(event.instance).future);
@@ -106,22 +106,46 @@ ImageFetch upcomingImageFetch(ProviderContainer container) {
   };
 }
 
+/// A client with no headers or auth, for art from other hosts. Its timeouts
+/// keep a server that never answers from holding up the whole refresh.
+Dio upcomingBareDio() => Dio(BaseOptions(
+      connectTimeout: const Duration(seconds: 10),
+      receiveTimeout: const Duration(seconds: 20),
+    ));
+
 /// [url]'s bytes, through [own] when it is on [own]'s server (same scheme,
-/// host and port) and through [bare] otherwise.
+/// host and port) and through [bare] otherwise. Redirects are followed here
+/// rather than by the client, so every hop is checked again: a redirect off
+/// the server goes out bare. Null after too many hops.
 Future<Uint8List?> fetchUpcomingArtwork(
   String url, {
   required Dio own,
   required Dio bare,
 }) async {
-  final Uri target = Uri.parse(url);
   final Uri base = Uri.parse(own.options.baseUrl);
-  final bool sameServer = target.scheme == base.scheme &&
-      target.host.toLowerCase() == base.host.toLowerCase() &&
-      target.port == base.port;
-  final Response<List<int>> res = await (sameServer ? own : bare).get<List<int>>(
-    url,
-    options: Options(responseType: ResponseType.bytes),
-  );
-  final List<int>? data = res.data;
-  return data == null ? null : Uint8List.fromList(data);
+  Uri target = Uri.parse(url);
+  for (int hop = 0; hop < 5; hop++) {
+    final bool sameServer = target.scheme == base.scheme &&
+        target.host.toLowerCase() == base.host.toLowerCase() &&
+        target.port == base.port;
+    final Response<List<int>> res =
+        await (sameServer ? own : bare).getUri<List<int>>(
+      target,
+      options: Options(
+        responseType: ResponseType.bytes,
+        followRedirects: false,
+        validateStatus: (int? s) => s != null && s < 400,
+      ),
+    );
+    final int status = res.statusCode ?? 0;
+    if (status >= 300 && status < 400) {
+      final String? location = res.headers.value('location');
+      if (location == null) return null;
+      target = target.resolve(location);
+      continue;
+    }
+    final List<int>? data = res.data;
+    return data == null ? null : Uint8List.fromList(data);
+  }
+  return null;
 }

@@ -61,7 +61,9 @@ final Provider<void> homeWidgetSyncProvider = Provider<void>((Ref ref) {
         profileId: profile?.id,
       );
     } catch (_) {
-      // The widget keeps its last list; the app carries on.
+      // The widget keeps its last list; the app carries on. The same profile
+      // tries again next time instead of being skipped as already synced.
+      last = null;
     }
   }
 

@@ -48,7 +48,10 @@ Future<void> refreshHomeWidgetsInBackground() async {
   final Directory dir = await homeWidgetDirectory();
   final Profile? profile =
       await WidgetSourceStore(dir, ProfileSecrets(AtriumSecureStorage())).read();
-  final List<Instance> instances = profile?.instances ?? const <Instance>[];
+  // No readable copy: keep what the widget shows. The app rewrites the copy,
+  // and the widget's state, whenever the profile changes.
+  if (profile == null) return;
+  final List<Instance> instances = profile.instances;
   SelfSignedCertTrust.update(instances);
 
   final ConnectionResolver resolver =
@@ -58,7 +61,7 @@ Future<void> refreshHomeWidgetsInBackground() async {
     overrides: <Override>[
       activeInstancesProvider.overrideWithValue(instances),
       globalHeadersProvider.overrideWith(
-        (Ref ref) => profile?.globalHeaders ?? const <String, String>{},
+        (Ref ref) => profile.globalHeaders,
       ),
       connectionResolverProvider.overrideWithValue(resolver),
     ],
@@ -68,7 +71,7 @@ Future<void> refreshHomeWidgetsInBackground() async {
       container,
       dir: dir,
       host: HomeWidgetHost(),
-      profileId: profile?.id,
+      profileId: profile.id,
     );
   } finally {
     container.dispose();
