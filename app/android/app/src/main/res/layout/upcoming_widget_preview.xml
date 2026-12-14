@@ -16,14 +16,14 @@
         android:textColor="#FF1B1B1F"
         android:textSize="14sp" />
     <LinearLayout android:layout_width="match_parent" android:layout_height="52dp" android:gravity="center_vertical" android:orientation="horizontal">
-        <View android:layout_width="30dp" android:layout_height="44dp" android:background="#FFC9C5D0" />
+        <FrameLayout android:layout_width="30dp" android:layout_height="44dp" android:background="#FFC9C5D0" />
         <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginStart="12dp" android:orientation="vertical">
             <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Severance" android:textColor="#FF1B1B1F" android:textSize="14sp" android:textStyle="bold" />
             <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="S3E1 · Today 9:00 PM" android:textColor="#FF46464F" android:textSize="12sp" />
         </LinearLayout>
     </LinearLayout>
     <LinearLayout android:layout_width="match_parent" android:layout_height="52dp" android:gravity="center_vertical" android:orientation="horizontal">
-        <View android:layout_width="30dp" android:layout_height="44dp" android:background="#FFC9C5D0" />
+        <FrameLayout android:layout_width="30dp" android:layout_height="44dp" android:background="#FFC9C5D0" />
         <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginStart="12dp" android:orientation="vertical">
             <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="A new movie" android:textColor="#FF1B1B1F" android:textSize="14sp" android:textStyle="bold" />
             <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Movie · Tue" android:textColor="#FF46464F" android:textSize="12sp" />

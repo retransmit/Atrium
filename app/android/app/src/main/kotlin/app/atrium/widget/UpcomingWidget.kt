@@ -66,7 +66,7 @@ class UpcomingWidget : GlanceAppWidget() {
     val rows = snapshot?.visibleRows(UpcomingSnapshot.dayKey(now)).orEmpty()
     val message = emptyMessage(snapshot, rows)
     if (LocalSize.current.height < 100.dp) {
-      NextLine(context, rows, message, now)
+      NextLine(context, rows, message, snapshot?.staleText(now.time), now)
       return
     }
     Column(
@@ -159,9 +159,18 @@ class UpcomingWidget : GlanceAppWidget() {
     }
   }
 
-  /** One row tall: the next release on a single line, and how many follow. */
+  /**
+   * One row tall: the next release on a single line, and how many follow. The release opens
+   * its title, "+N" the Calendar.
+   */
   @Composable
-  private fun NextLine(context: Context, rows: List<UpcomingRow>, message: String?, now: Date) {
+  private fun NextLine(
+      context: Context,
+      rows: List<UpcomingRow>,
+      message: String?,
+      stale: String?,
+      now: Date,
+  ) {
     Row(
         modifier =
             GlanceModifier.fillMaxSize()
@@ -179,24 +188,30 @@ class UpcomingWidget : GlanceAppWidget() {
         )
         return@Row
       }
-      Poster(Bitmaps(sample = 2).load(next.posterFile), 24.dp, 36.dp, 5.dp)
-      Spacer(GlanceModifier.width(10.dp))
-      Column(modifier = GlanceModifier.defaultWeight()) {
-        Text(
-            next.title,
-            maxLines = 1,
-            style =
-                TextStyle(
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = GlanceTheme.colors.onSurface,
-                ),
-        )
-        Text(
-            "Next · ${next.tag} · ${UpcomingSnapshot.whenLabel(next, now)}",
-            maxLines = 1,
-            style = TextStyle(fontSize = 11.sp, color = GlanceTheme.colors.onSurfaceVariant),
-        )
+      Row(
+          modifier = GlanceModifier.defaultWeight().clickable(openLink(context, next.link)),
+          verticalAlignment = Alignment.CenterVertically,
+      ) {
+        Poster(Bitmaps(sample = 2).load(next.posterFile), 24.dp, 36.dp, 5.dp)
+        Spacer(GlanceModifier.width(10.dp))
+        Column(modifier = GlanceModifier.defaultWeight()) {
+          Text(
+              next.title,
+              maxLines = 1,
+              style =
+                  TextStyle(
+                      fontSize = 13.sp,
+                      fontWeight = FontWeight.Bold,
+                      color = GlanceTheme.colors.onSurface,
+                  ),
+          )
+          Text(
+              // Out of date: say so instead of "Next".
+              "${stale ?: "Next"} · ${next.tag} · ${UpcomingSnapshot.whenLabel(next, now)}",
+              maxLines = 1,
+              style = TextStyle(fontSize = 11.sp, color = GlanceTheme.colors.onSurfaceVariant),
+          )
+        }
       }
       if (rows.size > 1) {
         Spacer(GlanceModifier.width(8.dp))

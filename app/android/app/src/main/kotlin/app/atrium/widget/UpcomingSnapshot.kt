@@ -69,9 +69,10 @@ data class UpcomingSnapshot(
     private fun JSONObject.optStringOrNull(name: String): String? =
         if (isNull(name)) null else optString(name)
 
-    private val dayFormat = SimpleDateFormat("yyyy-MM-dd", Locale.US)
+    /** A fresh formatter each time, so it uses the current time zone after a change. */
+    private fun dayFormat() = SimpleDateFormat("yyyy-MM-dd", Locale.US)
 
-    fun dayKey(date: Date): String = synchronized(dayFormat) { dayFormat.format(date) }
+    fun dayKey(date: Date): String = dayFormat().format(date)
 
     /** "Today", "Tomorrow", or the weekday ("Tue") for [day], relative to [now]. */
     fun dayLabel(day: String, now: Date): String {
@@ -86,7 +87,7 @@ data class UpcomingSnapshot(
         tomorrow -> "Tomorrow"
         else ->
             runCatching {
-                  val d = synchronized(dayFormat) { dayFormat.parse(day) }!!
+                  val d = dayFormat().parse(day)!!
                   SimpleDateFormat("EEE", Locale.getDefault()).format(d)
                 }
                 .getOrDefault(day)

@@ -8,23 +8,23 @@
     android:orientation="horizontal"
     android:padding="12dp">
     <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginEnd="8dp" android:gravity="center_horizontal" android:orientation="vertical">
-        <View android:layout_width="match_parent" android:layout_height="84dp" android:background="#FFC9C5D0" />
+        <FrameLayout android:layout_width="match_parent" android:layout_height="84dp" android:background="#FFC9C5D0" />
         <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:text="Today" android:textColor="#FF1B1B1F" android:textSize="11sp" android:textStyle="bold" />
     </LinearLayout>
     <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginEnd="8dp" android:gravity="center_horizontal" android:orientation="vertical">
-        <View android:layout_width="match_parent" android:layout_height="84dp" android:background="#FFC9C5D0" />
+        <FrameLayout android:layout_width="match_parent" android:layout_height="84dp" android:background="#FFC9C5D0" />
         <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:text="Today" android:textColor="#FF1B1B1F" android:textSize="11sp" android:textStyle="bold" />
     </LinearLayout>
     <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginEnd="8dp" android:gravity="center_horizontal" android:orientation="vertical">
-        <View android:layout_width="match_parent" android:layout_height="84dp" android:background="#FFC9C5D0" />
+        <FrameLayout android:layout_width="match_parent" android:layout_height="84dp" android:background="#FFC9C5D0" />
         <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:text="Tue" android:textColor="#FF1B1B1F" android:textSize="11sp" android:textStyle="bold" />
     </LinearLayout>
     <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginEnd="8dp" android:gravity="center_horizontal" android:orientation="vertical">
-        <View android:layout_width="match_parent" android:layout_height="84dp" android:background="#FFC9C5D0" />
+        <FrameLayout android:layout_width="match_parent" android:layout_height="84dp" android:background="#FFC9C5D0" />
         <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:text="Thu" android:textColor="#FF1B1B1F" android:textSize="11sp" android:textStyle="bold" />
     </LinearLayout>
     <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:layout_marginEnd="8dp" android:gravity="center_horizontal" android:orientation="vertical">
-        <View android:layout_width="match_parent" android:layout_height="84dp" android:background="#FFC9C5D0" />
+        <FrameLayout android:layout_width="match_parent" android:layout_height="84dp" android:background="#FFC9C5D0" />
         <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:text="Sat" android:textColor="#FF1B1B1F" android:textSize="11sp" android:textStyle="bold" />
     </LinearLayout>
 </LinearLayout>

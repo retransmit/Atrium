@@ -128,7 +128,7 @@ class UpcomingPostersWidget : GlanceAppWidget() {
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
       Box(modifier = GlanceModifier.fillMaxWidth(), contentAlignment = Alignment.BottomEnd) {
-        PosterFill(poster, height)
+        PosterFill(poster, height, row.title)
         if (row.downloaded) {
           Box(
               modifier =
@@ -224,11 +224,11 @@ class UpcomingPostersWidget : GlanceAppWidget() {
 
   /** A poster as wide as its tile, cropped to [height]. */
   @Composable
-  private fun PosterFill(bitmap: Bitmap?, height: Dp) {
+  private fun PosterFill(bitmap: Bitmap?, height: Dp, title: String) {
     if (bitmap != null) {
       Image(
           provider = ImageProvider(bitmap),
-          contentDescription = null,
+          contentDescription = title,
           contentScale = ContentScale.Crop,
           modifier = GlanceModifier.fillMaxWidth().height(height).cornerRadius(8.dp),
       )
@@ -243,7 +243,7 @@ class UpcomingPostersWidget : GlanceAppWidget() {
       ) {
         Image(
             provider = ImageProvider(R.drawable.ic_widget_movie),
-            contentDescription = null,
+            contentDescription = title,
             colorFilter = ColorFilter.tint(GlanceTheme.colors.onSecondaryContainer),
             modifier = GlanceModifier.size(22.dp),
         )
