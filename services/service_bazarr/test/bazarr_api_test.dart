@@ -507,4 +507,45 @@ void main() {
       });
     });
   });
+
+  group('imageUrl', () {
+    BazarrApi at(String baseUrl) =>
+        BazarrApi(Dio(BaseOptions(baseUrl: baseUrl)));
+
+    test('resolves a proxy path on the instance', () {
+      expect(
+        at('http://bazarr.test:6767/')
+            .imageUrl('/images/movies/MediaCover/7/poster.jpg'),
+        'http://bazarr.test:6767/images/movies/MediaCover/7/poster.jpg',
+      );
+    });
+
+    test('asks for a width before the extension, keeping the query', () {
+      expect(
+        at('http://bazarr.test/').imageUrl(
+            '/images/series/MediaCover/3/poster.jpg?lastWrite=9',
+            width: 250),
+        'http://bazarr.test/images/series/MediaCover/3/poster-250.jpg'
+        '?lastWrite=9',
+      );
+    });
+
+    test("keeps Bazarr's URL base and adds a proxy path it doesn't know", () {
+      expect(
+        at('https://home.test/bazarr/')
+            .imageUrl('/bazarr/images/movies/MediaCover/7/fanart.jpg'),
+        'https://home.test/bazarr/images/movies/MediaCover/7/fanart.jpg',
+      );
+      expect(
+        at('https://home.test/bazarr/')
+            .imageUrl('/images/movies/MediaCover/7/fanart.jpg'),
+        'https://home.test/bazarr/images/movies/MediaCover/7/fanart.jpg',
+      );
+    });
+
+    test('is null without a path', () {
+      expect(at('http://bazarr.test/').imageUrl(null), isNull);
+      expect(at('http://bazarr.test/').imageUrl(''), isNull);
+    });
+  });
 }

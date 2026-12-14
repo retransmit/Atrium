@@ -109,6 +109,8 @@ abstract class BazarrSeries with _$BazarrSeries {
     int? profileId,
     @Default(0) int episodeFileCount,
     @Default(0) int episodeMissingCount,
+    /// A path on Bazarr's image proxy (`/images/movies/…`), which fetches it
+    /// from Radarr or Sonarr; see `BazarrApi.imageUrl`.
     String? poster,
     String? seriesType,
     @JsonKey(name: 'audio_language')
@@ -116,6 +118,16 @@ abstract class BazarrSeries with _$BazarrSeries {
     List<BazarrLanguage> audioLanguage,
     String? path,
     bool? ended,
+
+    /// Like [poster].
+    String? fanart,
+    String? overview,
+    String? imdbId,
+    int? tvdbId,
+    @Default(<String>[]) List<String> tags,
+
+    /// When the last episode aired, as Sonarr reports it (ISO 8601).
+    String? lastAired,
   }) = _BazarrSeries;
 
   factory BazarrSeries.fromJson(Map<String, dynamic> json) =>
@@ -132,6 +144,8 @@ abstract class BazarrMovie with _$BazarrMovie {
     @JsonKey(fromJson: _yearFromJson) int? year,
     @Default(false) bool monitored,
     int? profileId,
+    /// A path on Bazarr's image proxy (`/images/movies/…`), which fetches it
+    /// from Radarr or Sonarr; see `BazarrApi.imageUrl`.
     String? poster,
     @Default(<BazarrSubtitle>[]) List<BazarrSubtitle> subtitles,
     @JsonKey(name: 'missing_subtitles')
@@ -142,6 +156,12 @@ abstract class BazarrMovie with _$BazarrMovie {
     List<BazarrLanguage> audioLanguage,
     String? path,
     String? sceneName,
+
+    /// Like [poster].
+    String? fanart,
+    String? overview,
+    String? imdbId,
+    @Default(<String>[]) List<String> tags,
   }) = _BazarrMovie;
 
   factory BazarrMovie.fromJson(Map<String, dynamic> json) =>

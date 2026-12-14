@@ -29,6 +29,38 @@ class BazarrApi {
 
   static Options get _actionOptions => Options(receiveTimeout: actionTimeout);
 
+  /// The URL of a `poster` or `fanart` path from Bazarr, [width] pixels wide
+  /// when Radarr or Sonarr has that size (they keep 250 and 500 for posters
+  /// and answer other widths with the original); null without a path.
+  ///
+  /// Bazarr serves these from its image proxy, which fetches them from Radarr
+  /// or Sonarr. The proxy sits behind Bazarr's login rather than its API key,
+  /// so with a login set up the image fails and the caller's fallback shows.
+  String? imageUrl(String? path, {int? width}) {
+    if (path == null || path.isEmpty) return null;
+    String target = path;
+    if (width != null) {
+      final int query = target.indexOf('?');
+      final String file = query == -1 ? target : target.substring(0, query);
+      final String rest = query == -1 ? '' : target.substring(query);
+      final int dot = file.lastIndexOf('.');
+      if (dot > file.lastIndexOf('/')) {
+        target = '${file.substring(0, dot)}-$width${file.substring(dot)}$rest';
+      }
+    }
+    // Bazarr prefixes its own URL base. Behind a proxy that adds a path
+    // Bazarr doesn't know about, add the instance's path too.
+    final Uri base = Uri.parse(_dio.options.baseUrl);
+    String basePath = base.path;
+    if (basePath.endsWith('/')) {
+      basePath = basePath.substring(0, basePath.length - 1);
+    }
+    if (basePath.isNotEmpty && !target.startsWith('$basePath/')) {
+      target = '$basePath$target';
+    }
+    return base.resolve(target).toString();
+  }
+
   Future<BazarrBadges> getBadges() async {
     try {
       final Response<dynamic> resp = await _dio.get<dynamic>('api/badges');

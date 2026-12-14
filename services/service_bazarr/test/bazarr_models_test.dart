@@ -215,4 +215,35 @@ void main() {
     expect(job.progressMax, 10);
     expect(job.progressMessage, 'Film');
   });
+
+  group('artwork and details', () {
+    test('a movie reads its overview, fanart, IMDb id and tags', () {
+      final BazarrMovie m = BazarrMovie.fromJson(<String, dynamic>{
+        'radarrId': 7,
+        'title': 'Nosferatu',
+        'poster': '/images/movies/MediaCover/7/poster.jpg',
+        'fanart': '/images/movies/MediaCover/7/fanart.jpg',
+        'overview': 'A vampire.',
+        'imdbId': 'tt0013442',
+        'tags': <String>['classics'],
+      });
+      expect(m.fanart, '/images/movies/MediaCover/7/fanart.jpg');
+      expect(m.overview, 'A vampire.');
+      expect(m.imdbId, 'tt0013442');
+      expect(m.tags, <String>['classics']);
+    });
+
+    test('a series reads its TVDB id and when it last aired', () {
+      final BazarrSeries s = BazarrSeries.fromJson(<String, dynamic>{
+        'sonarrSeriesId': 3,
+        'title': '10',
+        'tvdbId': 81189,
+        'lastAired': '2010-03-01T00:00:00Z',
+      });
+      expect(s.tvdbId, 81189);
+      expect(s.lastAired, '2010-03-01T00:00:00Z');
+      expect(s.tags, isEmpty);
+      expect(s.overview, isNull);
+    });
+  });
 }
