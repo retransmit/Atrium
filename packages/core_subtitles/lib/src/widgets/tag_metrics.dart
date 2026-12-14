@@ -165,12 +165,9 @@ class TagMetrics {
       );
 }
 
-/// The color of wanted-but-missing subtitles: amber, dark enough to read on
-/// a light surface and light enough on a dark one.
-Color subtitleMissingColor(ColorScheme scheme) =>
-    scheme.brightness == Brightness.dark
-        ? Colors.amber.shade300
-        : Colors.amber.shade800;
+/// The color of wanted-but-missing subtitles: the theme's error color, as
+/// Radarr and Sonarr pages mark a missing file.
+Color subtitleMissingColor(ColorScheme scheme) => scheme.error;
 
 /// The round corner badge on a tag ("F", an ear, a house): an inverse-surface
 /// disc with a ring in the color of the surface the tag sits on, so it reads

@@ -449,33 +449,52 @@ class _LinkPickerSheet extends ConsumerWidget {
                 ),
               ),
             const SizedBox(height: Insets.sm),
-            if (selected == null)
-              _PickOption(
-                label: 'Not linked',
-                description: model.notLinkedReason,
-                selected: true,
-                onTap: () => Navigator.of(context).pop(),
+            // Radios as in the app's other single-choice lists. The rows
+            // handle taps themselves, because re-picking the selected row
+            // can mean something (back to automatic), which a radio's own
+            // tap never reports.
+            RadioGroup<String>(
+              groupValue: selected ?? _notLinked,
+              onChanged: (_) {},
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: <Widget>[
+                  if (selected == null)
+                    _PickOption(
+                      value: _notLinked,
+                      label: 'Not linked',
+                      description: model.notLinkedReason,
+                      selected: true,
+                      onTap: () => Navigator.of(context).pop(),
+                    ),
+                  for (final Instance arr in model.arrs)
+                    _PickOption(
+                      value: arr.id,
+                      label: arr.name,
+                      description: model.descriptionOf(arr.id),
+                      badge: model.badgeOf(arr.id),
+                      selected: arr.id == selected,
+                      onTap: () => _pick(context, ref, model, arr.id),
+                    ),
+                  if (model.state.how == LinkHow.stale && model.stored != null)
+                    _PickOption(
+                      value: model.stored!,
+                      label: 'Unavailable instance',
+                      description:
+                          'Deleted or disabled. Pick another one, or None.',
+                      selected: selected == model.stored,
+                      onTap: () => Navigator.of(context).pop(),
+                    ),
+                  _PickOption(
+                    value: Instance.linkNone,
+                    label: 'None',
+                    description: "Don't show subtitles on ${model.label} pages",
+                    selected: selected == Instance.linkNone,
+                    onTap: () => _pick(context, ref, model, Instance.linkNone),
+                  ),
+                ],
               ),
-            for (final Instance arr in model.arrs)
-              _PickOption(
-                label: arr.name,
-                description: model.descriptionOf(arr.id),
-                badge: model.badgeOf(arr.id),
-                selected: arr.id == selected,
-                onTap: () => _pick(context, ref, model, arr.id),
-              ),
-            if (model.state.how == LinkHow.stale && model.stored != null)
-              _PickOption(
-                label: 'Unavailable instance',
-                description: 'Deleted or disabled. Pick another one, or None.',
-                selected: selected == model.stored,
-                onTap: () => Navigator.of(context).pop(),
-              ),
-            _PickOption(
-              label: 'None',
-              description: "Don't show subtitles on ${model.label} pages",
-              selected: selected == Instance.linkNone,
-              onTap: () => _pick(context, ref, model, Instance.linkNone),
             ),
           ],
         ),
@@ -534,8 +553,12 @@ class _LinkPickerSheet extends ConsumerWidget {
   }
 }
 
+/// The picker's radio value for "Not linked"; instance ids are never empty.
+const String _notLinked = '';
+
 class _PickOption extends StatelessWidget {
   const _PickOption({
+    required this.value,
     required this.label,
     required this.description,
     required this.selected,
@@ -543,6 +566,7 @@ class _PickOption extends StatelessWidget {
     this.badge,
   });
 
+  final String value;
   final String label;
   final String description;
   final String? badge;
@@ -551,15 +575,12 @@ class _PickOption extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ColorScheme colors = Theme.of(context).colorScheme;
     final String? badge = this.badge;
     return ListTile(
       selected: selected,
       contentPadding: Insets.pageH,
-      leading: Icon(
-        selected ? Icons.radio_button_checked : Icons.radio_button_unchecked,
-        color: selected ? colors.primary : colors.onSurfaceVariant,
-      ),
+      // Drawn by the enclosing RadioGroup; the tile takes the tap.
+      leading: IgnorePointer(child: Radio<String>(value: value)),
       title: Text(label),
       subtitle: Text(description),
       trailing: badge == null ? null : _LinkBadge(label: badge),
