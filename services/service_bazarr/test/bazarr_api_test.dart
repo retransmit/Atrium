@@ -523,8 +523,9 @@ void main() {
     test('asks for a width before the extension, keeping the query', () {
       expect(
         at('http://bazarr.test/').imageUrl(
-            '/images/series/MediaCover/3/poster.jpg?lastWrite=9',
-            width: 250),
+          '/images/series/MediaCover/3/poster.jpg?lastWrite=9',
+          width: 250,
+        ),
         'http://bazarr.test/images/series/MediaCover/3/poster-250.jpg'
         '?lastWrite=9',
       );

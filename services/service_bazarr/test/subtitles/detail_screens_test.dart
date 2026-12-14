@@ -18,7 +18,12 @@ void main() {
     scheduler = FakeScheduler();
   });
 
-  Future<void> pumpScreen(WidgetTester tester, Widget screen) async {
+  Future<void> pumpScreen(
+    WidgetTester tester,
+    Widget screen, {
+    BazarrMovie Function()? movie,
+    BazarrSeries Function()? series,
+  }) async {
     tester.view.physicalSize = const Size(900, 1800);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -29,6 +34,8 @@ void main() {
         overrides: subtitleOverrides(
           api: api,
           scheduler: scheduler,
+          movie: movie,
+          series: series,
           profiles: () => <BazarrLanguageProfile>[
             ...profilesFixture,
             ...seriesProfiles,
@@ -73,5 +80,68 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('S02E01 subtitles'), findsOneWidget);
     expect(find.text('S01E02'), findsOneWidget);
+  });
+
+  testWidgets('the movie screen shows what Bazarr knows about the movie',
+      (WidgetTester tester) async {
+    await pumpScreen(
+      tester,
+      const BazarrMovieDetailScreen(
+        instance: bazarr,
+        radarrId: 42,
+        title: 'Film',
+      ),
+      movie: () => movieFixture.copyWith(
+        year: 1922,
+        monitored: true,
+        overview: 'A vampire comes to town.',
+        sceneName: 'Film.1922.1080p',
+        path: '/movies/Film (1922)/Film.mkv',
+        tags: <String>['classics'],
+        imdbId: 'tt0013442',
+      ),
+    );
+
+    expect(find.text('1922'), findsOneWidget);
+    expect(find.text('Monitored'), findsOneWidget);
+    expect(find.text('1 missing'), findsOneWidget);
+    expect(find.text('A vampire comes to town.'), findsWidgets);
+    expect(find.text('Details'), findsOneWidget);
+    for (final String value in <String>[
+      'English',
+      'Film.1922.1080p',
+      '/movies/Film (1922)/Film.mkv',
+      'classics',
+      'tt0013442',
+    ]) {
+      expect(find.text(value), findsWidgets, reason: value);
+    }
+  });
+
+  testWidgets('the series screen shows its details above the episodes',
+      (WidgetTester tester) async {
+    await pumpScreen(
+      tester,
+      const BazarrSeriesDetailScreen(instance: bazarr, series: seriesFixture),
+      series: () => seriesFixture.copyWith(
+        ended: true,
+        seriesType: 'standard',
+        episodeFileCount: 2,
+        lastAired: '2010-03-01T12:00:00Z',
+        tvdbId: 81189,
+      ),
+    );
+
+    expect(find.text('Standard'), findsOneWidget);
+    expect(find.text('Ended'), findsOneWidget);
+    expect(find.text('2 files'), findsOneWidget);
+    expect(find.text('Subtitles complete'), findsOneWidget);
+    expect(find.text('2010-03-01'), findsOneWidget);
+    expect(find.text('81189'), findsOneWidget);
+    expect(
+      tester.getTopLeft(find.text('Details')).dy,
+      lessThan(tester.getTopLeft(find.text('Episodes')).dy),
+    );
+    expect(find.text('S02E01 · Episode 1'), findsOneWidget);
   });
 }
