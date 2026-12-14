@@ -153,7 +153,6 @@ void main() {
       await refresher(fetch: (CalendarEvent e, String url) async => null)
           .refresh(loaded(<CalendarEvent>[_ep(1, soon)]));
       expect(host.snapshot.rows.single.posterFile, isNull);
-      expect(host.snapshot.rows.single.backdropFile, isNull);
       await refresher(
               fetch: (CalendarEvent e, String url) async =>
                   Uint8List.fromList(<int>[1, 2, 3]))
@@ -168,12 +167,12 @@ void main() {
       small = await _png(10, 10);
       await refresher()
           .refresh(loaded(<CalendarEvent>[_ep(1, soon), _ep(2, soon)]));
-      expect(fetches, 4);
+      expect(fetches, 2);
       final String gone = host.snapshot.rows
           .firstWhere((UpcomingRow r) => r.title == 'Show 2')
           .posterFile!;
       await refresher().refresh(loaded(<CalendarEvent>[_ep(1, soon)]));
-      expect(fetches, 4);
+      expect(fetches, 2);
       expect(File(gone).existsSync(), isFalse);
       expect(File(host.snapshot.rows.single.posterFile!).existsSync(), isTrue);
     });
@@ -185,8 +184,7 @@ void main() {
       small = await _png(2000, 3000);
       await refresher().refresh(loaded(<CalendarEvent>[_ep(1, soon)]));
       final UpcomingRow row = host.snapshot.rows.single;
-      expect(await _width(row.posterFile!), 132);
-      expect(await _width(row.backdropFile!), 600);
+      expect(await _width(row.posterFile!), 200);
     });
   });
 

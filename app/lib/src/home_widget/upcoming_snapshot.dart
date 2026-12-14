@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:intl/intl.dart';
+import 'package:service_sonarr/service_sonarr.dart';
 
 import '../screens/calendar_groups.dart';
 import '../screens/calendar_screen.dart';
@@ -24,10 +25,9 @@ class UpcomingRow {
     required this.airTime,
     required this.downloaded,
     required this.link,
+    required this.tag,
     this.posterUrl,
-    this.backdropUrl,
     this.posterFile,
-    this.backdropFile,
   });
 
   factory UpcomingRow.fromJson(Map<String, Object?> json) => UpcomingRow(
@@ -39,8 +39,8 @@ class UpcomingRow {
         airTime: json['airTime'] as String?,
         downloaded: json['downloaded']! as bool,
         link: json['link']! as String,
+        tag: json['tag'] as String? ?? '',
         posterFile: json['posterFile'] as String?,
-        backdropFile: json['backdropFile'] as String?,
       );
 
   /// Stable across refreshes, so a row keeps its saved artwork.
@@ -61,10 +61,10 @@ class UpcomingRow {
 
   /// The `atrium://` link a tap opens.
   final String link;
+  /// The short label beside the day: "S2E4", "S2E4-E6", "Movie", "EP".
+  final String tag;
   final String? posterUrl;
-  final String? backdropUrl;
   String? posterFile;
-  String? backdropFile;
 
   Map<String, Object?> toJson() => <String, Object?>{
         'key': key,
@@ -75,8 +75,8 @@ class UpcomingRow {
         'airTime': airTime,
         'downloaded': downloaded,
         'link': link,
+        'tag': tag,
         'posterFile': posterFile,
-        'backdropFile': backdropFile,
       };
 }
 
@@ -187,8 +187,8 @@ UpcomingSnapshot buildUpcomingSnapshot(
             : null,
         downloaded: g.allHaveFiles,
         link: upcomingRowLink(g.first),
+        tag: upcomingRowTag(g.events),
         posterUrl: g.first.posterUrl,
-        backdropUrl: g.first.backdropUrl,
       ),
   ];
 
@@ -201,4 +201,32 @@ UpcomingSnapshot buildUpcomingSnapshot(
     updatedAt: now,
     rows: rows,
   );
+}
+
+/// The short label for a row's [events]: the episode or range for a series,
+/// the kind for a movie or album.
+String upcomingRowTag(List<CalendarEvent> events) {
+  final CalendarEvent first = events.first;
+  if (first is SonarrCalendarEvent) {
+    final List<SonarrCalendarEvent> eps = events
+        .whereType<SonarrCalendarEvent>()
+        .toList()
+      ..sort((SonarrCalendarEvent a, SonarrCalendarEvent b) {
+        final int s =
+            a.episode.seasonNumber.compareTo(b.episode.seasonNumber);
+        return s != 0
+            ? s
+            : a.episode.episodeNumber.compareTo(b.episode.episodeNumber);
+      });
+    final SonarrEpisode lo = eps.first.episode;
+    final SonarrEpisode hi = eps.last.episode;
+    final String start = 'S${lo.seasonNumber}E${lo.episodeNumber}';
+    if (eps.length == 1) return start;
+    if (lo.seasonNumber == hi.seasonNumber) {
+      return '$start-E${hi.episodeNumber}';
+    }
+    return '$start +${eps.length - 1}';
+  }
+  if (first is LidarrCalendarEvent) return first.album.albumType ?? 'Album';
+  return 'Movie';
 }

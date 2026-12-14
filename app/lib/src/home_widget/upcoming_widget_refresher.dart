@@ -38,9 +38,8 @@ abstract interface class UpcomingWidgetHost {
   Future<void> redraw();
 }
 
-/// Poster and backdrop widths, as the dashboard card decodes them.
-const int upcomingPosterWidth = 132;
-const int upcomingBackdropWidth = 600;
+/// Poster width: sharp at the poster strip's size on a dense screen.
+const int upcomingPosterWidth = 200;
 
 /// [bytes] decoded at [width] pixels wide and saved as PNG, or null when they
 /// are not an image. Decoding at the target width keeps a 4K fanart from
@@ -122,11 +121,7 @@ class UpcomingWidgetRefresher {
       final String stem = sha1.convert(utf8.encode(row.key)).toString();
       row.posterFile = await _saveImage(
           event, row.posterUrl, '${stem}_poster.png', upcomingPosterWidth);
-      row.backdropFile = await _saveImage(
-          event, row.backdropUrl, '${stem}_backdrop.png', upcomingBackdropWidth);
-      keep.addAll(<String?>[row.posterFile, row.backdropFile]
-          .whereType<String>()
-          .map(_name));
+      if (row.posterFile != null) keep.add(_name(row.posterFile!));
     }
     // By file name: the listing and the saved paths need not share
     // separators.

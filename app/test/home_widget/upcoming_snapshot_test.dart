@@ -25,12 +25,12 @@ const SonarrSeries _show = SonarrSeries(id: 7, title: 'Stick', monitored: true);
 
 int _ids = 0;
 
-SonarrCalendarEvent _ep(DateTime airs, {int episode = 1, bool hasFile = false, Instance? on}) =>
+SonarrCalendarEvent _ep(DateTime airs, {int episode = 1, int season = 1, bool hasFile = false, Instance? on}) =>
     SonarrCalendarEvent(
       SonarrEpisode(
         id: ++_ids,
         seriesId: _show.id,
-        seasonNumber: 1,
+        seasonNumber: season,
         episodeNumber: episode,
         title: 'Episode $episode',
         hasFile: hasFile,
@@ -175,9 +175,62 @@ void main() {
     final UpcomingRow a = s.rows.single;
     final UpcomingRow b = back.rows.single;
     expect(
-      <Object?>[b.key, b.day, b.title, b.subtitle, b.more, b.airTime, b.downloaded, b.link, b.posterFile, b.backdropFile],
-      <Object?>[a.key, a.day, a.title, a.subtitle, a.more, a.airTime, a.downloaded, a.link, a.posterFile, a.backdropFile],
+      <Object?>[b.key, b.day, b.title, b.subtitle, b.more, b.airTime, b.downloaded, b.link, b.posterFile, b.tag],
+      <Object?>[a.key, a.day, a.title, a.subtitle, a.more, a.airTime, a.downloaded, a.link, a.posterFile, a.tag],
     );
     expect(b.posterUrl, isNull);
+  });
+
+  group('tag', () {
+    final DateTime at = today.add(const Duration(hours: 20));
+    String tagOf(List<CalendarEvent> events) => buildUpcomingSnapshot(
+          events,
+          now: now,
+          hasServices: true,
+        ).rows.single.tag;
+
+    test('one episode', () {
+      expect(tagOf(<CalendarEvent>[_ep(at, season: 2, episode: 4)]), 'S2E4');
+    });
+
+    test('several episodes of a season are a range', () {
+      expect(
+        tagOf(<CalendarEvent>[
+          _ep(at, season: 2, episode: 6),
+          _ep(at, season: 2, episode: 4),
+          _ep(at, season: 2, episode: 5),
+        ]),
+        'S2E4-E6',
+      );
+    });
+
+    test('episodes across seasons show the first and a count', () {
+      expect(
+        tagOf(<CalendarEvent>[
+          _ep(at, season: 1, episode: 10),
+          _ep(at, season: 2, episode: 1),
+        ]),
+        'S1E10 +1',
+      );
+    });
+
+    test('a movie', () {
+      expect(tagOf(<CalendarEvent>[_movie(today.add(const Duration(days: 1)))]),
+          'Movie');
+    });
+
+    test('an album uses its type', () {
+      LidarrCalendarEvent album(String? type) => LidarrCalendarEvent(
+            AlbumResource(
+              id: 3,
+              title: 'Album',
+              albumType: type,
+              releaseDate: today.add(const Duration(days: 1)).toIso8601String(),
+            ),
+            _lidarr,
+          );
+      expect(tagOf(<CalendarEvent>[album('EP')]), 'EP');
+      expect(tagOf(<CalendarEvent>[album(null)]), 'Album');
+    });
   });
 }
