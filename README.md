@@ -41,6 +41,8 @@ external URLs.
   notification, Tasker or a shell.
 - **Launcher shortcuts.** Long-press Atrium's icon to jump straight to a
   service; pick which ones in Settings > Sidebar > Launcher shortcuts.
+- **Home screen widgets.** The next 7 days from Sonarr, Radarr and Lidarr
+  as a compact list or a poster strip, refreshed in the background.
 - **Wake-on-LAN.** Store your machines (MAC / broadcast / port) in the
   profile and wake them from Settings; magic packets are sent with pure
   Dart UDP.
