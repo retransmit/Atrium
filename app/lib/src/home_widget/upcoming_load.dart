@@ -93,16 +93,35 @@ Future<UpcomingLoadResult> loadUpcoming(
   );
 }
 
-/// Downloads artwork through the instance's own client, so it carries the
-/// same auth and headers as every other request to it.
-ImageFetch upcomingImageFetch(ProviderContainer container) =>
-    (CalendarEvent event, String url) async {
-      final Dio dio =
-          await _settle(container, instanceDioProvider(event.instance).future);
-      final Response<List<int>> res = await dio.get<List<int>>(
-        url,
-        options: Options(responseType: ResponseType.bytes),
-      );
-      final List<int>? data = res.data;
-      return data == null ? null : Uint8List.fromList(data);
-    };
+/// Downloads artwork for the widget. Art on the instance itself goes through
+/// its own client, with its auth and headers; art from anywhere else (TMDB,
+/// TVDB, the covers Lidarr has not cached yet) goes out bare, so the key and
+/// custom headers never leave the user's servers.
+ImageFetch upcomingImageFetch(ProviderContainer container) {
+  final Dio bare = Dio();
+  return (CalendarEvent event, String url) async {
+    final Dio own =
+        await _settle(container, instanceDioProvider(event.instance).future);
+    return fetchUpcomingArtwork(url, own: own, bare: bare);
+  };
+}
+
+/// [url]'s bytes, through [own] when it is on [own]'s server (same scheme,
+/// host and port) and through [bare] otherwise.
+Future<Uint8List?> fetchUpcomingArtwork(
+  String url, {
+  required Dio own,
+  required Dio bare,
+}) async {
+  final Uri target = Uri.parse(url);
+  final Uri base = Uri.parse(own.options.baseUrl);
+  final bool sameServer = target.scheme == base.scheme &&
+      target.host.toLowerCase() == base.host.toLowerCase() &&
+      target.port == base.port;
+  final Response<List<int>> res = await (sameServer ? own : bare).get<List<int>>(
+    url,
+    options: Options(responseType: ResponseType.bytes),
+  );
+  final List<int>? data = res.data;
+  return data == null ? null : Uint8List.fromList(data);
+}

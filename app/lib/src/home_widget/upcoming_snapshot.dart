@@ -7,7 +7,9 @@ import '../screens/calendar_groups.dart';
 import '../screens/calendar_screen.dart';
 
 /// What the Upcoming home-screen widget has to show.
-enum UpcomingSnapshotState { ok, empty, noServices }
+/// What the widget shows: rows, an empty week, no services set up, or no
+/// server answered (and there was nothing from this profile to keep).
+enum UpcomingSnapshotState { ok, empty, noServices, unreachable }
 
 /// One row of the Upcoming home-screen widget: a series' episodes on one day,
 /// or one movie or album.
@@ -87,28 +89,36 @@ class UpcomingSnapshot {
     required this.updatedAt,
     required this.rows,
     this.lastAttemptFailed = false,
+    this.profileId,
   });
 
   final UpcomingSnapshotState state;
 
+  /// The profile the rows came from, so a failed refresh after a profile
+  /// switch never keeps another profile's rows.
+  final String? profileId;
+
   /// When the rows were last fetched successfully.
   final DateTime updatedAt;
 
-  /// The latest refresh could not reach every server.
+  /// The latest refresh reached no server, so the rows may be out of date.
   final bool lastAttemptFailed;
   final List<UpcomingRow> rows;
 
-  UpcomingSnapshot copyWith({bool? lastAttemptFailed}) => UpcomingSnapshot(
+  UpcomingSnapshot copyWith({bool? lastAttemptFailed, String? profileId}) =>
+      UpcomingSnapshot(
         state: state,
         updatedAt: updatedAt,
         rows: rows,
         lastAttemptFailed: lastAttemptFailed ?? this.lastAttemptFailed,
+        profileId: profileId ?? this.profileId,
       );
 
   String toJsonString() => jsonEncode(<String, Object?>{
         'state': state.name,
         'updatedAt': updatedAt.millisecondsSinceEpoch,
         'lastAttemptFailed': lastAttemptFailed,
+        'profileId': profileId,
         'rows': rows.map((UpcomingRow r) => r.toJson()).toList(),
       });
 
@@ -120,6 +130,7 @@ class UpcomingSnapshot {
         state: UpcomingSnapshotState.values.byName(map['state']! as String),
         updatedAt: DateTime.fromMillisecondsSinceEpoch(map['updatedAt']! as int),
         lastAttemptFailed: map['lastAttemptFailed']! as bool,
+        profileId: map['profileId'] as String?,
         rows: (map['rows']! as List<Object?>)
             .map((Object? r) => UpcomingRow.fromJson(r! as Map<String, Object?>))
             .toList(),

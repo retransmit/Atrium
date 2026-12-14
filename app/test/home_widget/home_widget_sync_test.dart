@@ -22,6 +22,11 @@ class _Host implements UpcomingWidgetHost {
 
   @override
   Future<void> redraw() async => redraws++;
+
+  bool widgets = true;
+
+  @override
+  Future<bool> hasWidgets() async => widgets;
 }
 
 class _Profiles extends ProfileListController {
@@ -121,5 +126,16 @@ void main() {
     await until(() => host.redraws == 1);
     expect(UpcomingSnapshot.fromJsonString(host.saved!)!.state,
         UpcomingSnapshotState.noServices);
+  });
+
+  test('fixing only an API key refreshes the widget', () async {
+    mount(_profile('a', <Instance>[_instance('Home', ServiceKind.sonarr)]));
+    await until(() => host.redraws == 1);
+    container.read(active.notifier).set(_profile('a', <Instance>[
+      _instance('Home', ServiceKind.sonarr)
+          .copyWith(auth: const InstanceAuth.apiKey(apiKey: 'fixed-key')),
+    ]));
+    await until(() => host.redraws == 2);
+    expect(source().readAsStringSync(), isNot(contains('fixed-key')));
   });
 }

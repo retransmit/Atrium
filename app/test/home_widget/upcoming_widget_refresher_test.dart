@@ -22,6 +22,11 @@ class _Host implements UpcomingWidgetHost {
   @override
   Future<void> redraw() async => redraws++;
 
+  bool widgets = true;
+
+  @override
+  Future<bool> hasWidgets() async => widgets;
+
   UpcomingSnapshot get snapshot => UpcomingSnapshot.fromJsonString(saved!)!;
 }
 
@@ -128,7 +133,8 @@ void main() {
       await refresher().refresh(
           loaded(<CalendarEvent>[_ep(1, soon)], failed: 1, total: 2));
       expect(host.snapshot.rows, hasLength(1));
-      expect(host.snapshot.lastAttemptFailed, isTrue);
+      // A fresh list from the servers that answered is not stale.
+      expect(host.snapshot.lastAttemptFailed, isFalse);
     });
   });
 
@@ -194,6 +200,59 @@ void main() {
       await refresher().refresh(loaded(<CalendarEvent>[_ep(1, soon)]));
       await refresher().refresh(() async => throw StateError('offline'));
       expect(host.redraws, 2);
+    });
+  });
+
+  testWidgets('no widget on the home screen fetches nothing',
+      (WidgetTester tester) async {
+    await tester.runAsync(() async {
+      small = await _png(10, 10);
+      host.widgets = false;
+      int loads = 0;
+      await refresher().refresh(() async {
+        loads++;
+        return loaded(<CalendarEvent>[_ep(1, soon)])();
+      });
+      expect(loads, 0);
+      expect(fetches, 0);
+      expect(host.saved, isNull);
+    });
+  });
+
+  testWidgets('a failed refresh does not keep another profile\'s rows',
+      (WidgetTester tester) async {
+    await tester.runAsync(() async {
+      small = await _png(10, 10);
+      await refresher()
+          .refresh(loaded(<CalendarEvent>[_ep(1, soon)]), profileId: 'home');
+      await refresher().refresh(
+          loaded(const <CalendarEvent>[], failed: 1, total: 1),
+          profileId: 'remote');
+      expect(host.snapshot.rows, isEmpty);
+      expect(host.snapshot.state, UpcomingSnapshotState.unreachable);
+    });
+  });
+
+  testWidgets('a failed refresh of the same profile keeps its rows',
+      (WidgetTester tester) async {
+    await tester.runAsync(() async {
+      small = await _png(10, 10);
+      await refresher()
+          .refresh(loaded(<CalendarEvent>[_ep(1, soon)]), profileId: 'home');
+      await refresher().refresh(
+          loaded(const <CalendarEvent>[], failed: 1, total: 1),
+          profileId: 'home');
+      expect(host.snapshot.rows, hasLength(1));
+      expect(host.snapshot.lastAttemptFailed, isTrue);
+    });
+  });
+
+  testWidgets('a first refresh that reaches nothing says so',
+      (WidgetTester tester) async {
+    await tester.runAsync(() async {
+      await refresher()
+          .refresh(loaded(const <CalendarEvent>[], failed: 1, total: 1));
+      expect(host.snapshot.state, UpcomingSnapshotState.unreachable);
     });
   });
 }

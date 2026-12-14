@@ -36,6 +36,10 @@ abstract interface class UpcomingWidgetHost {
   Future<String?> readSnapshot();
   Future<void> writeSnapshot(String json);
   Future<void> redraw();
+
+  /// Whether any of the widgets is on the home screen. Without one there is
+  /// nothing to refresh, so nothing is fetched.
+  Future<bool> hasWidgets();
 }
 
 /// Poster width: sharp at the poster strip's size on a dense screen.
@@ -77,7 +81,9 @@ class UpcomingWidgetRefresher {
   final ImageFetch _fetchImage;
   final DateTime Function() _now;
 
-  Future<void> refresh(UpcomingLoad load) async {
+  /// Refreshes from [load], the services of the profile [profileId].
+  Future<void> refresh(UpcomingLoad load, {String? profileId}) async {
+    if (!await _host.hasWidgets()) return;
     UpcomingLoadResult? result;
     try {
       result = await load();
@@ -88,16 +94,20 @@ class UpcomingWidgetRefresher {
     if (result == null ||
         (result.totalInstances > 0 &&
             result.failedInstances >= result.totalInstances)) {
-      // Nothing answered: keep what the widget had, marked as stale.
+      // Nothing answered: keep what the widget had from this profile, marked
+      // as stale. Another profile's rows would link to the wrong services.
       final String? previous = await _host.readSnapshot();
-      final UpcomingSnapshot kept = (previous == null
-              ? null
-              : UpcomingSnapshot.fromJsonString(previous)) ??
-          UpcomingSnapshot(
-            state: UpcomingSnapshotState.empty,
-            updatedAt: _now(),
-            rows: const <UpcomingRow>[],
-          );
+      final UpcomingSnapshot? before =
+          previous == null ? null : UpcomingSnapshot.fromJsonString(previous);
+      final UpcomingSnapshot kept =
+          before != null && before.profileId == profileId
+              ? before
+              : UpcomingSnapshot(
+                  state: UpcomingSnapshotState.unreachable,
+                  updatedAt: _now(),
+                  rows: const <UpcomingRow>[],
+                  profileId: profileId,
+                );
       await _host
           .writeSnapshot(kept.copyWith(lastAttemptFailed: true).toJsonString());
       await _host.redraw();
@@ -108,7 +118,7 @@ class UpcomingWidgetRefresher {
       result.events,
       now: _now(),
       hasServices: result.hasServices,
-    ).copyWith(lastAttemptFailed: result.failedInstances > 0);
+    ).copyWith(profileId: profileId);
 
     // Rows keep the event that drew them, for the artwork's instance.
     final Map<String, CalendarEvent> byLink = <String, CalendarEvent>{

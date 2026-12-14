@@ -64,7 +64,12 @@ Future<void> refreshHomeWidgetsInBackground() async {
     ],
   );
   try {
-    await refreshUpcomingWidget(container, dir: dir, host: HomeWidgetHost());
+    await refreshUpcomingWidget(
+      container,
+      dir: dir,
+      host: HomeWidgetHost(),
+      profileId: profile?.id,
+    );
   } finally {
     container.dispose();
     await resolver.dispose();

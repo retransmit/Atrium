@@ -38,4 +38,14 @@ class HomeWidgetHost implements UpcomingWidgetHost {
       }
     }
   }
+
+  @override
+  Future<bool> hasWidgets() async {
+    try {
+      return (await HomeWidget.getInstalledWidgets()).isNotEmpty;
+    } catch (_) {
+      // Unknown: refresh rather than leave a placed widget stale.
+      return true;
+    }
+  }
 }

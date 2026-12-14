@@ -27,12 +27,13 @@ Future<void> refreshUpcomingWidget(
   ProviderContainer container, {
   required Directory dir,
   required UpcomingWidgetHost host,
+  String? profileId,
 }) =>
     UpcomingWidgetRefresher(
       imageDir: Directory('${dir.path}/upcoming'),
       host: host,
       fetchImage: upcomingImageFetch(container),
-    ).refresh(() => loadUpcoming(container));
+    ).refresh(() => loadUpcoming(container), profileId: profileId);
 
 /// Keeps the home-screen widgets in step with the active profile: saves the
 /// services for the background job and refreshes the Upcoming widget when
@@ -42,8 +43,9 @@ final Provider<void> homeWidgetSyncProvider = Provider<void>((Ref ref) {
   Future<void> running = Future<void>.value();
 
   Future<void> sync(Profile? profile) async {
-    final String key =
-        profile == null ? '' : jsonEncode(ProfileSecrets.redact(profile).toJson());
+    // The whole profile, secrets included: fixing only a wrong API key must
+    // refresh too. Held in memory only, like the profile itself.
+    final String key = profile == null ? '' : jsonEncode(profile.toJson());
     if (key == last) {
       return;
     }
@@ -56,6 +58,7 @@ final Provider<void> homeWidgetSyncProvider = Provider<void>((Ref ref) {
         ref.container,
         dir: dir,
         host: ref.read(homeWidgetHostProvider),
+        profileId: profile?.id,
       );
     } catch (_) {
       // The widget keeps its last list; the app carries on.
