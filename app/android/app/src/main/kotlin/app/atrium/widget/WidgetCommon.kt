@@ -1,5 +1,8 @@
 package app.atrium.widget
 
+import android.app.AlarmManager
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
@@ -33,7 +36,12 @@ import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
 import app.atrium.MainActivity
 import app.atrium.R
+import androidx.glance.appwidget.updateAll
 import es.antonborri.home_widget.HomeWidgetBackgroundIntent
+import java.util.Calendar
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 
 /** The key both widgets read the snapshot from, as the Dart side saves it. */
 const val SNAPSHOT_KEY = "upcoming_snapshot"
@@ -57,6 +65,7 @@ fun emptyMessage(snapshot: UpcomingSnapshot?, rows: List<UpcomingRow>): String? 
     when {
       snapshot == null -> "Loading…"
       snapshot.state == "noServices" -> "Add Sonarr, Radarr or Lidarr in Atrium"
+      snapshot.state == "unreachable" -> "Can't reach your servers"
       rows.isEmpty() -> "Nothing in the next 7 days"
       else -> null
     }
@@ -86,7 +95,9 @@ class Bitmaps(private val sample: Int) {
   }
 
   private companion object {
-    const val BUDGET = 6 * 1024 * 1024
+    // Per drawn size: SizeMode.Exact draws once per launcher size, and every pass sends its
+    // bitmaps to the launcher.
+    const val BUDGET = 2 * 1024 * 1024
   }
 }
 
@@ -148,5 +159,45 @@ fun RefreshButton(size: Dp) {
 class RefreshAction : ActionCallback {
   override suspend fun onAction(context: Context, glanceId: GlanceId, parameters: ActionParameters) {
     HomeWidgetBackgroundIntent.getBroadcast(context, Uri.parse("homewidget://refresh")).send()
+  }
+}
+
+/**
+ * Asks for a redraw just after the next midnight, so "Today" moves on and yesterday's rows
+ * drop off even when no refresh runs overnight. Inexact and not waking the phone: it fires
+ * when the phone is next awake. Every draw re-arms it.
+ */
+fun scheduleMidnightRedraw(context: Context) {
+  val alarms = context.getSystemService(AlarmManager::class.java) ?: return
+  val at =
+      Calendar.getInstance().apply {
+        add(Calendar.DAY_OF_YEAR, 1)
+        set(Calendar.HOUR_OF_DAY, 0)
+        set(Calendar.MINUTE, 1)
+        set(Calendar.SECOND, 0)
+        set(Calendar.MILLISECOND, 0)
+      }
+  val intent =
+      PendingIntent.getBroadcast(
+          context,
+          0,
+          Intent(context, MidnightRedrawReceiver::class.java),
+          PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+      )
+  alarms.set(AlarmManager.RTC, at.timeInMillis, intent)
+}
+
+/** Redraws both widgets at midnight and when the clock or time zone changes. */
+class MidnightRedrawReceiver : BroadcastReceiver() {
+  override fun onReceive(context: Context, intent: Intent) {
+    val pending = goAsync()
+    CoroutineScope(Dispatchers.Default).launch {
+      try {
+        UpcomingWidget().updateAll(context)
+        UpcomingPostersWidget().updateAll(context)
+      } finally {
+        pending.finish()
+      }
+    }
   }
 }

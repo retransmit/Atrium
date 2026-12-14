@@ -129,6 +129,17 @@
                 android:resource="@xml/upcoming_posters_widget_info" />
         </receiver>
 
+        <!-- Redraws the Upcoming widgets at midnight and on clock changes. -->
+        <receiver
+            android:name=".widget.MidnightRedrawReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.intent.action.DATE_CHANGED" />
+            </intent-filter>
+        </receiver>
+
         <!-- Runs the widgets' refresh buttons in Dart, in the background. -->
         <receiver
             android:name="es.antonborri.home_widget.HomeWidgetBackgroundReceiver"
