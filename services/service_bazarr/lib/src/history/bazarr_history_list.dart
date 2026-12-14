@@ -328,7 +328,7 @@ class _EmptyBody extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (view.waiting) {
-      return const _Skeleton();
+      return const _Loading();
     }
     if (view.error != null) {
       return Padding(
@@ -350,38 +350,18 @@ class _EmptyBody extends StatelessWidget {
   }
 }
 
-/// Placeholder rows while the first pages load.
-class _Skeleton extends StatelessWidget {
-  const _Skeleton();
+/// The app's loading indicator while the first pages load.
+class _Loading extends StatelessWidget {
+  const _Loading();
 
   @override
-  Widget build(BuildContext context) {
-    final Color color = Theme.of(context).colorScheme.surfaceContainerHigh;
-    return Semantics(
-      label: 'Loading history',
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(
-          Insets.lg,
-          Insets.md,
-          Insets.lg,
-          0,
+  Widget build(BuildContext context) => Semantics(
+        label: 'Loading history',
+        child: const Padding(
+          padding: EdgeInsets.only(top: Insets.xxl),
+          child: Center(child: ExpressiveProgressIndicator()),
         ),
-        child: Column(
-          children: <Widget>[
-            for (int i = 0; i < 6; i++)
-              Container(
-                height: 60,
-                margin: const EdgeInsets.only(bottom: Insets.sm),
-                decoration: BoxDecoration(
-                  color: color,
-                  borderRadius: BorderRadius.circular(Radii.lg),
-                ),
-              ),
-          ],
-        ),
-      ),
-    );
-  }
+      );
 }
 
 /// "Delete the English subtitle from opensubtitles for Dune, …?"
@@ -411,7 +391,6 @@ Future<void> blacklistHistoryEntry(
     builder: (BuildContext ctx) {
       final ColorScheme scheme = Theme.of(ctx).colorScheme;
       return AlertDialog(
-        icon: const Icon(Icons.block),
         title: const Text('Blacklist subtitle'),
         content: Text(blacklistConfirmMessage(entry)),
         actions: <Widget>[

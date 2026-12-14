@@ -9,6 +9,7 @@ import '../bazarr_providers.dart';
 import '../models/bazarr_models.dart';
 import '../subtitles/bazarr_activity.dart';
 import '../subtitles/bazarr_subtitle_mapping.dart';
+import '../subtitles/ui/subtitles_section.dart';
 import 'bazarr_library_actions.dart';
 import 'bazarr_library_logic.dart';
 
@@ -156,7 +157,7 @@ class LibrarySearchButton extends StatelessWidget {
         icon: busy
             ? SizedBox.square(
                 dimension: 14,
-                child: CircularProgressIndicator(
+                child: ExpressiveProgressIndicator(
                   strokeWidth: 2,
                   color: scheme.onPrimary,
                 ),
@@ -542,12 +543,7 @@ class _SeriesProgress extends StatelessWidget {
     return Row(
       children: <Widget>[
         Expanded(
-          child: LinearProgressIndicator(
-            value: seriesCoverage(series),
-            minHeight: 6,
-            borderRadius: BorderRadius.circular(3),
-            backgroundColor: scheme.surfaceContainerHighest,
-          ),
+          child: SubtitleCoverageBar(value: seriesCoverage(series)),
         ),
         const SizedBox(width: Insets.sm),
         Text(
@@ -596,7 +592,7 @@ class _MissingEpisodes extends ConsumerWidget {
         alignment: Alignment.center,
         child: const SizedBox.square(
           dimension: 20,
-          child: CircularProgressIndicator(strokeWidth: 2),
+          child: ExpressiveProgressIndicator(strokeWidth: 2),
         ),
       );
     }
@@ -780,12 +776,7 @@ class BazarrSeriesPoster extends ConsumerWidget {
                   ),
                   const SizedBox(width: Insets.xs),
                   Expanded(
-                    child: LinearProgressIndicator(
-                      value: seriesCoverage(series),
-                      minHeight: 4,
-                      borderRadius: BorderRadius.circular(2),
-                      backgroundColor: scheme.surfaceContainerHighest,
-                    ),
+                    child: SubtitleCoverageBar(value: seriesCoverage(series)),
                   ),
                   const SizedBox(width: Insets.xs),
                   Text(

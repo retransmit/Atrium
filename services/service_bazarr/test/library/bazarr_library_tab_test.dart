@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:core_models/core_models.dart';
+import 'package:core_ui/core_ui.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart';
@@ -285,7 +286,7 @@ void main() {
     await tapChip(tester, 'Missing 2');
     final Finder search = find.byTooltip('Search missing subtitles for Alpha');
     expect(search, findsOneWidget);
-    expect(find.byType(CircularProgressIndicator), findsNothing);
+    expect(find.byType(ExpressiveProgressIndicator), findsNothing);
 
     await tester.tap(search);
     await tester.pump();
@@ -293,12 +294,12 @@ void main() {
     expect(
       find.descendant(
         of: search,
-        matching: find.byType(CircularProgressIndicator),
+        matching: find.byType(ExpressiveProgressIndicator),
       ),
       findsOneWidget,
     );
     // Only that row is busy.
-    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    expect(find.byType(ExpressiveProgressIndicator), findsOneWidget);
   });
 
   testWidgets('a coverage bar on missing shows the rows\' search buttons', (
@@ -400,7 +401,7 @@ void main() {
     expect(
       find.descendant(
         of: find.byTooltip('Search subtitles for S02E03'),
-        matching: find.byType(CircularProgressIndicator),
+        matching: find.byType(ExpressiveProgressIndicator),
       ),
       findsOneWidget,
     );

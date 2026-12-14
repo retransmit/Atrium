@@ -352,7 +352,7 @@ class _SearchAllButton extends ConsumerWidget {
       icon: busy
           ? SizedBox.square(
               dimension: 14,
-              child: CircularProgressIndicator(strokeWidth: 2, color: color),
+              child: ExpressiveProgressIndicator(strokeWidth: 2, color: color),
             )
           : const Icon(Icons.search, size: 16),
       label: Text(busy ? 'Searching…' : 'Search all $missing missing'),

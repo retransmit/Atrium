@@ -2,14 +2,12 @@ import 'package:core_subtitles/core_subtitles.dart';
 import 'package:core_ui/core_ui.dart';
 import 'package:flutter/material.dart';
 
+import '../subtitles/ui/subtitles_section.dart';
 import 'bazarr_library_logic.dart';
 
-/// The "available" tint of a coverage bar's filter: green, so it doesn't
-/// blend into the bar.
-Color coverageAvailableColor(ColorScheme scheme) =>
-    scheme.brightness == Brightness.dark
-        ? Colors.green.shade300
-        : Colors.green.shade700;
+/// The "available" tint of a coverage bar's filter: the theme's primary, as
+/// Radarr and Sonarr pages mark a file that's there.
+Color coverageAvailableColor(ColorScheme scheme) => scheme.primary;
 
 /// Per-language coverage across the movie library, one compact bar per
 /// language a profile asks for. A tap cycles a bar through three filters:
@@ -139,12 +137,7 @@ class _CoverageBar extends StatelessWidget {
                 const SizedBox(width: Insets.xs + 2),
                 SizedBox(
                   width: 40,
-                  child: LinearProgressIndicator(
-                    value: pct / 100,
-                    minHeight: 6,
-                    borderRadius: BorderRadius.circular(3),
-                    backgroundColor: scheme.surfaceContainerHighest,
-                  ),
+                  child: SubtitleCoverageBar(value: pct / 100),
                 ),
                 const SizedBox(width: Insets.xs + 2),
                 switch (show) {

@@ -96,7 +96,11 @@ class HistoryDetailSheet extends ConsumerWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: <Widget>[
-            Text(historyTitle(entry), style: theme.textTheme.titleLarge),
+            Text(
+              historyTitle(entry),
+              style: theme.textTheme.titleMedium
+                  ?.copyWith(fontWeight: FontWeight.bold),
+            ),
             const SizedBox(height: Insets.xxs),
             Text(
               when.isNotEmpty ? '${meta.label} · $when' : meta.label,

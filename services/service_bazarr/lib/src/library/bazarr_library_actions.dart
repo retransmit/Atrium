@@ -97,7 +97,6 @@ Future<void> confirmSearchAllMissing(
   final bool? confirmed = await showDialog<bool>(
     context: context,
     builder: (BuildContext context) => AlertDialog(
-      icon: const Icon(Icons.manage_search),
       title: const Text('Search Missing Subtitles'),
       content: Text(
         'Bazarr will search every missing $noun subtitle in your library. '
