@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The widgets' translucent panel, like the launcher's search bar. -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:color="#FF1D1E22" android:alpha="0.86" />
+</selector>
