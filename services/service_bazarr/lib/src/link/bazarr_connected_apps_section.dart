@@ -8,8 +8,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'bazarr_link.dart';
 import 'bazarr_link_providers.dart';
 
-/// "Connected apps" on a Bazarr's instance form: which Radarr and Sonarr this
-/// Bazarr serves subtitles for (model: `bazarr_link.dart`).
+/// The body of "Connected instances" on a Bazarr's instance form: which
+/// Radarr and Sonarr this Bazarr serves subtitles for (model:
+/// `bazarr_link.dart`).
 ///
 /// Each row is detected from Bazarr's own settings unless the user picks
 /// something else. Picking the detected instance stores "automatic" rather
@@ -18,7 +19,8 @@ import 'bazarr_link_providers.dart';
 /// written straight away, not on the form's Save.
 ///
 /// Renders nothing unless [bazarrId] is a saved Bazarr of the active profile.
-/// Brings no top spacing of its own, like the form's other section titles.
+/// The title and description come from the card the form puts it in, like
+/// the form's other sections.
 class BazarrConnectedAppsSection extends ConsumerWidget {
   const BazarrConnectedAppsSection({required this.bazarrId, super.key});
 
@@ -35,38 +37,42 @@ class BazarrConnectedAppsSection extends ConsumerWidget {
     final ThemeData theme = Theme.of(context);
     final TextStyle? note = theme.textTheme.bodySmall
         ?.copyWith(color: theme.colorScheme.onSurfaceVariant);
-    final String addresses = <String?>[
-      status.detection?.radarr.address,
-      status.detection?.sonarr.address,
-    ].nonNulls.where((String a) => a.isNotEmpty).join(' and ');
+    final bool anyAddress = bazarrArrKinds.any(
+      (ServiceKind kind) =>
+          status.detection?.of(kind).address?.isNotEmpty ?? false,
+    );
+    // Where Bazarr connects shows on each row, so this line only reports
+    // trouble. Progress shows on the Detect button alone: a line appearing
+    // and vanishing for each read made the form jump.
+    final String? statusText = status.detectError != null
+        ? "Couldn't read Bazarr's settings. Check the connection above."
+        : !status.detecting && status.detection != null && !anyAddress
+            ? 'Bazarr has no Radarr or Sonarr set up.'
+            : null;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: <Widget>[
-        Text('Connected apps', style: theme.textTheme.titleSmall),
-        const SizedBox(height: Insets.xs),
-        Text(
-          'Subtitles from this Bazarr show on the movie and series pages of '
-          'these instances.',
-          style: note,
-        ),
-        const SizedBox(height: Insets.sm),
         for (final ServiceKind kind in bazarrArrKinds)
           _LinkTile(bazarr: bazarr, kind: kind),
         const SizedBox(height: Insets.sm),
+        // Text left, button right, like the app's other text-and-button rows.
         Row(
           children: <Widget>[
             Expanded(
-              child: Text(
-                status.detectError != null
-                    ? "Couldn't read Bazarr's settings. Check the connection "
-                        'above.'
-                    : addresses.isNotEmpty
-                        ? 'Bazarr reaches $addresses'
-                        : status.detecting
-                            ? "Reading Bazarr's settings…"
-                            : 'Bazarr has no Radarr or Sonarr set up.',
-                style: note,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  if (statusText != null) ...<Widget>[
+                    Text(statusText, style: note),
+                    const SizedBox(height: Insets.xs),
+                  ],
+                  Text(
+                    'Compares the API keys Atrium uses with the ones Bazarr '
+                    'uses for Radarr and Sonarr.',
+                    style: note,
+                  ),
+                ],
               ),
             ),
             const SizedBox(width: Insets.md),
@@ -77,20 +83,12 @@ class BazarrConnectedAppsSection extends ConsumerWidget {
                   ? const SizedBox(
                       width: 18,
                       height: 18,
-                      child: CircularProgressIndicator(strokeWidth: 2),
+                      child: ExpressiveProgressIndicator(strokeWidth: 2),
                     )
                   : const Icon(Icons.manage_search_outlined),
-              label: Text(status.detecting ? 'Detecting…' : 'Detect again'),
+              label: Text(status.detecting ? 'Detecting…' : 'Detect'),
             ),
           ],
-        ),
-        const SizedBox(height: Insets.sm),
-        Text(
-          "Detection reads Bazarr's settings and compares the API key and "
-          'address it uses for each app with the instances in this profile. '
-          'Only the result is kept. Nothing else from those settings is used '
-          'or stored.',
-          style: note,
         ),
       ],
     );
@@ -183,8 +181,6 @@ class _RowModel {
   String get bazarrName =>
       bazarr.name.trim().isEmpty ? 'Bazarr' : bazarr.name.trim();
 
-  String get title => '$label for $bazarrName';
-
   String? get address => status.detection?.of(kind).address;
 
   /// Why the row is not linked.
@@ -265,24 +261,61 @@ class _LinkTile extends ConsumerWidget {
       badge = model.badgeOf(selected);
     }
 
+    final String? address = model.address;
+    final bool hasAddress = address != null && address.isNotEmpty;
+
     return ListTile(
       contentPadding: EdgeInsets.zero,
       leading: Icon(
         ServiceVisuals.icon(kind),
         color: ServiceVisuals.accent(kind),
       ),
-      title: Text(model.title),
-      subtitle: Text(detail == null ? choice : '$choice\n$detail'),
-      isThreeLine: detail != null,
-      trailing: Row(
+      // The badge right of the kind and the address right of the instance,
+      // so both line up at the right edge, left of the chevron.
+      title: Row(
+        children: <Widget>[
+          Expanded(child: Text(model.label)),
+          if (badge != null) ...<Widget>[
+            const SizedBox(width: Insets.sm),
+            _LinkBadge(label: badge),
+          ],
+        ],
+      ),
+      subtitle: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: <Widget>[
-          if (badge != null) _LinkBadge(label: badge),
-          Icon(
-            Icons.chevron_right,
-            color: theme.colorScheme.onSurfaceVariant,
+          // The instance name gives way first; the address keeps its full
+          // width unless it is longer than most of the row.
+          LayoutBuilder(
+            builder: (BuildContext context, BoxConstraints constraints) => Row(
+              children: <Widget>[
+                Expanded(
+                  child: Text(
+                    choice,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+                if (hasAddress) ...<Widget>[
+                  const SizedBox(width: Insets.sm),
+                  ConstrainedBox(
+                    constraints: BoxConstraints(
+                      maxWidth: constraints.maxWidth * 0.6,
+                    ),
+                    child: _AddressChip(address: address),
+                  ),
+                ],
+              ],
+            ),
           ),
+          if (detail != null) Text(detail),
         ],
+      ),
+      isThreeLine: detail != null,
+      trailing: Icon(
+        Icons.chevron_right,
+        color: theme.colorScheme.onSurfaceVariant,
       ),
       onTap: () => showModalBottomSheet<void>(
         context: context,
@@ -291,6 +324,51 @@ class _LinkTile extends ConsumerWidget {
         isScrollControlled: true,
         builder: (BuildContext sheetContext) =>
             _LinkPickerSheet(bazarrId: bazarr.id, kind: kind),
+      ),
+    );
+  }
+}
+
+/// Where Bazarr connects to this Radarr or Sonarr, e.g. `radarr:7878`, as it
+/// is written in Bazarr's settings.
+class _AddressChip extends StatelessWidget {
+  const _AddressChip({required this.address});
+
+  final String address;
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    final ColorScheme colors = theme.colorScheme;
+    return Semantics(
+      label: 'Bazarr connects to $address',
+      excludeSemantics: true,
+      child: Container(
+        padding: const EdgeInsets.symmetric(
+          horizontal: Insets.sm,
+          vertical: Insets.xxs,
+        ),
+        decoration: BoxDecoration(
+          color: colors.surfaceContainerHighest,
+          borderRadius: Radii.chip,
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            Icon(Icons.lan_outlined, size: 14, color: colors.onSurfaceVariant),
+            const SizedBox(width: Insets.xs),
+            Flexible(
+              child: Text(
+                address,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.labelSmall?.copyWith(
+                  color: colors.onSurfaceVariant,
+                  fontFamily: 'monospace',
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -355,16 +433,19 @@ class _LinkPickerSheet extends ConsumerWidget {
           children: <Widget>[
             Padding(
               padding: Insets.pageH,
-              child: Text(model.title, style: theme.textTheme.titleMedium),
+              child: Text(model.label, style: theme.textTheme.titleMedium),
             ),
-            if (address != null)
+            if (address != null && address.isNotEmpty)
               Padding(
-                padding: Insets.pageH,
-                child: Text(
-                  'Bazarr reaches $address',
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
+                padding: const EdgeInsets.fromLTRB(
+                  Insets.lg,
+                  Insets.xs,
+                  Insets.lg,
+                  0,
+                ),
+                child: Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: _AddressChip(address: address),
                 ),
               ),
             const SizedBox(height: Insets.sm),

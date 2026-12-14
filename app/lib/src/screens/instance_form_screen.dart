@@ -206,8 +206,8 @@ class _InstanceFormScreenState extends ConsumerState<InstanceFormScreen> {
       );
 
   /// Not edited by the form either: a Bazarr's links are written by its
-  /// Connected apps section the moment they are picked. Read from the saved
-  /// instance at save time, so saving the form never undoes a pick made
+  /// Connected instances section the moment they are picked. Read from the
+  /// saved instance at save time, so saving the form never undoes a pick made
   /// while it was open. Switching the service kind drops them.
   Map<String, String> _savedLinks() {
     final String? id = widget.instanceId;
@@ -982,11 +982,23 @@ class _InstanceFormScreenState extends ConsumerState<InstanceFormScreen> {
                 ],
               ],
             ),
-            // Links are picked against the saved Bazarr, so the section
-            // shows only when editing one.
-            if (_isEdit && _kind == ServiceKind.bazarr) ...<Widget>[
+            // Links are picked against the saved Bazarr, so the card shows
+            // only when editing one (not a saved Radarr switched to Bazarr,
+            // whose section would render empty).
+            if (_isEdit &&
+                _kind == ServiceKind.bazarr &&
+                ref.watch(instanceByIdProvider(widget.instanceId!))?.kind ==
+                    ServiceKind.bazarr) ...<Widget>[
               const SizedBox(height: Insets.lg),
-              BazarrConnectedAppsSection(bazarrId: widget.instanceId!),
+              _FormSectionCard(
+                title: 'Connected instances',
+                icon: Icons.hub_outlined,
+                subtitle: 'Configure the Radarr and Sonarr instances Bazarr '
+                    'is connected to.',
+                children: <Widget>[
+                  BazarrConnectedAppsSection(bazarrId: widget.instanceId!),
+                ],
+              ),
             ],
             const SizedBox(height: Insets.xl),
 

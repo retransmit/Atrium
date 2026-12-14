@@ -15,9 +15,9 @@ import 'bazarr_link.dart';
 // Detection reads a Bazarr's settings once and keeps only the derived
 // result, for up to 30 minutes after the last listener. It runs again when
 // the Bazarr's connection (URLs, key, headers) changes or the profile's
-// Radarr/Sonarr set changes, and on "Detect again". It only runs for Bazarrs
+// Radarr/Sonarr set changes, and on "Detect". It only runs for Bazarrs
 // in automatic mode, so a link the user set never costs a request; the
-// Connected apps section always detects, to show what Bazarr itself is
+// Connected instances section always detects, to show what Bazarr itself is
 // configured against.
 
 /// How long a detection result outlives its last listener.
@@ -205,7 +205,7 @@ final bazarrItemsArrProvider = Provider.autoDispose
   },
 );
 
-/// Link state and detection detail for one Bazarr, for its Connected apps
+/// Link state and detection detail for one Bazarr, for its Connected instances
 /// section.
 class BazarrLinkStatus {
   const BazarrLinkStatus({

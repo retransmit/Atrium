@@ -8,9 +8,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:service_bazarr/service_bazarr.dart';
 
-/// A Bazarr's links to Radarr and Sonarr are written by its Connected apps
-/// section as soon as they're picked, not by the form's Save. Saving the
-/// form must keep them, including a pick made after the form opened.
+/// A Bazarr's links to Radarr and Sonarr are written by its Connected
+/// instances section as soon as they're picked, not by the form's Save.
+/// Saving the form must keep them, including a pick made after the form
+/// opened.
 void main() {
   const Instance bazarr = Instance(
     id: 'bazarr',
@@ -83,17 +84,17 @@ void main() {
     expect(profiles.saved.single.links, bazarr.links);
   });
 
-  testWidgets('a saved Bazarr shows its Connected apps',
+  testWidgets('a saved Bazarr shows its Connected instances',
       (WidgetTester tester) async {
     await editBazarr(tester);
 
     await tester.scrollUntilVisible(
-      find.text('Connected apps'),
+      find.text('Connected instances'),
       200,
       scrollable: find.byType(Scrollable).first,
     );
 
-    expect(find.text('Connected apps'), findsOneWidget);
+    expect(find.text('Connected instances'), findsOneWidget);
   });
 
   testWidgets('saving keeps a link picked after the form opened',

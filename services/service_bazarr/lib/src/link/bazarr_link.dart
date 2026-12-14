@@ -406,7 +406,7 @@ String? bazarrForArr(String arrId, List<BazarrLinkEntry> entries) {
   return (manual ?? claims.firstOrNull)?.bazarrId;
 }
 
-/// What one "Connected apps" row of a Bazarr shows.
+/// What one "Connected instances" row of a Bazarr shows.
 class LinkRow {
   const LinkRow({
     required this.selected,
@@ -548,7 +548,7 @@ Instance withLink(Instance bazarr, ServiceKind kind, String? value) {
 /// in a provider argument.
 ///
 /// A new or removed arr re-runs detection, and so does a key added to an
-/// instance that had none. A changed key is picked up by "Detect again".
+/// instance that had none. A changed key is picked up by "Detect".
 String arrFingerprint(List<Instance> instances) {
   String part(Instance i) {
     final bool keyed = switch (i.auth) {

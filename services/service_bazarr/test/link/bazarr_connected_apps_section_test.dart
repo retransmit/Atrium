@@ -1,6 +1,7 @@
 import 'package:core_models/core_models.dart';
 import 'package:core_ui/core_ui.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -51,17 +52,38 @@ void main() {
       (WidgetTester tester) async {
     await show(tester, bazarr('b1', name: 'Bazarr'));
 
-    expect(find.text('Connected apps'), findsOneWidget);
-    expect(find.text('Radarr for Bazarr'), findsOneWidget);
-    expect(find.text('Sonarr for Bazarr'), findsOneWidget);
+    expect(find.text('Radarr'), findsOneWidget);
+    expect(find.text('Sonarr'), findsOneWidget);
     expect(find.text('Movies 4K'), findsOneWidget);
     expect(find.text('Shows'), findsOneWidget);
     expect(find.text('Detected'), findsNWidgets(2));
-    expect(
-      find.text('Bazarr reaches radarr:7878 and sonarr:8989'),
-      findsOneWidget,
-    );
+    // Each row shows where Bazarr connects as a chip, not a sentence.
+    expect(find.text('radarr:7878'), findsOneWidget);
+    expect(find.text('sonarr:8989'), findsOneWidget);
+    expect(find.text('Bazarr has no Radarr or Sonarr set up.'), findsNothing);
     expect(recorder.calls, 1);
+  });
+
+  testWidgets('on a phone the address sits right, in full, under the badge',
+      (WidgetTester tester) async {
+    await show(tester, bazarr('b1', name: 'Bazarr'));
+    // A common phone width. Test text is wider than real text, so a
+    // narrower view would truncate here but not on a device.
+    tester.view.physicalSize = const Size(412, 800);
+    await tester.pumpAndSettle();
+
+    final Finder address = find.text('radarr:7878');
+    final Finder badge = find.text('Detected').first;
+    final RenderParagraph text = tester.renderObject(address);
+    expect(text.didExceedMaxLines, isFalse);
+    expect(text.size.width, text.getMaxIntrinsicWidth(double.infinity));
+    // The chip and the badge end at the same right edge, left of the
+    // chevron, rather than the chip stopping where the badge begins.
+    Rect chipOf(Finder f) => tester.getRect(
+          find.ancestor(of: f, matching: find.byType(Container)).first,
+        );
+    expect(chipOf(address).right, moreOrLessEquals(chipOf(badge).right));
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('a link set by hand shows Set by you',
@@ -88,10 +110,19 @@ void main() {
       findsOneWidget,
     );
 
-    await openPicker(tester, 'Radarr for Bazarr');
-    expect(find.text('Unavailable instance'), findsOneWidget);
+    await openPicker(tester, 'Radarr');
     expect(
-      find.text('Deleted or disabled. Pick another one, or None.'),
+      find.descendant(
+        of: find.byType(BottomSheet),
+        matching: find.text('Unavailable instance'),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(
+        of: find.byType(BottomSheet),
+        matching: find.text('Deleted or disabled. Pick another one, or None.'),
+      ),
       findsOneWidget,
     );
   });
@@ -100,7 +131,7 @@ void main() {
       (WidgetTester tester) async {
     await show(tester, bazarr('b1', name: 'Bazarr'));
 
-    await openPicker(tester, 'Radarr for Bazarr');
+    await openPicker(tester, 'Radarr');
     expect(find.text('Same API key Bazarr uses for Radarr'), findsOneWidget);
     expect(find.text("Don't show subtitles on Radarr pages"), findsOneWidget);
     await tester.tap(find.text('None'));
@@ -110,17 +141,15 @@ void main() {
     expect(written.id, 'b1');
     expect(written.links, <String, String>{'radarr': Instance.linkNone});
     expect(find.text('Radarr unlinked'), findsOneWidget);
-    expect(
-      find.textContaining("None\nDon't show subtitles on Radarr pages"),
-      findsOneWidget,
-    );
+    expect(find.text('None'), findsOneWidget);
+    expect(find.text("Don't show subtitles on Radarr pages"), findsOneWidget);
   });
 
   testWidgets('picking another instance stores it and moves the link',
       (WidgetTester tester) async {
     await show(tester, bazarr('b1', name: 'Bazarr'));
 
-    await openPicker(tester, 'Radarr for Bazarr');
+    await openPicker(tester, 'Radarr');
     await tester.tap(find.text('Movies'));
     await tester.pumpAndSettle();
 
@@ -133,12 +162,12 @@ void main() {
     expect(recorder.calls, 1, reason: 'a pick does not re-detect');
   });
 
-  testWidgets('Detect again reads the settings again',
+  testWidgets('Detect reads the settings again',
       (WidgetTester tester) async {
     await show(tester, bazarr('b1', name: 'Bazarr'));
     expect(recorder.calls, 1);
 
-    await tester.tap(find.text('Detect again'));
+    await tester.tap(find.text('Detect'));
     await tester.pumpAndSettle();
 
     expect(recorder.calls, 2);
@@ -165,7 +194,10 @@ void main() {
       ),
     );
     await tester.pump();
-    expect(find.text("Reading Bazarr's settings…"), findsOneWidget);
+    // Progress shows on the button only, so the form doesn't jump.
+    expect(find.text('Detecting…'), findsOneWidget);
+    // Before the first read only the two rows say so; no line below them.
+    expect(find.text("Reading Bazarr's settings…"), findsNWidgets(2));
 
     await tester.pump(const Duration(seconds: 2));
     await tester.pump();
@@ -175,10 +207,8 @@ void main() {
       find.text("Couldn't read Bazarr's settings. Check the connection above."),
       findsOneWidget,
     );
-    expect(
-      find.text("Not linked\nCouldn't read Bazarr's settings"),
-      findsNWidgets(2),
-    );
+    expect(find.text('Not linked'), findsNWidgets(2));
+    expect(find.text("Couldn't read Bazarr's settings"), findsNWidgets(2));
   });
 
   testWidgets('renders nothing for an instance that is not a Bazarr',
@@ -194,7 +224,8 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('Connected apps'), findsNothing);
+    expect(find.byType(ListTile), findsNothing);
+    expect(find.text('Detect'), findsNothing);
     expect(recorder.calls, 0);
   });
 }
