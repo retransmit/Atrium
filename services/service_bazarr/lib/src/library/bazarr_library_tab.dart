@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show SliverConstraints;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../bazarr_api.dart';
 import '../bazarr_open.dart';
 import '../bazarr_providers.dart';
 import '../models/bazarr_models.dart';
@@ -394,8 +395,12 @@ class _MoviesContent extends ConsumerWidget {
     );
     final bool searchable = ui.filter == LibraryFilter.missing ||
         ui.language?.show == LanguageShow.missing;
-    final PosterUrlOf? posterOf =
+    final PosterUrlOf? arrPosterOf =
         bazarrPosterResolver(ref, instance, ServiceKind.radarr);
+    final BazarrApi? api = ref.watch(bazarrApiProvider(instance)).value;
+    // From the linked Radarr, else through Bazarr's image proxy.
+    String? posterOf(BazarrMovie m) =>
+        arrPosterOf?.call(m.radarrId) ?? api?.imageUrl(m.poster, width: 250);
     final BazarrLibraryViewMode mode = ref.watch(
       bazarrLibraryViewModeProvider((instance, BazarrLibraryKind.movies)),
     );
@@ -406,7 +411,7 @@ class _MoviesContent extends ConsumerWidget {
           key: ValueKey<int>(shown[i].radarrId),
           bazarr: instance,
           movie: shown[i],
-          posterUrl: posterOf?.call(shown[i].radarrId),
+          posterUrl: posterOf(shown[i]),
         ),
       );
     }
@@ -420,7 +425,7 @@ class _MoviesContent extends ConsumerWidget {
             key: ValueKey<int>(m.radarrId),
             bazarr: instance,
             movie: m,
-            posterUrl: posterOf?.call(m.radarrId),
+            posterUrl: posterOf(m),
             showSearch: searchable && m.missingSubtitles.isNotEmpty,
           );
         },
@@ -458,8 +463,13 @@ class _SeriesContent extends ConsumerWidget {
             (filter: s.seriesFilter, expanded: s.expanded),
       ),
     );
-    final PosterUrlOf? posterOf =
+    final PosterUrlOf? arrPosterOf =
         bazarrPosterResolver(ref, instance, ServiceKind.sonarr);
+    final BazarrApi? api = ref.watch(bazarrApiProvider(instance)).value;
+    // From the linked Sonarr, else through Bazarr's image proxy.
+    String? posterOf(BazarrSeries s) =>
+        arrPosterOf?.call(s.sonarrSeriesId) ??
+        api?.imageUrl(s.poster, width: 250);
     final BazarrLibraryViewMode mode = ref.watch(
       bazarrLibraryViewModeProvider((instance, BazarrLibraryKind.series)),
     );
@@ -470,7 +480,7 @@ class _SeriesContent extends ConsumerWidget {
           key: ValueKey<int>(shown[i].sonarrSeriesId),
           bazarr: instance,
           series: shown[i],
-          posterUrl: posterOf?.call(shown[i].sonarrSeriesId),
+          posterUrl: posterOf(shown[i]),
         ),
       );
     }
@@ -486,7 +496,7 @@ class _SeriesContent extends ConsumerWidget {
             key: ValueKey<int>(s.sonarrSeriesId),
             bazarr: instance,
             series: s,
-            posterUrl: posterOf?.call(s.sonarrSeriesId),
+            posterUrl: posterOf(s),
             expandable: ui.filter == LibraryFilter.missing,
             expanded: ui.expanded.contains(s.sonarrSeriesId),
             onToggle: () => notifier.toggleExpanded(s.sonarrSeriesId),

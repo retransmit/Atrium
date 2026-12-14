@@ -9,6 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:service_bazarr/src/bazarr_movie_detail_screen.dart';
 import 'package:service_bazarr/src/bazarr_open.dart';
 import 'package:service_bazarr/src/bazarr_providers.dart';
+import 'package:service_bazarr/src/library/bazarr_library_items.dart';
 import 'package:service_bazarr/src/library/bazarr_library_tab.dart';
 import 'package:service_bazarr/src/models/bazarr_models.dart';
 
@@ -479,5 +480,27 @@ void main() {
     await tester.pump();
     expect(find.byType(SliverGrid), findsNothing);
     expect(find.byTooltip('Show posters'), findsOneWidget);
+  });
+
+  testWidgets("without a linked Radarr, posters come from Bazarr's proxy", (
+    WidgetTester tester,
+  ) async {
+    await pumpLibrary(
+      tester,
+      movies: () => <BazarrMovie>[
+        _movie(1, 'Alpha').copyWith(
+          poster: '/images/movies/MediaCover/1/p.jpg',
+        ),
+        _movie(2, 'Bravo'),
+      ],
+    );
+    final List<BazarrMovieRow> rows = tester
+        .widgetList<BazarrMovieRow>(find.byType(BazarrMovieRow))
+        .toList();
+    expect(
+      rows.first.posterUrl,
+      endsWith('/images/movies/MediaCover/1/p-250.jpg'),
+    );
+    expect(rows.last.posterUrl, isNull);
   });
 }

@@ -14,8 +14,9 @@ import 'bazarr_library_actions.dart';
 import 'bazarr_library_logic.dart';
 
 // Rows and poster cells of the Bazarr library. Artwork comes from the Radarr
-// or Sonarr the Bazarr's ids belong to (bazarrPosterResolver); without one
-// the cells show a placeholder icon.
+// or Sonarr the Bazarr's ids belong to (bazarrPosterResolver), else through
+// Bazarr's image proxy; when neither loads, the cells show a placeholder
+// icon.
 
 /// Builds poster URLs by Radarr movie id or Sonarr series id.
 typedef PosterUrlOf = String? Function(int itemId);
