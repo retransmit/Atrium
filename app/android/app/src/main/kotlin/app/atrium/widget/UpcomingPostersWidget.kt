@@ -128,7 +128,7 @@ class UpcomingPostersWidget : GlanceAppWidget() {
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
       Box(modifier = GlanceModifier.fillMaxWidth(), contentAlignment = Alignment.BottomEnd) {
-        PosterFill(poster, height, row.title)
+        PosterFill(poster, height, posterLabel(row))
         if (row.downloaded) {
           Box(
               modifier =
@@ -221,6 +221,11 @@ class UpcomingPostersWidget : GlanceAppWidget() {
     val LABELS = 36.dp
     val MIN_TILE = 56.dp
   }
+
+  /** What a screen reader says for a poster: the title, plus the album or episode name. */
+  private fun posterLabel(row: UpcomingRow): String =
+      if (row.subtitle.isBlank() || row.subtitle == row.title) row.title
+      else "${row.title}, ${row.subtitle}"
 
   /** A poster as wide as its tile, cropped to [height]. */
   @Composable
