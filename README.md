@@ -49,6 +49,8 @@ external URLs.
 - **Reverse-proxy friendly.** Global and per-instance custom HTTP
   headers (Authelia / Cloudflare Access style) ride every request. See
   [Behind a reverse proxy](docs/REVERSE_PROXY.md).
+- **Mutual TLS.** Import a `.p12` client certificate for servers that
+  require one, like Cloudflare's mTLS rules, and turn it on per instance.
 - **Hardware-backed credentials.** API keys live in the Android Keystore
   via `flutter_secure_storage`. Optional biometric unlock on launch.
   Profiles export/import as JSON (including WOL devices and headers).

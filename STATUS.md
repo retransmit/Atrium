@@ -85,7 +85,10 @@ Atrium is a **controller** app. Video playback was removed by design
   field (PR #213); artwork from Radarr, Sonarr, Lidarr, Plex, Jellyfin and
   Emby carries the instance's key or session token as a header, never in
   the URL, and only to the instance the image belongs to (PR #262, reported
-  privately through #258)
+  privately through #258); a PKCS#12 client certificate for servers behind
+  mutual TLS (Cloudflare mTLS), imported in Settings > Network and presented
+  by the instances that opt in (#306, tested on the emulator against a local
+  mTLS server)
 - **qBittorrent**: cookie login (qBit 5.x 204 fix), realtime polling of
   only what changed (per-instance interval, default 5s), add
   magnet/file (with skip hash check), categories, tag and tracker
