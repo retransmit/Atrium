@@ -7,6 +7,7 @@
 library;
 
 export 'src/auth_interceptor.dart';
+export 'src/client_certificate.dart';
 export 'src/connection_resolver.dart';
 export 'src/dio_factory.dart';
 export 'src/headers.dart';
