@@ -1,3 +1,4 @@
+import 'package:file_picker/file_picker.dart';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -117,6 +118,39 @@ void main() {
 
   test('startup load returns null instead of throwing', () async {
     expect(await loadClientCertificate(_ThrowingStore()), isNull);
+  });
+
+  test('the picker copy is cleared after reading, even when reading fails',
+      () async {
+    int cleared = 0;
+    final PickedCertificate? ok = await pickCertificateFile(
+      pick: () async => PlatformFile(
+        name: 'c.p12',
+        size: 3,
+        bytes: Uint8List.fromList(<int>[1, 2, 3]),
+      ),
+      clearPickerCopies: () async => cleared++,
+    );
+    expect(ok?.bytes, <int>[1, 2, 3]);
+    expect(cleared, 1);
+
+    await expectLater(
+      pickCertificateFile(
+        pick: () async => PlatformFile(name: 'gone.p12', size: 3),
+        clearPickerCopies: () async => cleared++,
+      ),
+      throwsA(anything),
+    );
+    expect(cleared, 2);
+
+    expect(
+      await pickCertificateFile(
+        pick: () async => null,
+        clearPickerCopies: () async => cleared++,
+      ),
+      isNull,
+    );
+    expect(cleared, 2);
   });
 }
 

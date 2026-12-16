@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:core_networking/core_networking.dart';
@@ -17,13 +18,34 @@ class PickedCertificate {
 }
 
 /// Opens the system file picker for a .p12 / .pfx file.
-Future<PickedCertificate?> pickCertificateFile() async {
-  final PlatformFile? file = await FilePicker.pickFile(
-    type: FileType.custom,
-    allowedExtensions: const <String>['p12', 'pfx'],
-  );
+///
+/// The picker keeps its own copy of the file in the app's cache (Android)
+/// or temp folder (iOS). It is removed once read, so the only copy left is
+/// the one in secure storage.
+Future<PickedCertificate?> pickCertificateFile({
+  Future<PlatformFile?> Function()? pick,
+  Future<void> Function()? clearPickerCopies,
+}) async {
+  final PlatformFile? file = await (pick ??
+      () => FilePicker.pickFile(
+            type: FileType.custom,
+            allowedExtensions: const <String>['p12', 'pfx'],
+          ))();
   if (file == null) return null;
-  return PickedCertificate(bytes: await file.readAsBytes(), name: file.name);
+  try {
+    return PickedCertificate(bytes: await file.readAsBytes(), name: file.name);
+  } finally {
+    try {
+      await (clearPickerCopies ?? _clearPickerCopies)();
+    } on Object {
+      // Best effort: the import itself must not fail over cleanup.
+    }
+  }
+}
+
+Future<void> _clearPickerCopies() async {
+  if (!Platform.isAndroid && !Platform.isIOS) return;
+  await FilePicker.clearTemporaryFiles();
 }
 
 /// Settings > Network > Client certificate: import, replace or remove the
