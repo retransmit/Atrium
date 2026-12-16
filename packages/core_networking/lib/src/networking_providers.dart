@@ -27,6 +27,9 @@ final Provider<ConnectionResolver> connectionResolverProvider =
 final Provider<DioFactory> dioFactoryProvider = Provider<DioFactory>((Ref ref) {
   // Watching the headers here rebuilds the factory, and every client built
   // from it, whenever the active profile's headers change.
+  // A new client certificate (or none) rebuilds every client built from
+  // here, since Dio caches its connection for the client's lifetime.
+  ref.watch(clientCertificateRevisionProvider);
   return DioFactory(
     resolver: ref.watch(connectionResolverProvider),
     globalHeaders: ref.watch(globalHeadersProvider),
@@ -51,3 +54,9 @@ final instanceDioProvider =
   ref.onDispose(() => dio.close(force: true));
   return dio;
 });
+
+/// Bumped whenever the client certificate is imported, replaced or removed.
+/// Providers that build long-lived clients watch it so their connections
+/// pick up the change without a restart.
+final StateProvider<int> clientCertificateRevisionProvider =
+    StateProvider<int>((Ref ref) => 0);

@@ -1,5 +1,8 @@
 import 'dart:io';
 
+import 'package:dio/dio.dart';
+import 'package:dio/io.dart';
+
 import 'client_certificate.dart';
 import 'self_signed_cert_trust.dart';
 
@@ -32,4 +35,20 @@ HttpClient buildTlsHttpClient({
       : (X509Certificate _, String host, int port) =>
           SelfSignedCertTrust.allows(host: host, port: port);
   return client;
+}
+
+/// Sets up [dio]'s TLS for one instance: self-signed trust and the client
+/// certificate. Leaves the adapter alone when neither applies, so users
+/// without either keep Dio's default client.
+void configureTlsAdapter(
+  Dio dio, {
+  required bool allowSelfSigned,
+  required bool presentClientCertificate,
+}) {
+  if (!needsTlsHttpClient(allowSelfSigned: allowSelfSigned)) return;
+  (dio.httpClientAdapter as IOHttpClientAdapter).createHttpClient = () =>
+      buildTlsHttpClient(
+        allowSelfSigned: allowSelfSigned,
+        presentClientCertificate: presentClientCertificate,
+      );
 }

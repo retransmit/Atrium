@@ -1,6 +1,5 @@
 import 'package:core_models/core_models.dart';
 import 'package:dio/dio.dart';
-import 'package:dio/io.dart';
 
 import 'auth_interceptor.dart';
 import 'connection_resolver.dart';
@@ -63,17 +62,11 @@ class DioFactory {
     dio.options.headers
         .addAll(mergeHeaders(_globalHeaders, instance.customHeaders));
 
-    if (needsTlsHttpClient(allowSelfSigned: instance.allowSelfSignedCerts)) {
-      // Self-signed trust is the user explicitly skipping cert validation
-      // for this instance; the client certificate is presented only when
-      // the instance opted in.
-      final IOHttpClientAdapter adapter =
-          dio.httpClientAdapter as IOHttpClientAdapter;
-      adapter.createHttpClient = () => buildTlsHttpClient(
-            allowSelfSigned: instance.allowSelfSignedCerts,
-            presentClientCertificate: instance.useClientCertificate,
-          );
-    }
+    configureTlsAdapter(
+      dio,
+      allowSelfSigned: instance.allowSelfSignedCerts,
+      presentClientCertificate: instance.useClientCertificate,
+    );
 
     dio.interceptors.add(
       AuthInterceptor(kind: instance.kind, auth: instance.auth),

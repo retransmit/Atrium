@@ -101,7 +101,7 @@ void main() {
 
     test('load returns null when a key is missing', () async {
       FlutterSecureStorage.setMockInitialValues(<String, String>{
-        'clientCert:fileName': 'client.p12',
+        'clientCert': '{"fileName":"client.p12"}',
       });
       expect(await ClientCertificateStore(AtriumSecureStorage()).load(),
           isNull,);
@@ -109,16 +109,30 @@ void main() {
 
     test('load returns null when the stored file no longer opens', () async {
       FlutterSecureStorage.setMockInitialValues(<String, String>{
-        'clientCert:bytes': 'bm90IGEgY2VydA==',
-        'clientCert:password': 'atrium-test',
-        'clientCert:fileName': 'client.p12',
-        'clientCert:importedAt': '2026-12-16T10:00:00.000Z',
+        'clientCert': '{"bytes":"bm90IGEgY2VydA==","password":"atrium-test",'
+            '"fileName":"client.p12","importedAt":"2026-12-16T10:00:00.000Z"}',
       });
       expect(await ClientCertificateStore(AtriumSecureStorage()).load(),
           isNull,);
     });
 
-    test('remove deletes all four keys', () async {
+    test('save writes a single key, so a half-done write cannot mix files',
+        () async {
+      await store.save(
+        ClientCertificate.validate(
+          bytes: fixture('client.p12'),
+          password: 'atrium-test',
+          fileName: 'client.p12',
+        ),
+      );
+      expect(
+        (await AtriumSecureStorage().keys())
+            .where((String k) => k.startsWith('clientCert')),
+        <String>['clientCert'],
+      );
+    });
+
+    test('remove deletes it', () async {
       await store.save(ClientCertificate.validate(
         bytes: fixture('client.p12'),
         password: 'atrium-test',
@@ -127,7 +141,7 @@ void main() {
       await store.remove();
       final AtriumSecureStorage raw = AtriumSecureStorage();
       expect(
-        (await raw.keys()).where((String k) => k.startsWith('clientCert:')),
+        (await raw.keys()).where((String k) => k.startsWith('clientCert')),
         isEmpty,
       );
     });

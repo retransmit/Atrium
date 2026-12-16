@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:core_models/core_models.dart';
 import 'package:dio/dio.dart';
-import 'package:dio/io.dart';
 import 'package:meta/meta.dart';
 
 import 'network_fingerprint.dart';
@@ -220,14 +219,11 @@ class ConnectionResolver {
         followRedirects: false,
       ),
     );
-    if (needsTlsHttpClient(allowSelfSigned: allowSelfSignedCerts)) {
-      final IOHttpClientAdapter adapter =
-          dio.httpClientAdapter as IOHttpClientAdapter;
-      adapter.createHttpClient = () => buildTlsHttpClient(
-            allowSelfSigned: allowSelfSignedCerts,
-            presentClientCertificate: presentClientCertificate,
-          );
-    }
+    configureTlsAdapter(
+      dio,
+      allowSelfSigned: allowSelfSignedCerts,
+      presentClientCertificate: presentClientCertificate,
+    );
     return dio;
   }
 

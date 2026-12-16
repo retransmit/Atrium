@@ -7,6 +7,8 @@ import 'package:core_models/core_models.dart';
 import 'package:core_networking/core_networking.dart';
 import 'package:dio/dio.dart';
 import 'package:dio/io.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 /// A local HTTPS server that asks for a client certificate and answers with
@@ -131,5 +133,47 @@ void main() {
       (dio.httpClientAdapter as IOHttpClientAdapter).createHttpClient,
       isNull,
     );
+  });
+
+  Future<String> viaHelper({required bool present}) async {
+    final Dio dio = Dio(BaseOptions(baseUrl: url));
+    configureTlsAdapter(
+      dio,
+      allowSelfSigned: true,
+      presentClientCertificate: present,
+    );
+    final Response<String> r = await dio.get<String>('');
+    dio.close(force: true);
+    return r.data!;
+  }
+
+  test('self-built clients: the helper presents it only when opted in',
+      () async {
+    ClientCertificateTrust.set(_cert());
+    await HttpOverrides.runWithHttpOverrides(() async {
+      expect(await viaHelper(present: true), contains('Atrium Test Client'));
+      expect(await viaHelper(present: false), 'none');
+    }, AtriumHttpOverrides(),);
+  });
+
+  test('set() bumps the revision', () {
+    final int before = ClientCertificateTrust.revision;
+    ClientCertificateTrust.set(_cert());
+    ClientCertificateTrust.set(null);
+    expect(ClientCertificateTrust.revision, before + 2);
+  });
+
+  test('the Dio factory rebuilds when the certificate revision changes', () {
+    final ProviderContainer container = ProviderContainer(
+      overrides: <Override>[
+        connectionResolverProvider.overrideWithValue(
+          ConnectionResolver(connectivity: Connectivity()),
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+    final DioFactory first = container.read(dioFactoryProvider);
+    container.read(clientCertificateRevisionProvider.notifier).state++;
+    expect(identical(container.read(dioFactoryProvider), first), isFalse);
   });
 }

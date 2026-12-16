@@ -90,12 +90,20 @@ class ClientCertificate {
 /// which the home-screen widget's background job does not have.
 abstract final class ClientCertificateTrust {
   static ClientCertificate? _current;
+  static int _revision = 0;
 
   /// The loaded certificate, or null.
   static ClientCertificate? get current => _current;
 
+  /// Goes up on every [set], so long-lived clients (artwork, the self-built
+  /// service clients) can tell their cached connection is out of date.
+  static int get revision => _revision;
+
   /// Replaces the loaded certificate. Pass null to stop presenting one.
-  static void set(ClientCertificate? certificate) => _current = certificate;
+  static void set(ClientCertificate? certificate) {
+    _current = certificate;
+    _revision++;
+  }
 }
 
 /// Keeps the client certificate in secure storage.
@@ -104,50 +112,38 @@ class ClientCertificateStore {
 
   final AtriumSecureStorage _storage;
 
-  static const String _bytesKey = 'clientCert:bytes';
-  static const String _passwordKey = 'clientCert:password';
-  static const String _fileNameKey = 'clientCert:fileName';
-  static const String _importedAtKey = 'clientCert:importedAt';
+  /// One key holding everything, so a write cut short can never pair one
+  /// file with another file's password.
+  static const String _key = 'clientCert';
 
   /// The saved certificate, or null when none is saved or it no longer
   /// opens.
   Future<ClientCertificate?> load() async {
-    final String? bytes = await _storage.read(_bytesKey);
-    final String? password = await _storage.read(_passwordKey);
-    final String? fileName = await _storage.read(_fileNameKey);
-    final String? importedAt = await _storage.read(_importedAtKey);
-    if (bytes == null ||
-        password == null ||
-        fileName == null ||
-        importedAt == null) {
-      return null;
-    }
+    final String? raw = await _storage.read(_key);
+    if (raw == null) return null;
     try {
+      final Map<String, dynamic> json =
+          jsonDecode(raw) as Map<String, dynamic>;
       return ClientCertificate.validate(
-        bytes: base64Decode(bytes),
-        password: password,
-        fileName: fileName,
-        now: DateTime.parse(importedAt),
+        bytes: base64Decode(json['bytes'] as String),
+        password: json['password'] as String,
+        fileName: json['fileName'] as String,
+        now: DateTime.parse(json['importedAt'] as String),
       );
     } on Object {
       return null;
     }
   }
 
-  Future<void> save(ClientCertificate certificate) async {
-    await _storage.write(_bytesKey, base64Encode(certificate.bytes));
-    await _storage.write(_passwordKey, certificate.password);
-    await _storage.write(_fileNameKey, certificate.fileName);
-    await _storage.write(
-      _importedAtKey,
-      certificate.importedAt.toUtc().toIso8601String(),
-    );
-  }
+  Future<void> save(ClientCertificate certificate) => _storage.write(
+        _key,
+        jsonEncode(<String, String>{
+          'bytes': base64Encode(certificate.bytes),
+          'password': certificate.password,
+          'fileName': certificate.fileName,
+          'importedAt': certificate.importedAt.toUtc().toIso8601String(),
+        }),
+      );
 
-  Future<void> remove() async {
-    await _storage.delete(_bytesKey);
-    await _storage.delete(_passwordKey);
-    await _storage.delete(_fileNameKey);
-    await _storage.delete(_importedAtKey);
-  }
+  Future<void> remove() => _storage.delete(_key);
 }
