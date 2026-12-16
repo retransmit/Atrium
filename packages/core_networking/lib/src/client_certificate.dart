@@ -2,7 +2,9 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:core_models/core_models.dart';
 import 'package:core_storage/core_storage.dart';
+import 'package:crypto/crypto.dart';
 import 'package:meta/meta.dart';
 
 /// Why an imported client certificate could not be used.
@@ -107,6 +109,40 @@ abstract final class ClientCertificateTrust {
   static void set(ClientCertificate? certificate) {
     _current = certificate;
     _revision++;
+  }
+
+  static Set<String> _hosts = const <String>{};
+
+  /// Records the hosts of instances that opted in, so clients that serve
+  /// several hosts (artwork) present the certificate only to those.
+  static void updateHosts(Iterable<Instance> instances) {
+    final Set<String> hosts = <String>{};
+    for (final Instance instance in instances) {
+      if (!instance.useClientCertificate) continue;
+      for (final String raw in <String>[
+        instance.localUrl,
+        instance.externalUrl,
+      ]) {
+        final String host = Uri.tryParse(raw.trim())?.host.toLowerCase() ?? '';
+        if (host.isNotEmpty) hosts.add(host);
+      }
+    }
+    _hosts = hosts;
+  }
+
+  /// Whether a request to [url] should present the loaded certificate.
+  static bool presentsTo(String url) {
+    if (_current == null) return false;
+    final String host = Uri.tryParse(url)?.host.toLowerCase() ?? '';
+    return host.isNotEmpty && _hosts.contains(host);
+  }
+
+  /// A short, stable id for the loaded certificate ('none' without one), so
+  /// state learned under one certificate is not reused under another.
+  static String get fingerprint {
+    final ClientCertificate? cert = _current;
+    if (cert == null) return 'none';
+    return sha256.convert(cert.bytes).toString().substring(0, 16);
   }
 }
 

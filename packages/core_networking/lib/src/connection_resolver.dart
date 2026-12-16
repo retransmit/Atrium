@@ -5,6 +5,7 @@ import 'package:core_models/core_models.dart';
 import 'package:dio/dio.dart';
 import 'package:meta/meta.dart';
 
+import 'client_certificate.dart';
 import 'network_fingerprint.dart';
 import 'tls_client.dart';
 
@@ -112,7 +113,12 @@ class ConnectionResolver {
           return local;
         }
 
-        final String key = '${instance.id}|${_currentFingerprint.key}';
+        // Opted-in instances also key on the certificate: a new or removed
+        // one can change whether the LAN address answers. Others keep the
+        // same key as before.
+        final String key = instance.useClientCertificate
+            ? '${instance.id}|${_currentFingerprint.key}|cert:${ClientCertificateTrust.fingerprint}'
+            : '${instance.id}|${_currentFingerprint.key}';
         final _CacheEntry? hit = _cache[key];
         if (hit != null && !hit.isExpired) {
           return hit.useLocal ? local : external;

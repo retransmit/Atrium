@@ -99,7 +99,7 @@ void main() {
     );
   });
 
-  test('default HttpClient under AtriumHttpOverrides presents it', () async {
+  test('a default HttpClient never presents it', () async {
     ClientCertificateTrust.set(_cert());
     SelfSignedCertTrust.update(<Instance>[
       instance(useClientCertificate: false),
@@ -110,7 +110,7 @@ void main() {
           await (await client.getUrl(Uri.parse(url))).close();
       expect(
         await r.transform(utf8.decoder).join(),
-        contains('Atrium Test Client'),
+        'none',
       );
       client.close(force: true);
     }, AtriumHttpOverrides(),);
@@ -176,4 +176,66 @@ void main() {
     container.read(clientCertificateRevisionProvider.notifier).state++;
     expect(identical(container.read(dioFactoryProvider), first), isFalse);
   });
+
+  test('presentsTo: only hosts of instances that opted in, while loaded', () {
+    final Instance opted = instance(useClientCertificate: true).copyWith(
+      localUrl: 'https://sonarr.lan:8989',
+      externalUrl: 'https://sonarr.example.com',
+    );
+    final Instance other = instance(useClientCertificate: false).copyWith(
+      id: 'radarr',
+      localUrl: 'https://radarr.lan',
+    );
+    ClientCertificateTrust.updateHosts(<Instance>[opted, other]);
+    expect(ClientCertificateTrust.presentsTo('https://sonarr.example.com/x'),
+        isFalse, reason: 'no certificate loaded',);
+
+    ClientCertificateTrust.set(_cert());
+    expect(ClientCertificateTrust.presentsTo('https://sonarr.example.com/x'),
+        isTrue,);
+    expect(ClientCertificateTrust.presentsTo('https://sonarr.lan:8989/p.jpg'),
+        isTrue,);
+    expect(ClientCertificateTrust.presentsTo('https://radarr.lan/p.jpg'),
+        isFalse,);
+    expect(ClientCertificateTrust.presentsTo('https://image.tmdb.org/p.jpg'),
+        isFalse,);
+  });
+
+  test('a certificate change means a fresh local/external probe', () async {
+    int probes = 0;
+    final ConnectionResolver resolver = ConnectionResolver(
+      connectivity: Connectivity(),
+      probeClientFactory: (bool _, bool __) {
+        probes++;
+        return Dio()..httpClientAdapter = _Reachable();
+      },
+    );
+    addTearDown(resolver.dispose);
+    final Instance auto = instance(useClientCertificate: true).copyWith(
+      localUrl: 'https://sonarr.lan',
+      externalUrl: 'https://sonarr.example.com',
+      urlMode: UrlMode.auto,
+    );
+
+    await resolver.resolve(auto);
+    await resolver.resolve(auto);
+    expect(probes, 1, reason: 'cached while nothing changed');
+
+    ClientCertificateTrust.set(_cert());
+    await resolver.resolve(auto);
+    expect(probes, 2, reason: 'a new certificate can change reachability');
+  });
+}
+
+class _Reachable implements HttpClientAdapter {
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<Uint8List>? requestStream,
+    Future<void>? cancelFuture,
+  ) async =>
+      ResponseBody.fromString('ok', 200);
+
+  @override
+  void close({bool force = false}) {}
 }
