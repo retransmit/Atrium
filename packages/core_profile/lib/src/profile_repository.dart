@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:core_models/core_models.dart';
 import 'package:core_storage/core_storage.dart';
+import 'package:meta/meta.dart';
 import 'package:uuid/uuid.dart';
 
 import 'profile_secrets.dart';
@@ -155,15 +156,25 @@ class ProfileRepository {
   Future<Profile> importProfile(String json) async {
     final Profile incoming =
         Profile.fromJson(jsonDecode(json) as Map<String, dynamic>);
-    final Profile reIded = incoming.copyWith(
-      id: _uuid.v4(),
-      instances: incoming.instances
-          .map((Instance i) => i.copyWith(id: _uuid.v4()))
-          .toList(),
-    );
+    final Profile reIded = prepareImport(incoming, _uuid.v4);
     await saveProfile(reIded);
     return reIded;
   }
+
+  /// Fresh ids for [incoming] and its instances. "Use client certificate"
+  /// starts off on every imported instance: a profile file must not choose
+  /// where this phone's certificate goes.
+  @visibleForTesting
+  static Profile prepareImport(Profile incoming, String Function() newId) =>
+      incoming.copyWith(
+        id: newId(),
+        instances: incoming.instances
+            .map(
+              (Instance i) =>
+                  i.copyWith(id: newId(), useClientCertificate: false),
+            )
+            .toList(),
+      );
 
   String _authKey(String instanceId) => ProfileSecrets.authKey(instanceId);
 
