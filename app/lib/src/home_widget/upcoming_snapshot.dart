@@ -241,7 +241,7 @@ String upcomingRowTag(List<CalendarEvent> events) {
         hi.episodeNumber - lo.episodeNumber == distinct - 1) {
       return '$start-E${hi.episodeNumber}';
     }
-    return '$start +${eps.length - 1}';
+    return '$start +${distinct - 1}';
   }
   if (first is LidarrCalendarEvent) return first.album.albumType ?? 'Album';
   return 'Movie';

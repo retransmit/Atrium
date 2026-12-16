@@ -234,6 +234,17 @@ void main() {
       );
     });
 
+    test('duplicate records of one episode count once', () {
+      expect(
+        tagOf(<CalendarEvent>[
+          _ep(at, season: 2, episode: 4),
+          _ep(at, season: 2, episode: 4),
+          _ep(at, season: 2, episode: 6),
+        ]),
+        'S2E4 +1',
+      );
+    });
+
     test('a movie', () {
       expect(tagOf(<CalendarEvent>[_movie(today.add(const Duration(days: 1)))]),
           'Movie');
