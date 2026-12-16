@@ -4,7 +4,10 @@ import 'package:core_models/core_models.dart';
 import 'package:core_networking/core_networking.dart';
 import 'package:core_ui/core_ui.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 
 /// Artwork keeps one HTTP connection for the whole session. Importing or
 /// removing a client certificate has to swap it, or posters behind mutual
@@ -52,6 +55,34 @@ void main() {
       service.debugUsesCertificate('https://image.tmdb.org/poster.jpg'),
       isFalse,
     );
+  });
+
+  test('a redirect off an opted-in host continues without the certificate',
+      () async {
+    _optIn();
+    ClientCertificateTrust.set(_cert());
+    final List<String> plainSaw = <String>[];
+    final List<String> certSaw = <String>[];
+    final CertificateAwareFileService service = CertificateAwareFileService(
+      plainClient: () => MockClient((http.Request r) async {
+        plainSaw.add(r.url.toString());
+        return http.Response('image', 200);
+      }),
+      certificateClient: (ClientCertificate _) =>
+          MockClient((http.Request r) async {
+        certSaw.add(r.url.toString());
+        return http.Response('', 302, headers: <String, String>{
+          'location': 'https://cdn.example.net/poster.jpg',
+        },);
+      }),
+    );
+
+    final FileServiceResponse response =
+        await service.get('https://sonarr.example.com/poster.jpg');
+
+    expect(response.statusCode, 200);
+    expect(certSaw, <String>['https://sonarr.example.com/poster.jpg']);
+    expect(plainSaw, <String>['https://cdn.example.net/poster.jpg']);
   });
 }
 
