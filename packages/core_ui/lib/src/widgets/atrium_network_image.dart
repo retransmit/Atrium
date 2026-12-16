@@ -1,7 +1,10 @@
+import 'dart:io';
+
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:core_networking/core_networking.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_cache_manager/flutter_cache_manager.dart';
+import 'package:http/io_client.dart';
 
 import '../artwork_headers.dart';
 
@@ -90,31 +93,41 @@ CachedNetworkImageProvider atriumImageProvider(
       maxHeight: maxHeight,
     );
 
-/// Fetches artwork with a connection that follows the client certificate.
+/// Fetches artwork, presenting the client certificate only to the hosts of
+/// instances that opted in.
 ///
-/// The default image cache builds one HTTP client for the whole session, at
-/// the first image. Importing or removing a client certificate later would
-/// not reach it until a restart, so posters behind mutual TLS stayed broken
-/// (or kept presenting a removed certificate). This swaps the client when
-/// [ClientCertificateTrust.revision] moves.
+/// The default image cache builds one HTTP client for the whole session, so
+/// this keeps its own: a plain one for every other host, and one carrying
+/// the certificate, rebuilt when [ClientCertificateTrust.revision] moves so
+/// an import or removal applies without a restart.
 class CertificateAwareFileService extends FileService {
-  int _revision = ClientCertificateTrust.revision;
-  HttpFileService _inner = HttpFileService();
+  final HttpFileService _plain = HttpFileService();
+  int _revision = -1;
+  HttpFileService? _withCertificate;
 
-  HttpFileService get _current {
-    if (_revision != ClientCertificateTrust.revision) {
+  HttpFileService _clientFor(String url) {
+    if (!ClientCertificateTrust.presentsTo(url)) return _plain;
+    if (_revision != ClientCertificateTrust.revision ||
+        _withCertificate == null) {
       _revision = ClientCertificateTrust.revision;
-      _inner = HttpFileService();
+      _withCertificate = HttpFileService(
+        httpClient: IOClient(
+          HttpClient(context: ClientCertificateTrust.current!.context()),
+        ),
+      );
     }
-    return _inner;
+    return _withCertificate!;
   }
 
   @visibleForTesting
-  Object get debugInner => _current;
+  Object debugClientFor(String url) => _clientFor(url);
+
+  @visibleForTesting
+  bool debugUsesCertificate(String url) => !identical(_clientFor(url), _plain);
 
   @override
   Future<FileServiceResponse> get(String url, {Map<String, String>? headers}) =>
-      _current.get(url, headers: headers);
+      _clientFor(url).get(url, headers: headers);
 }
 
 class _AtriumImageCacheManager extends CacheManager with ImageCacheManager {
