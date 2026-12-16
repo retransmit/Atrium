@@ -225,6 +225,101 @@ void main() {
     await resolver.resolve(auto);
     expect(probes, 2, reason: 'a new certificate can change reachability');
   });
+  test('an opted-in client follows a redirect only within the same host',
+      () async {
+    ClientCertificateTrust.set(_cert());
+    final HttpServer elsewhere = await HttpServer.bindSecure(
+      InternetAddress.loopbackIPv4,
+      0,
+      SecurityContext()
+        ..useCertificateChain('test/fixtures/mtls/server.pem')
+        ..usePrivateKey('test/fixtures/mtls/server.key')
+        ..setTrustedCertificates('test/fixtures/mtls/ca.pem'),
+      requestClientCertificate: true,
+    );
+    addTearDown(() => elsewhere.close(force: true));
+    final List<String> elsewhereSaw = <String>[];
+    // A second server that would receive the certificate if followed.
+    elsewhere.listen((HttpRequest r) {
+      elsewhereSaw.add(r.certificate?.subject ?? 'none');
+      r.response.close();
+    });
+    final HttpServer redirector = await HttpServer.bindSecure(
+      InternetAddress.loopbackIPv4,
+      0,
+      SecurityContext()
+        ..useCertificateChain('test/fixtures/mtls/server.pem')
+        ..usePrivateKey('test/fixtures/mtls/server.key')
+        ..setTrustedCertificates('test/fixtures/mtls/ca.pem'),
+      requestClientCertificate: true,
+    );
+    addTearDown(() => redirector.close(force: true));
+    redirector.listen((HttpRequest r) {
+      if (r.uri.path == '/same') {
+        r.response
+          ..statusCode = 302
+          ..headers.set('location', '/final')
+          ..close();
+      } else if (r.uri.path == '/away') {
+        r.response
+          ..statusCode = 302
+          ..headers.set('location', 'https://127.0.0.1:${elsewhere.port}/x')
+          ..close();
+      } else {
+        r.response
+          ..write(r.certificate?.subject ?? 'none')
+          ..close();
+      }
+    });
+    final Dio dio = Dio(
+      BaseOptions(baseUrl: 'https://127.0.0.1:${redirector.port}/'),
+    );
+    configureTlsAdapter(
+      dio,
+      allowSelfSigned: true,
+      presentClientCertificate: true,
+    );
+    addTearDown(() => dio.close(force: true));
+
+    final Response<String> same = await dio.get<String>('same');
+    expect(same.data, contains('Atrium Test Client'));
+
+    await expectLater(dio.get<String>('away'), throwsA(isA<DioException>()));
+    expect(elsewhereSaw, isEmpty);
+  });
+
+  test('a probe whose certificate changed mid-flight is not saved', () async {
+    int probes = 0;
+    final ClientCertificate a = _cert();
+    final ClientCertificate b = ClientCertificate.validate(
+      bytes: Uint8List.fromList(
+        File('test/fixtures/mtls/other.p12').readAsBytesSync(),
+      ),
+      password: 'atrium-test',
+      fileName: 'other.p12',
+    );
+    ClientCertificateTrust.set(a);
+    final ConnectionResolver resolver = ConnectionResolver(
+      connectivity: Connectivity(),
+      probeClientFactory: (bool _, bool __) {
+        probes++;
+        if (probes == 1) ClientCertificateTrust.set(b);
+        return Dio()..httpClientAdapter = _Reachable();
+      },
+    );
+    addTearDown(resolver.dispose);
+    final Instance auto = instance(useClientCertificate: true).copyWith(
+      localUrl: 'https://sonarr.lan',
+      externalUrl: 'https://sonarr.example.com',
+      urlMode: UrlMode.auto,
+    );
+
+    await resolver.resolve(auto);
+    ClientCertificateTrust.set(a);
+    await resolver.resolve(auto);
+
+    expect(probes, 2, reason: 'the first verdict was made with b, not a');
+  });
 }
 
 class _Reachable implements HttpClientAdapter {

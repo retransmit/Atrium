@@ -143,6 +143,13 @@ class ConnectionResolver {
           allowSelfSignedCerts: instance.allowSelfSignedCerts,
           presentClientCertificate: instance.useClientCertificate,
         );
+        // The probe builds its connection lazily; if the certificate changed
+        // meanwhile, the verdict was made with a different one. Use it for
+        // this call but don't keep it.
+        if (instance.useClientCertificate &&
+            !key.endsWith('cert:${ClientCertificateTrust.fingerprint}')) {
+          return reachable ? local : external;
+        }
         final _CacheEntry entry = _CacheEntry(
           useLocal: reachable,
           expiresAt: DateTime.now().add(cacheTtl),
