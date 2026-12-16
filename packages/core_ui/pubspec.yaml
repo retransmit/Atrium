@@ -18,6 +18,7 @@ dependencies:
   flex_color_scheme: ^8.4.0
   flutter:
     sdk: flutter
+  flutter_cache_manager: ^3.4.1
   flutter_riverpod: ^3.3.2
   m3_expressive: 1.0.0
   material_color_utilities: ^0.13.0

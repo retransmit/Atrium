@@ -55,10 +55,16 @@ class _JellyfinRemoteImagesScreenState
       // Evict untagged URL from cache for sessions that don't use tags
       final String untaggedUrl =
           client.untaggedImageUrl(widget.itemId, widget.imageType);
-      await CachedNetworkImage.evictFromCache(untaggedUrl);
+      await CachedNetworkImage.evictFromCache(
+        untaggedUrl,
+        cacheManager: atriumImageCacheManager,
+      );
 
       if (oldTaggedUrl != null) {
-        await CachedNetworkImage.evictFromCache(oldTaggedUrl);
+        await CachedNetworkImage.evictFromCache(
+        oldTaggedUrl,
+        cacheManager: atriumImageCacheManager,
+      );
       }
 
       // Give the server time to download and apply the new image.
