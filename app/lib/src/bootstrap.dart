@@ -10,6 +10,7 @@ import 'package:flutter_riverpod/misc.dart';
 import 'package:home_widget/home_widget.dart';
 import 'package:workmanager/workmanager.dart';
 
+import 'client_certificate.dart';
 import 'connection_cache_store.dart';
 import 'home_widget/home_widget_background.dart';
 import 'preferences.dart';
@@ -29,6 +30,9 @@ Future<List<Override>> bootstrap() async {
   final Box<String> connectionCacheBox = boxes[2];
 
   final AtriumSecureStorage secrets = AtriumSecureStorage();
+  ClientCertificateTrust.set(
+    await loadClientCertificate(ClientCertificateStore(secrets)),
+  );
   final ProfileRepository repo = ProfileRepository(
     profilesBox: profilesBox,
     settingsBox: settingsBox,

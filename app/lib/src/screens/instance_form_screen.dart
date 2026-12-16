@@ -10,6 +10,7 @@ import 'package:service_plex/service_plex.dart';
 import 'package:service_seerr/service_seerr.dart';
 import 'package:service_speedtest_tracker/service_speedtest_tracker.dart';
 
+import '../client_certificate.dart';
 import '../connection_test/connection_test_result.dart';
 import '../connection_test/connection_tester.dart';
 import '../plex_client_identifier.dart';
@@ -89,6 +90,7 @@ class _InstanceFormScreenState extends ConsumerState<InstanceFormScreen> {
   ServiceKind _kind = ServiceKind.sonarr;
   UrlMode _urlMode = UrlMode.auto;
   bool _allowSelfSigned = false;
+  bool _useClientCertificate = false;
   bool _loaded = false;
 
   /// Whether the user has typed (or picked) a URL themselves. An untouched
@@ -134,6 +136,7 @@ class _InstanceFormScreenState extends ConsumerState<InstanceFormScreen> {
     _kind = instance.kind;
     _urlMode = instance.urlMode;
     _allowSelfSigned = instance.allowSelfSignedCerts;
+    _useClientCertificate = instance.useClientCertificate;
     _pollingInterval.text = instance.pollingIntervalSeconds.toString();
     _customHeaders = instance.customHeaders;
     switch (instance.auth) {
@@ -195,6 +198,7 @@ class _InstanceFormScreenState extends ConsumerState<InstanceFormScreen> {
         urlMode: _urlMode,
         auth: _buildAuth(),
         allowSelfSignedCerts: _allowSelfSigned,
+        useClientCertificate: _useClientCertificate,
         pollingIntervalSeconds: int.tryParse(_pollingInterval.text.trim()) ?? 5,
         customHeaders: _customHeaders,
       );
@@ -830,6 +834,31 @@ class _InstanceFormScreenState extends ConsumerState<InstanceFormScreen> {
                     _allowSelfSigned = v;
                     _connectionResults = <String, ConnectionTestResult>{};
                   }),
+                ),
+                Builder(
+                  builder: (BuildContext context) {
+                    final bool hasCertificate =
+                        ref.watch(clientCertificateProvider) != null;
+                    return SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('Use client certificate'),
+                      subtitle: Text(
+                        hasCertificate
+                            ? 'Present the imported certificate to this '
+                                'instance (mutual TLS).'
+                            : 'Import one in Settings > Network > Client '
+                                'certificate.',
+                      ),
+                      value: hasCertificate && _useClientCertificate,
+                      onChanged: hasCertificate
+                          ? (bool v) => setState(() {
+                                _useClientCertificate = v;
+                                _connectionResults =
+                                    <String, ConnectionTestResult>{};
+                              })
+                          : null,
+                    );
+                  },
                 ),
                 if (_kind == ServiceKind.glances ||
                     _kind == ServiceKind.dashdot ||

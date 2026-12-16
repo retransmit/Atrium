@@ -10,12 +10,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path_provider/path_provider.dart';
 
+import '../client_certificate.dart';
 import '../custom_theme_providers.dart';
 import '../external_links.dart';
 import '../preferences.dart';
 import '../profile_io.dart';
 import '../update_check/app_version.dart';
 import '../update_check/update_check_tile.dart';
+import 'client_certificate_screen.dart';
 import 'changelog_screen.dart';
 import 'custom_headers_screen.dart';
 import 'launcher_shortcuts_screen.dart';
@@ -167,6 +169,16 @@ class SettingsScreen extends ConsumerWidget {
             title: const Text('Custom Headers'),
             subtitle: const Text('Add headers for reverse-proxy auth'),
             onTap: () => pushScreen<void>(context, const CustomHeadersScreen()),
+          ),
+          ListTile(
+            leading: const Icon(Icons.verified_user_outlined),
+            title: const Text('Client certificate'),
+            subtitle: Text(
+              ref.watch(clientCertificateProvider)?.fileName ??
+                  'For servers that require mutual TLS',
+            ),
+            onTap: () =>
+                pushScreen<void>(context, const ClientCertificateScreen()),
           ),
           const Divider(),
           const _SectionHeader('Data'),
