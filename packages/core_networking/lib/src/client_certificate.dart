@@ -113,8 +113,9 @@ abstract final class ClientCertificateTrust {
 
   static Set<String> _hosts = const <String>{};
 
-  /// Records the hosts of instances that opted in, so clients that serve
-  /// several hosts (artwork) present the certificate only to those.
+  /// Records the addresses (scheme, host and port) of instances that opted
+  /// in, so clients that serve several hosts (artwork) present the
+  /// certificate only to those.
   static void updateHosts(Iterable<Instance> instances) {
     final Set<String> hosts = <String>{};
     for (final Instance instance in instances) {
@@ -123,8 +124,8 @@ abstract final class ClientCertificateTrust {
         instance.localUrl,
         instance.externalUrl,
       ]) {
-        final String host = Uri.tryParse(raw.trim())?.host.toLowerCase() ?? '';
-        if (host.isNotEmpty) hosts.add(host);
+        final String? origin = _origin(raw.trim());
+        if (origin != null) hosts.add(origin);
       }
     }
     _hosts = hosts;
@@ -133,8 +134,16 @@ abstract final class ClientCertificateTrust {
   /// Whether a request to [url] should present the loaded certificate.
   static bool presentsTo(String url) {
     if (_current == null) return false;
-    final String host = Uri.tryParse(url)?.host.toLowerCase() ?? '';
-    return host.isNotEmpty && _hosts.contains(host);
+    final String? origin = _origin(url);
+    return origin != null && _hosts.contains(origin);
+  }
+
+  // Scheme, host and port: another port or plain http on the same host can
+  // be a different service, so it does not get the certificate.
+  static String? _origin(String url) {
+    final Uri? uri = Uri.tryParse(url);
+    if (uri == null || uri.host.isEmpty) return null;
+    return '${uri.scheme.toLowerCase()}://${uri.host.toLowerCase()}:${uri.port}';
   }
 
   /// A short, stable id for the loaded certificate ('none' without one), so

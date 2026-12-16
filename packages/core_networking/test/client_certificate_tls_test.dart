@@ -197,6 +197,12 @@ void main() {
         isTrue,);
     expect(ClientCertificateTrust.presentsTo('https://radarr.lan/p.jpg'),
         isFalse,);
+    expect(ClientCertificateTrust.presentsTo('https://sonarr.lan:7878/p.jpg'),
+        isFalse, reason: 'same host, another port',);
+    expect(ClientCertificateTrust.presentsTo('http://sonarr.example.com/x'),
+        isFalse, reason: 'same host, plain http',);
+    expect(ClientCertificateTrust.presentsTo('https://SONARR.example.com:443/x'),
+        isTrue,);
     expect(ClientCertificateTrust.presentsTo('https://image.tmdb.org/p.jpg'),
         isFalse,);
   });
@@ -349,14 +355,18 @@ void main() {
 
   test('two Location headers fail instead of hanging', () async {
     final Dio dio = Dio(BaseOptions(baseUrl: 'https://example.test/'))
-      ..httpClientAdapter = _TwoLocations()
-      ..options.followRedirects = false;
+      ..httpClientAdapter = _TwoLocations();
     dio.interceptors.add(SameHostRedirectInterceptor(dio));
     await expectLater(
       dio.get<String>('x').timeout(const Duration(seconds: 5)),
       throwsA(
         isA<DioException>()
-            .having((DioException e) => e.type, 'type', DioExceptionType.badResponse),
+            .having((DioException e) => e.type, 'type', DioExceptionType.badResponse)
+            .having(
+              (DioException e) => e.message,
+              'message',
+              'Redirect with more than one Location header',
+            ),
       ),
     );
   });
