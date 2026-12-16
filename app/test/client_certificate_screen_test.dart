@@ -27,12 +27,12 @@ void main() {
   });
   tearDown(() => ClientCertificateTrust.set(null));
 
-  Future<void> open(WidgetTester tester) async {
+  Future<void> open(WidgetTester tester, {ClientCertificateStore? store}) async {
     await tester.pumpWidget(
       ProviderScope(
         overrides: <Override>[
           clientCertificateStoreProvider.overrideWithValue(
-            ClientCertificateStore(AtriumSecureStorage()),
+            store ?? ClientCertificateStore(AtriumSecureStorage()),
           ),
         ],
         child: MaterialApp(
@@ -102,6 +102,19 @@ void main() {
     expect(await ClientCertificateStore(AtriumSecureStorage()).load(), isNull);
   });
 
+  testWidgets('a storage failure says so and imports nothing',
+      (WidgetTester tester) async {
+    await open(tester, store: _FailingSaveStore());
+    nextPick = _file('client.p12');
+    await importWith(tester, 'Import certificate', 'atrium-test');
+
+    expect(
+      find.text('Could not save the certificate. Try again.'),
+      findsOneWidget,
+    );
+    expect(ClientCertificateTrust.current, isNull);
+  });
+
   test('startup load returns null instead of throwing', () async {
     expect(await loadClientCertificate(_ThrowingStore()), isNull);
   });
@@ -113,4 +126,12 @@ class _ThrowingStore implements ClientCertificateStore {
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _FailingSaveStore extends ClientCertificateStore {
+  _FailingSaveStore() : super(AtriumSecureStorage());
+
+  @override
+  Future<void> save(ClientCertificate certificate) =>
+      throw StateError('keystore write failed');
 }

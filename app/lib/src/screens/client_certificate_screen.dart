@@ -45,7 +45,13 @@ class _ClientCertificateScreenState
   bool _busy = false;
 
   Future<void> _import() async {
-    final PickedCertificate? file = await widget.pick();
+    final PickedCertificate? file;
+    try {
+      file = await widget.pick();
+    } on Object {
+      if (mounted) setState(() => _error = 'Could not open that file.');
+      return;
+    }
     if (file == null || !mounted) return;
     final String? password = await _askPassword(file.name);
     if (password == null || !mounted) return;
@@ -61,6 +67,8 @@ class _ClientCertificateScreenState
           );
     } on ClientCertificateException {
       _error = 'Wrong password, or not a .p12/.pfx file';
+    } on Object {
+      _error = 'Could not save the certificate. Try again.';
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -73,8 +81,17 @@ class _ClientCertificateScreenState
       );
 
   Future<void> _remove() async {
-    setState(() => _error = null);
-    await ref.read(clientCertificateProvider.notifier).remove();
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await ref.read(clientCertificateProvider.notifier).remove();
+    } on Object {
+      _error = 'Could not remove the certificate. Try again.';
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
   }
 
   @override

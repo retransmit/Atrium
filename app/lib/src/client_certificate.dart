@@ -49,7 +49,9 @@ class ClientCertificateController extends Notifier<ClientCertificate?> {
   void _apply(ClientCertificate? cert) {
     ClientCertificateTrust.set(cert);
     state = cert;
-    ref.invalidate(dioFactoryProvider);
+    // Rebuilds the Dio factory and the self-built service clients, so their
+    // cached connections pick up the change without a restart.
+    ref.read(clientCertificateRevisionProvider.notifier).state++;
   }
 }
 
