@@ -19,6 +19,8 @@ final jellyfinClientProvider = FutureProvider.family<JellyfinClient, Instance>((
   Ref ref,
   Instance instance,
 ) async {
+  // Rebuild (new connection) when the client certificate changes.
+  ref.watch(clientCertificateRevisionProvider);
   final ConnectionResolver resolver = ref.watch(connectionResolverProvider);
   final Uri baseUrl = await resolver.resolve(instance);
   final (String username, String password) = switch (instance.auth) {
@@ -39,6 +41,7 @@ final jellyfinClientProvider = FutureProvider.family<JellyfinClient, Instance>((
     password: password,
     deviceId: instance.id,
     allowSelfSigned: instance.allowSelfSignedCerts,
+    presentClientCertificate: instance.useClientCertificate,
     customHeaders: customHeaders,
     getLocalOverride: (String itemId, String type) =>
         overridesBox.get('${instance.id}_${itemId}_$type'),
