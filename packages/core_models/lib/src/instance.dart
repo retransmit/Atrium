@@ -49,6 +49,11 @@ abstract class Instance with _$Instance {
     /// instance only.
     @Default(false) bool allowSelfSignedCerts,
 
+    /// Present the app's imported client certificate (mutual TLS) on this
+    /// instance's API calls. The certificate itself lives in secure storage;
+    /// only this flag is in the profile JSON.
+    @Default(false) bool useClientCertificate,
+
     /// How frequently this instance should be polled by the dashboard/widgets.
     /// Used by services that need high frequency updates like Glances.
     @Default(5) int pollingIntervalSeconds,
@@ -74,6 +79,7 @@ abstract class Instance with _$Instance {
       'urlMode: $urlMode, '
       'auth: $auth, '
       'allowSelfSignedCerts: $allowSelfSignedCerts, '
+      'useClientCertificate: $useClientCertificate, '
       'pollingIntervalSeconds: $pollingIntervalSeconds, '
       'customHeaderNames: ${customHeaders.keys.toList(growable: false)}'
       ')';
