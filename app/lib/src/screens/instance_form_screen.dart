@@ -849,8 +849,10 @@ class _InstanceFormScreenState extends ConsumerState<InstanceFormScreen> {
                             : 'Import one in Settings > Network > Client '
                                 'certificate.',
                       ),
-                      value: hasCertificate && _useClientCertificate,
-                      onChanged: hasCertificate
+                      // Shows what Save keeps. Without a certificate it can
+                      // still be turned off, just not on.
+                      value: _useClientCertificate,
+                      onChanged: hasCertificate || _useClientCertificate
                           ? (bool v) => setState(() {
                                 _useClientCertificate = v;
                                 _connectionResults =

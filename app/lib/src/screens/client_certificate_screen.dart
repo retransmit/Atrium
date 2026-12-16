@@ -18,11 +18,10 @@ class PickedCertificate {
 
 /// Opens the system file picker for a .p12 / .pfx file.
 Future<PickedCertificate?> pickCertificateFile() async {
-  final FilePickerResult? result = await FilePicker.pickFiles(
+  final PlatformFile? file = await FilePicker.pickFile(
     type: FileType.custom,
     allowedExtensions: const <String>['p12', 'pfx'],
   );
-  final PlatformFile? file = result?.files.singleOrNull;
   if (file == null) return null;
   return PickedCertificate(bytes: await file.readAsBytes(), name: file.name);
 }

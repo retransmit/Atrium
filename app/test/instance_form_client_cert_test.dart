@@ -27,12 +27,12 @@ void main() {
 
   tearDown(() => ClientCertificateTrust.set(null));
 
-  Future<void> edit(WidgetTester tester) async {
+  Future<void> edit(WidgetTester tester, {bool keepProfiles = false}) async {
     tester.view.physicalSize = const Size(900, 1400);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
-    profiles = _Profiles(sonarr);
+    if (!keepProfiles) profiles = _Profiles(sonarr);
     final GoRouter router = GoRouter(
       initialLocation: '/edit',
       routes: <RouteBase>[
@@ -107,6 +107,28 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(profiles.saved.single.useClientCertificate, isTrue);
+  });
+
+  testWidgets('a saved opt-in shows without a certificate and can be turned off',
+      (WidgetTester tester) async {
+    profiles = _Profiles(sonarr.copyWith(useClientCertificate: true));
+    await edit(tester, keepProfiles: true);
+    await scrollTo(tester, certSwitch());
+
+    SwitchListTile tile = tester.widget(certSwitch());
+    expect(tile.value, isTrue);
+    expect(tile.onChanged, isNotNull);
+
+    await tester.tap(certSwitch());
+    await tester.pumpAndSettle();
+    tile = tester.widget(certSwitch());
+    expect(tile.value, isFalse);
+    expect(tile.onChanged, isNull, reason: 'turning it on needs a certificate');
+
+    await scrollTo(tester, find.text('Save changes'));
+    await tester.tap(find.text('Save changes'));
+    await tester.pumpAndSettle();
+    expect(profiles.saved.single.useClientCertificate, isFalse);
   });
 }
 
