@@ -3,6 +3,8 @@ import 'dart:io';
 import 'package:core_models/core_models.dart';
 import 'package:meta/meta.dart';
 
+import 'client_certificate.dart';
+
 /// Registry of hosts whose self-signed TLS certificates are explicitly trusted.
 ///
 /// Dio clients created through `DioFactory` configure their own certificate
@@ -105,7 +107,12 @@ class AtriumHttpOverrides extends HttpOverrides {
 
   @override
   HttpClient createHttpClient(SecurityContext? context) {
-    final HttpClient client = super.createHttpClient(context);
+    // A client built without its own context (artwork, the self-built
+    // service clients) offers the imported client certificate. It is only
+    // sent to a server that asks for one.
+    final HttpClient client = super.createHttpClient(
+      context ?? ClientCertificateTrust.current?.context(),
+    );
     client.badCertificateCallback = badCertificateCallback;
     return client;
   }

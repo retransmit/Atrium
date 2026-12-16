@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:io';
 
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:core_models/core_models.dart';
@@ -8,8 +7,12 @@ import 'package:dio/io.dart';
 import 'package:meta/meta.dart';
 
 import 'network_fingerprint.dart';
+import 'tls_client.dart';
 
-typedef ProbeClientFactory = Dio Function(bool allowSelfSignedCerts);
+typedef ProbeClientFactory = Dio Function(
+  bool allowSelfSignedCerts,
+  bool presentClientCertificate,
+);
 
 /// Picks between the LAN URL and WAN URL of an [Instance] for outgoing
 /// requests.
@@ -39,8 +42,12 @@ class ConnectionResolver {
         _store = cacheStore,
         _sharedProbeClient = probeClient,
         _probeClientFactory = probeClientFactory ??
-            ((bool allowSelfSignedCerts) =>
-                probeClient ?? _buildProbeClient(allowSelfSignedCerts));
+            ((bool allowSelfSignedCerts, bool presentClientCertificate) =>
+                probeClient ??
+                _buildProbeClient(
+                  allowSelfSignedCerts,
+                  presentClientCertificate,
+                ));
 
   final Connectivity _connectivity;
   final Dio? _sharedProbeClient;
@@ -129,6 +136,7 @@ class ConnectionResolver {
         final bool reachable = await _probe(
           local,
           allowSelfSignedCerts: instance.allowSelfSignedCerts,
+          presentClientCertificate: instance.useClientCertificate,
         );
         final _CacheEntry entry = _CacheEntry(
           useLocal: reachable,
@@ -157,8 +165,12 @@ class ConnectionResolver {
   Future<bool> _probe(
     Uri url, {
     required bool allowSelfSignedCerts,
+    required bool presentClientCertificate,
   }) async {
-    final Dio client = _probeClientFactory(allowSelfSignedCerts);
+    final Dio client = _probeClientFactory(
+      allowSelfSignedCerts,
+      presentClientCertificate,
+    );
     try {
       final Response<dynamic> response = await client.requestUri(
         url,
@@ -196,7 +208,10 @@ class ConnectionResolver {
     }
   }
 
-  static Dio _buildProbeClient(bool allowSelfSignedCerts) {
+  static Dio _buildProbeClient(
+    bool allowSelfSignedCerts,
+    bool presentClientCertificate,
+  ) {
     final Dio dio = Dio(
       BaseOptions(
         connectTimeout: const Duration(milliseconds: 1500),
@@ -205,12 +220,13 @@ class ConnectionResolver {
         followRedirects: false,
       ),
     );
-    if (allowSelfSignedCerts) {
+    if (needsTlsHttpClient(allowSelfSigned: allowSelfSignedCerts)) {
       final IOHttpClientAdapter adapter =
           dio.httpClientAdapter as IOHttpClientAdapter;
-      adapter.createHttpClient = () => HttpClient()
-        ..badCertificateCallback =
-            (X509Certificate _, String __, int ___) => true;
+      adapter.createHttpClient = () => buildTlsHttpClient(
+            allowSelfSigned: allowSelfSignedCerts,
+            presentClientCertificate: presentClientCertificate,
+          );
     }
     return dio;
   }
