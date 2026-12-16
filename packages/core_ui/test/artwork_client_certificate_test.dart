@@ -84,6 +84,58 @@ void main() {
     expect(certSaw, <String>['https://sonarr.example.com/poster.jpg']);
     expect(plainSaw, <String>['https://cdn.example.net/poster.jpg']);
   });
+
+  test('a redirect to another opted-in host does not carry the certificate',
+      () async {
+    ClientCertificateTrust.updateHosts(const <Instance>[
+      Instance(
+        id: 'a',
+        name: 'A',
+        kind: ServiceKind.sonarr,
+        localUrl: 'https://a.example.com',
+        externalUrl: '',
+        urlMode: UrlMode.auto,
+        auth: InstanceAuth.apiKey(apiKey: 'k'),
+        useClientCertificate: true,
+      ),
+      Instance(
+        id: 'b',
+        name: 'B',
+        kind: ServiceKind.radarr,
+        localUrl: 'https://b.example.com',
+        externalUrl: '',
+        urlMode: UrlMode.auto,
+        auth: InstanceAuth.apiKey(apiKey: 'k'),
+        useClientCertificate: true,
+      ),
+    ]);
+    ClientCertificateTrust.set(_cert());
+    final List<String> plainSaw = <String>[];
+    final List<String> certSaw = <String>[];
+    final CertificateAwareFileService service = CertificateAwareFileService(
+      plainClient: () => MockClient((http.Request r) async {
+        plainSaw.add(r.url.toString());
+        return http.Response('image', 200);
+      }),
+      certificateClient: (ClientCertificate _) =>
+          MockClient((http.Request r) async {
+        certSaw.add(r.url.toString());
+        if (r.url.host == 'a.example.com') {
+          return http.Response(
+            '',
+            302,
+            headers: <String, String>{'location': 'https://b.example.com/p.jpg'},
+          );
+        }
+        return http.Response('image', 200);
+      }),
+    );
+
+    await service.get('https://a.example.com/p.jpg');
+
+    expect(certSaw, <String>['https://a.example.com/p.jpg']);
+    expect(plainSaw, <String>['https://b.example.com/p.jpg']);
+  });
 }
 
 void _optIn() => ClientCertificateTrust.updateHosts(const <Instance>[

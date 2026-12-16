@@ -151,8 +151,11 @@ class CertificateAwareFileService extends FileService {
       if (headers != null && target.host == origin.host) {
         request.headers.addAll(headers);
       }
-      final http.StreamedResponse response =
-          await _clientFor(target.toString()).send(request);
+      // The certificate only goes to the host the request started on, even
+      // if a redirect lands on another opted-in host.
+      final http.Client client =
+          target.host == origin.host ? _clientFor(target.toString()) : _plain;
+      final http.StreamedResponse response = await client.send(request);
       final String? location = response.headers['location'];
       final bool redirect = response.statusCode >= 300 &&
           response.statusCode < 400 &&
