@@ -43,6 +43,16 @@ Atrium is a **controller** app. Video playback was removed by design
   downloaded, Requests (Seerr and Ombi), Glances, Dashdot, Speedtest
   results, MySpeed, Gluetun VPN, AdGuard Home, Technitium DNS, Cleanuparr,
   Gotify and Wake on LAN
+- **Home screen widgets** (#237): Upcoming, a compact list of the next 7 days
+  from Sonarr, Radarr and Lidarr (one row tall it becomes a single "Next"
+  line), and Upcoming posters, a strip of posters with the day under each
+  that ends in "+N" when more releases exist than fit. Both sit on a
+  translucent panel in Material You colours and open the title or the
+  Calendar on tap. The app fills them from the active profile's instances;
+  a background job refreshes them every 30 minutes with the app closed
+  (WorkManager, Dart networking, keys read from secure storage, never written
+  to the widget's files), keeping the last list with "Updated N h ago" when
+  the servers can't be reached. Checked on a vivo launcher 2026-12-14
 - **Settings**: theme, biometric lock, profile import/export (SAF,
   live-verified), **Wake-on-LAN devices** (profile-stored, magic packets
   over pure Dart UDP), **custom HTTP headers** (global + per-instance,

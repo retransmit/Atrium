@@ -7,3 +7,4 @@ library;
 
 export 'src/profile_providers.dart';
 export 'src/profile_repository.dart';
+export 'src/profile_secrets.dart';

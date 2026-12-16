@@ -347,3 +347,19 @@ String? extractTorrentUri(String text) {
   }
   return null;
 }
+
+/// An `atrium://` link to one of Atrium's own screens rather than a service,
+/// such as `atrium://calendar`. Opened by the home-screen widget.
+final class PageLink extends TorrentShare {
+  const PageLink(this.routeName);
+
+  /// The named route it opens.
+  final String routeName;
+
+  @override
+  bool operator ==(Object other) =>
+      other is PageLink && other.routeName == routeName;
+
+  @override
+  int get hashCode => routeName.hashCode;
+}

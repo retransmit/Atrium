@@ -103,6 +103,51 @@
         <meta-data
             android:name="flutterEmbedding"
             android:value="2"/>
+        <!-- Upcoming list home-screen widget. -->
+        <receiver
+            android:name=".widget.UpcomingWidgetReceiver"
+            android:exported="true"
+            android:label="@string/upcoming_widget_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/upcoming_widget_info" />
+        </receiver>
+
+        <!-- Upcoming poster-strip home-screen widget. -->
+        <receiver
+            android:name=".widget.UpcomingPostersWidgetReceiver"
+            android:exported="true"
+            android:label="@string/upcoming_posters_widget_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/upcoming_posters_widget_info" />
+        </receiver>
+
+        <!-- Redraws the Upcoming widgets at midnight and on clock changes. -->
+        <receiver
+            android:name=".widget.MidnightRedrawReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.intent.action.DATE_CHANGED" />
+            </intent-filter>
+        </receiver>
+
+        <!-- Runs the widgets' refresh buttons in Dart, in the background. -->
+        <receiver
+            android:name="es.antonborri.home_widget.HomeWidgetBackgroundReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="es.antonborri.home_widget.action.BACKGROUND" />
+            </intent-filter>
+        </receiver>
     </application>
     <queries>
         <intent>

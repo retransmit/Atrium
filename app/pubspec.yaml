@@ -25,6 +25,7 @@ dependencies:
   palette_generator_plus: ^1.0.0
   material_color_utilities: ^0.13.0
   path_provider: ^2.1.5
+  crypto: ^3.0.7
   intl: ^0.20.1
   flutter:
     sdk: flutter
@@ -68,9 +69,12 @@ dependencies:
   service_slskd:
   service_technitium:
   url_launcher: ^6.3.2
+  home_widget: ^0.10.0
+  workmanager: ^0.10.10
 dev_dependencies:
   flutter_launcher_icons: ^0.14.3
   flutter_lints: ^6.0.0
+  flutter_secure_storage: ^10.3.1
   flutter_test:
     sdk: flutter
 

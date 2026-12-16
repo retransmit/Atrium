@@ -115,6 +115,11 @@ class _TorrentShareListenerState extends ConsumerState<TorrentShareListener> {
   /// Puts a single torrent in front of the user. Called only from [_drain],
   /// which serialises them.
   Future<void> _handle(TorrentShare share) async {
+    // A link to one of Atrium's own screens needs no profile or instance.
+    if (share is PageLink) {
+      ref.read(routerProvider).goNamed(share.routeName);
+      return;
+    }
     if (share is TorrentShareProblem) {
       await _tell(share.message, title: share.title);
       return;
