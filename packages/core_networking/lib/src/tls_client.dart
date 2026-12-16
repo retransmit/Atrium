@@ -82,7 +82,19 @@ class SameHostRedirectInterceptor extends Interceptor {
       return handler.next(err);
     }
     final RequestOptions from = err.requestOptions;
-    final Uri target = from.uri.resolve(location);
+    final Uri target;
+    try {
+      target = from.uri.resolve(location);
+    } on FormatException {
+      return handler.reject(
+        DioException(
+          requestOptions: from,
+          response: response,
+          type: DioExceptionType.badResponse,
+          message: 'Redirect with an unreadable Location header',
+        ),
+      );
+    }
     final int hops = (from.extra[_hopsKey] as int? ?? 0) + 1;
     if (!_sameOrigin(from.uri, target) || hops > maxRedirects) {
       return handler.reject(
@@ -99,18 +111,25 @@ class SameHostRedirectInterceptor extends Interceptor {
     }
     final bool toGet = status == 303 ||
         ((status == 301 || status == 302) && from.method != 'HEAD');
+    final RequestOptions next = from.copyWith(
+      path: target.toString(),
+      baseUrl: '',
+      queryParameters: <String, dynamic>{},
+      method: toGet ? 'GET' : from.method,
+      extra: <String, dynamic>{...from.extra, _hopsKey: hops},
+    );
+    if (toGet) {
+      // copyWith(data: null) keeps the old body, so clear it by hand: a
+      // sign-in POST must not resend its credentials with the GET.
+      next.data = null;
+      next.headers.remove(Headers.contentTypeHeader);
+      next.headers.remove(Headers.contentLengthHeader);
+    } else if (from.data is FormData) {
+      // A sent FormData can't be sent again.
+      next.data = (from.data as FormData).clone();
+    }
     try {
-      final Response<dynamic> next = await _dio.fetch<dynamic>(
-        from.copyWith(
-          path: target.toString(),
-          baseUrl: '',
-          queryParameters: <String, dynamic>{},
-          method: toGet ? 'GET' : from.method,
-          data: toGet ? null : from.data,
-          extra: <String, dynamic>{...from.extra, _hopsKey: hops},
-        ),
-      );
-      handler.resolve(next);
+      handler.resolve(await _dio.fetch<dynamic>(next));
     } on DioException catch (e) {
       handler.reject(e);
     }

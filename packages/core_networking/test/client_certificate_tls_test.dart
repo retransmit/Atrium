@@ -320,6 +320,77 @@ void main() {
 
     expect(probes, 2, reason: 'the first verdict was made with b, not a');
   });
+  group('same-host redirects', () {
+    late HttpServer server;
+    late Dio dio;
+    setUp(() async {
+      ClientCertificateTrust.set(_cert());
+      server = await HttpServer.bindSecure(
+        InternetAddress.loopbackIPv4,
+        0,
+        SecurityContext()
+          ..useCertificateChain('test/fixtures/mtls/server.pem')
+          ..usePrivateKey('test/fixtures/mtls/server.key')
+          ..setTrustedCertificates('test/fixtures/mtls/ca.pem'),
+        requestClientCertificate: true,
+      );
+      server.listen((HttpRequest r) async {
+        final List<int> body =
+            await r.fold<List<int>>(<int>[], (List<int> a, List<int> b) => a..addAll(b));
+        switch (r.uri.path) {
+          case '/login':
+            r.response
+              ..statusCode = 303
+              ..headers.set('location', '/after');
+          case '/upload':
+            r.response
+              ..statusCode = 307
+              ..headers.set('location', '/upload2');
+          case '/bad':
+            r.response
+              ..statusCode = 302
+              ..headers.set('location', 'https://[bad');
+          default:
+            r.response.write('${r.method} ${body.length}');
+        }
+        await r.response.close();
+      });
+      dio = Dio(BaseOptions(baseUrl: 'https://127.0.0.1:${server.port}/'));
+      configureTlsAdapter(
+        dio,
+        allowSelfSigned: true,
+        presentClientCertificate: true,
+      );
+    });
+    tearDown(() async {
+      dio.close(force: true);
+      await server.close(force: true);
+    });
+
+    test('a 303 after a POST becomes a GET without the body', () async {
+      final Response<String> r = await dio.post<String>(
+        'login',
+        data: <String, String>{'Username': 'u', 'Pw': 'secret'},
+      );
+      expect(r.data, 'GET 0');
+    });
+
+    test('a 307 resends a multipart body', () async {
+      final Response<String> r = await dio.post<String>(
+        'upload',
+        data: FormData.fromMap(<String, String>{'field': 'value'}),
+      );
+      expect(r.data, startsWith('POST '));
+      expect(r.data, isNot('POST 0'));
+    });
+
+    test('a broken Location fails instead of hanging', () async {
+      await expectLater(
+        dio.get<String>('bad').timeout(const Duration(seconds: 5)),
+        throwsA(isA<DioException>()),
+      );
+    });
+  });
 }
 
 class _Reachable implements HttpClientAdapter {
