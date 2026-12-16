@@ -400,6 +400,10 @@ void main() {
             r.response
               ..statusCode = 302
               ..headers.set('location', 'https://example.net/p.jpg');
+          case '/delete':
+            r.response
+              ..statusCode = 302
+              ..headers.set('location', '/deleted');
           case '/moved':
             r.response
               ..statusCode = 302
@@ -475,6 +479,15 @@ void main() {
       final Response<String> away = await dio.get<String>('away', options: own);
       expect(away.statusCode, 302);
       expect(away.headers.value('location'), 'https://example.net/p.jpg');
+    });
+
+    test('a 302 keeps a DELETE or PUT as it was', () async {
+      final Response<String> del = await dio.delete<String>('delete');
+      expect(del.data, startsWith('DELETE'));
+      final Response<String> put =
+          await dio.put<String>('delete', data: <String, int>{'id': 1});
+      expect(put.data, startsWith('PUT'));
+      expect(put.data, isNot('PUT 0'));
     });
 
     test('a broken Location fails instead of hanging', () async {

@@ -159,8 +159,12 @@ class SameHostRedirectInterceptor extends Interceptor {
           'is only presented to this instance',
         );
       }
-      final bool toGet = status == 303 ||
-          ((status == 301 || status == 302) && from.method != 'HEAD');
+      // As browsers and dart:io do: 303 becomes a GET (HEAD stays HEAD),
+      // and 301/302 only turn a POST into a GET. PUT and DELETE keep their
+      // method and body, so a redirected delete still deletes.
+      final String method = from.method.toUpperCase();
+      final bool toGet = (status == 303 && method != 'HEAD') ||
+          ((status == 301 || status == 302) && method == 'POST');
       final RequestOptions next = from.copyWith(
         path: target.toString(),
         baseUrl: '',
