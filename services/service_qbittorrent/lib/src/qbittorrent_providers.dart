@@ -42,6 +42,8 @@ final qbittorrentClientProvider =
   Ref ref,
   Instance instance,
 ) async {
+  // Rebuild (new connection) when the client certificate changes.
+  ref.watch(clientCertificateRevisionProvider);
   final ConnectionResolver resolver = ref.watch(connectionResolverProvider);
   final Uri baseUrl = await resolver.resolve(instance);
   final (String username, String password, String? apiKey) =
@@ -65,6 +67,7 @@ final qbittorrentClientProvider =
     password: password,
     apiKey: apiKey,
     allowSelfSigned: instance.allowSelfSignedCerts,
+    presentClientCertificate: instance.useClientCertificate,
     customHeaders: customHeaders,
   );
   ref.onDispose(client.close);

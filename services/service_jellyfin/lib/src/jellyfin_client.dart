@@ -1,9 +1,6 @@
-import 'dart:io';
-
 import 'package:core_networking/core_networking.dart';
 import 'package:core_ui/core_ui.dart';
 import 'package:dio/dio.dart';
-import 'package:dio/io.dart';
 
 import 'models/jellyfin_auth.dart';
 import 'models/jellyfin_item.dart';
@@ -58,6 +55,7 @@ class JellyfinClient {
     required String password,
     required String deviceId,
     required bool allowSelfSigned,
+    bool presentClientCertificate = false,
     Map<String, String> customHeaders = const <String, String>{},
     String? Function(String itemId, String imageType)? getLocalOverride,
     void Function(String itemId, String imageType, String tag)?
@@ -76,13 +74,11 @@ class JellyfinClient {
     // User-configured headers (global + per-instance, already merged by the
     // caller). The auth flow's own headers are set per-request and win last.
     dio.options.headers.addAll(customHeaders);
-    if (allowSelfSigned) {
-      final IOHttpClientAdapter adapter =
-          dio.httpClientAdapter as IOHttpClientAdapter;
-      adapter.createHttpClient = () => HttpClient()
-        ..badCertificateCallback =
-            (X509Certificate _, String __, int ___) => true;
-    }
+    configureTlsAdapter(
+      dio,
+      allowSelfSigned: allowSelfSigned,
+      presentClientCertificate: presentClientCertificate,
+    );
     return JellyfinClient(
       dio: dio,
       baseUrl: baseUrl,

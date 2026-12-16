@@ -7,6 +7,7 @@
 library;
 
 export 'src/auth_interceptor.dart';
+export 'src/client_certificate.dart';
 export 'src/connection_resolver.dart';
 export 'src/dio_factory.dart';
 export 'src/headers.dart';
@@ -19,4 +20,5 @@ export 'src/self_path.dart';
 export 'src/self_signed_cert_trust.dart';
 export 'src/service_auth_headers.dart';
 export 'src/service_health.dart';
+export 'src/tls_client.dart';
 export 'src/wol.dart';

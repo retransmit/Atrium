@@ -31,7 +31,7 @@ void main() {
 
   ConnectionResolver resolverFor(Dio Function() probe) => ConnectionResolver(
         connectivity: Connectivity(),
-        probeClientFactory: (bool _) => probe(),
+        probeClientFactory: (bool _, bool __) => probe(),
       );
 
   DioFactory factoryWith(

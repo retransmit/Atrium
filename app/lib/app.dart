@@ -49,6 +49,9 @@ class AtriumApp extends ConsumerWidget {
       SelfSignedCertTrust.update(
         profile?.instances ?? const <Instance>[],
       );
+      ClientCertificateTrust.updateHosts(
+        profile?.instances ?? const <Instance>[],
+      );
     }
 
     ref.listen<Profile?>(

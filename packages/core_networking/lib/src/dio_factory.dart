@@ -1,13 +1,11 @@
-import 'dart:io';
-
 import 'package:core_models/core_models.dart';
 import 'package:dio/dio.dart';
-import 'package:dio/io.dart';
 
 import 'auth_interceptor.dart';
 import 'connection_resolver.dart';
 import 'headers.dart';
 import 'rate_limit_interceptor.dart';
+import 'tls_client.dart';
 
 /// Builds [Dio] clients pre-configured for an [Instance].
 ///
@@ -64,15 +62,11 @@ class DioFactory {
     dio.options.headers
         .addAll(mergeHeaders(_globalHeaders, instance.customHeaders));
 
-    if (instance.allowSelfSignedCerts) {
-      // The user has explicitly chosen to skip cert validation for this
-      // instance - common with private IPs on self-signed certs.
-      final IOHttpClientAdapter adapter =
-          dio.httpClientAdapter as IOHttpClientAdapter;
-      adapter.createHttpClient = () => HttpClient()
-        ..badCertificateCallback =
-            (X509Certificate _, String __, int ___) => true;
-    }
+    configureTlsAdapter(
+      dio,
+      allowSelfSigned: instance.allowSelfSignedCerts,
+      presentClientCertificate: instance.useClientCertificate,
+    );
 
     dio.interceptors.add(
       AuthInterceptor(kind: instance.kind, auth: instance.auth),

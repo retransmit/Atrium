@@ -1569,12 +1569,11 @@ class _SessionCardState extends State<_SessionCard> {
                   child: Stack(
                     fit: StackFit.expand,
                     children: <Widget>[
-                      Image.network(
-                        session.posterUrl!,
-                        headers: ArtworkHeaders.forUrl(session.posterUrl!),
+                      AtriumNetworkImage(
+                        imageUrl: session.posterUrl!,
                         fit: BoxFit.cover,
                         alignment: Alignment.topCenter,
-                        errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+                        errorWidget: (_, __, ___) => const SizedBox.shrink(),
                       ),
                       Container(
                         decoration: BoxDecoration(

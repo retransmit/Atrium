@@ -13,7 +13,7 @@ void main() {
     final List<bool> selfSignedChoices = <bool>[];
     final ConnectionResolver resolver = ConnectionResolver(
       connectivity: Connectivity(),
-      probeClientFactory: (bool allowSelfSignedCerts) {
+      probeClientFactory: (bool allowSelfSignedCerts, bool _) {
         selfSignedChoices.add(allowSelfSignedCerts);
         return Dio()..httpClientAdapter = _ReachableAdapter();
       },
