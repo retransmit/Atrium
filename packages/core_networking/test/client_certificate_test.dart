@@ -51,6 +51,17 @@ void main() {
       );
     });
 
+    test('a password the TLS library refuses is a validation error', () {
+      expect(
+        () => ClientCertificate.validate(
+          bytes: fixture('client.p12'),
+          password: 'x' * 1024,
+          fileName: 'client.p12',
+        ),
+        throwsA(isA<ClientCertificateException>()),
+      );
+    });
+
     test('rejects empty bytes', () {
       expect(
         () => ClientCertificate.validate(

@@ -58,7 +58,11 @@ class ClientCertificate {
     );
     try {
       cert.context();
-    } on TlsException {
+    } on Object catch (e) {
+      // TlsException for a wrong password or a non-PKCS#12 file; Dart throws
+      // ArgumentError for a password it can't pass to the TLS library at all
+      // (over 1023 bytes).
+      if (e is! TlsException && e is! ArgumentError) rethrow;
       throw const ClientCertificateException(
         ClientCertificateError.wrongPasswordOrFormat,
       );

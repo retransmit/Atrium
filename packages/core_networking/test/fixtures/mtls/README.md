@@ -10,7 +10,8 @@ Made with OpenSSL 3.5:
 
     openssl req -x509 -newkey rsa:2048 -nodes -keyout ca.key -out ca.pem -days 36500 -subj "/CN=Atrium Test CA"
     openssl req -newkey rsa:2048 -nodes -keyout server.key -out server.csr -subj "/CN=localhost"
-    openssl x509 -req -in server.csr -CA ca.pem -CAkey ca.key -CAcreateserial -out server.pem -days 36500 -extfile san.ext   # subjectAltName=DNS:localhost,IP:127.0.0.1
+    printf 'subjectAltName=DNS:localhost,IP:127.0.0.1\n' > san.ext
+    openssl x509 -req -in server.csr -CA ca.pem -CAkey ca.key -CAcreateserial -out server.pem -days 36500 -extfile san.ext
     openssl req -newkey rsa:2048 -nodes -keyout client.key -out client.csr -subj "/CN=Atrium Test Client"
     openssl x509 -req -in client.csr -CA ca.pem -CAkey ca.key -CAcreateserial -out client.pem -days 36500
     openssl pkcs12 -export -inkey client.key -in client.pem -out client.p12 -passout pass:atrium-test
