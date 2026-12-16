@@ -119,7 +119,14 @@ class CertificateAwareFileService extends FileService {
 
   http.Client _clientFor(String url) {
     final ClientCertificate? cert = ClientCertificateTrust.current;
-    if (cert == null || !ClientCertificateTrust.presentsTo(url)) return _plain;
+    if (cert == null) {
+      // Removed: drop the old certificate connection now.
+      _withCertificate?.close();
+      _withCertificate = null;
+      _revision = -1;
+      return _plain;
+    }
+    if (!ClientCertificateTrust.presentsTo(url)) return _plain;
     if (_revision != ClientCertificateTrust.revision ||
         _withCertificate == null) {
       _revision = ClientCertificateTrust.revision;
@@ -148,13 +155,16 @@ class CertificateAwareFileService extends FileService {
     for (int hop = 0; ; hop++) {
       final http.Request request = http.Request('GET', target)
         ..followRedirects = false;
-      if (headers != null && target.host == origin.host) {
+      final bool sameOrigin = target.scheme == origin.scheme &&
+          target.host == origin.host &&
+          target.port == origin.port;
+      if (headers != null && sameOrigin) {
         request.headers.addAll(headers);
       }
-      // The certificate only goes to the host the request started on, even
-      // if a redirect lands on another opted-in host.
+      // The certificate only goes to the scheme, host and port the request
+      // started on, even if a redirect lands on another opted-in host.
       final http.Client client =
-          target.host == origin.host ? _clientFor(target.toString()) : _plain;
+          sameOrigin ? _clientFor(target.toString()) : _plain;
       final http.StreamedResponse response = await client.send(request);
       final String? location = response.headers['location'];
       final bool redirect = response.statusCode >= 300 &&

@@ -136,7 +136,71 @@ void main() {
     expect(certSaw, <String>['https://a.example.com/p.jpg']);
     expect(plainSaw, <String>['https://b.example.com/p.jpg']);
   });
+
+  test('a redirect to another port or to http on the same host is plain',
+      () async {
+    _optIn();
+    ClientCertificateTrust.set(_cert());
+    final List<String> plainSaw = <String>[];
+    final List<String?> plainKeys = <String?>[];
+    final CertificateAwareFileService service = CertificateAwareFileService(
+      plainClient: () => MockClient((http.Request r) async {
+        plainSaw.add(r.url.toString());
+        plainKeys.add(r.headers['X-Api-Key']);
+        if (r.url.scheme == 'http') return http.Response('image', 200);
+        return http.Response('', 302, headers: <String, String>{
+          'location': 'http://sonarr.example.com/p.jpg',
+        },);
+      }),
+      certificateClient: (ClientCertificate _) =>
+          MockClient((http.Request r) async {
+        return http.Response('', 302, headers: <String, String>{
+          'location': 'https://sonarr.example.com:8443/p.jpg',
+        },);
+      }),
+    );
+
+    final FileServiceResponse response = await service.get(
+      'https://sonarr.example.com/p.jpg',
+      headers: <String, String>{'X-Api-Key': 'secret'},
+    );
+
+    expect(response.statusCode, 200);
+    expect(plainSaw, <String>[
+      'https://sonarr.example.com:8443/p.jpg',
+      'http://sonarr.example.com/p.jpg',
+    ]);
+    expect(plainKeys, <String?>[null, null]);
+  });
+
+  test('removing the certificate closes its connection', () {
+    _optIn();
+    ClientCertificateTrust.set(_cert());
+    final _Closable cert = _Closable();
+    final CertificateAwareFileService service = CertificateAwareFileService(
+      certificateClient: (ClientCertificate _) => cert,
+    );
+    const String url = 'https://sonarr.example.com/poster.jpg';
+    service.debugClientFor(url);
+
+    ClientCertificateTrust.set(null);
+    service.debugClientFor(url);
+
+    expect(cert.closed, isTrue);
+  });
 }
+
+class _Closable extends http.BaseClient {
+  bool closed = false;
+
+  @override
+  Future<http.StreamedResponse> send(http.BaseRequest request) =>
+      throw UnimplementedError();
+
+  @override
+  void close() => closed = true;
+}
+
 
 void _optIn() => ClientCertificateTrust.updateHosts(const <Instance>[
       Instance(
