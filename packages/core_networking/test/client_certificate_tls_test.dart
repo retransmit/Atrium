@@ -320,6 +320,20 @@ void main() {
 
     expect(probes, 2, reason: 'the first verdict was made with b, not a');
   });
+  test('two Location headers fail instead of hanging', () async {
+    final Dio dio = Dio(BaseOptions(baseUrl: 'https://example.test/'))
+      ..httpClientAdapter = _TwoLocations()
+      ..options.followRedirects = false;
+    dio.interceptors.add(SameHostRedirectInterceptor(dio));
+    await expectLater(
+      dio.get<String>('x').timeout(const Duration(seconds: 5)),
+      throwsA(
+        isA<DioException>()
+            .having((DioException e) => e.type, 'type', DioExceptionType.badResponse),
+      ),
+    );
+  });
+
   group('same-host redirects', () {
     late HttpServer server;
     late Dio dio;
@@ -350,6 +364,10 @@ void main() {
             r.response
               ..statusCode = 302
               ..headers.set('location', 'https://[bad');
+          case '/moved':
+            r.response
+              ..statusCode = 302
+              ..headers.set('location', '/after');
           default:
             r.response.write('${r.method} ${body.length}');
         }
@@ -384,6 +402,26 @@ void main() {
       expect(r.data, isNot('POST 0'));
     });
 
+    test('a redirect the caller accepts as a status is still followed',
+        () async {
+      final Response<String> r = await dio.get<String>(
+        'moved',
+        options: Options(validateStatus: (_) => true),
+      );
+      expect(r.statusCode, 200);
+      expect(r.data, 'GET 0');
+    });
+
+    test('a sign-in 303 the caller accepts becomes a GET without the body',
+        () async {
+      final Response<String> r = await dio.post<String>(
+        'login',
+        data: <String, String>{'Username': 'u', 'Pw': 'secret'},
+        options: Options(validateStatus: (int? s) => s != null),
+      );
+      expect(r.data, 'GET 0');
+    });
+
     test('a broken Location fails instead of hanging', () async {
       await expectLater(
         dio.get<String>('bad').timeout(const Duration(seconds: 5)),
@@ -391,6 +429,25 @@ void main() {
       );
     });
   });
+}
+
+class _TwoLocations implements HttpClientAdapter {
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<Uint8List>? requestStream,
+    Future<void>? cancelFuture,
+  ) async =>
+      ResponseBody.fromString(
+        '',
+        302,
+        headers: <String, List<String>>{
+          'location': <String>['/a', '/b'],
+        },
+      );
+
+  @override
+  void close({bool force = false}) {}
 }
 
 class _Reachable implements HttpClientAdapter {

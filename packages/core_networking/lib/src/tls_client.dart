@@ -70,68 +70,95 @@ class SameHostRedirectInterceptor extends Interceptor {
   static const int maxRedirects = 5;
   static const String _hopsKey = 'atrium.redirectHops';
 
+  // Callers that accept every status (sign-in, health checks) get the
+  // redirect as a normal response, so it is followed here too.
+  @override
+  Future<void> onResponse(
+    Response<dynamic> response,
+    ResponseInterceptorHandler handler,
+  ) async {
+    if (!_isRedirect(response)) return handler.next(response);
+    final Object outcome = await _follow(response.requestOptions, response);
+    if (outcome is Response<dynamic>) return handler.resolve(outcome);
+    handler.reject(outcome as DioException);
+  }
+
   @override
   Future<void> onError(
     DioException err,
     ErrorInterceptorHandler handler,
   ) async {
     final Response<dynamic>? response = err.response;
-    final int status = response?.statusCode ?? 0;
-    final String? location = response?.headers.value('location');
-    if (status < 300 || status >= 400 || location == null) {
-      return handler.next(err);
-    }
-    final RequestOptions from = err.requestOptions;
-    final Uri target;
-    try {
-      target = from.uri.resolve(location);
-    } on FormatException {
-      return handler.reject(
-        DioException(
+    if (response == null || !_isRedirect(response)) return handler.next(err);
+    final Object outcome = await _follow(err.requestOptions, response);
+    if (outcome is Response<dynamic>) return handler.resolve(outcome);
+    handler.reject(outcome as DioException);
+  }
+
+  static bool _isRedirect(Response<dynamic> response) {
+    final int status = response.statusCode ?? 0;
+    return status >= 300 &&
+        status < 400 &&
+        (response.headers['location']?.isNotEmpty ?? false);
+  }
+
+  /// Returns the final [Response], or the [DioException] to reject with.
+  /// Never throws, so the handler always completes.
+  Future<Object> _follow(
+    RequestOptions from,
+    Response<dynamic> response,
+  ) async {
+    DioException fail(String message) => DioException(
           requestOptions: from,
           response: response,
           type: DioExceptionType.badResponse,
-          message: 'Redirect with an unreadable Location header',
-        ),
-      );
-    }
-    final int hops = (from.extra[_hopsKey] as int? ?? 0) + 1;
-    if (!_sameOrigin(from.uri, target) || hops > maxRedirects) {
-      return handler.reject(
-        DioException(
-          requestOptions: from,
-          response: response,
-          type: DioExceptionType.badResponse,
-          message: hops > maxRedirects
-              ? 'Too many redirects'
-              : 'Redirect to another host refused: the client certificate '
-                  'is only presented to this instance',
-        ),
-      );
-    }
-    final bool toGet = status == 303 ||
-        ((status == 301 || status == 302) && from.method != 'HEAD');
-    final RequestOptions next = from.copyWith(
-      path: target.toString(),
-      baseUrl: '',
-      queryParameters: <String, dynamic>{},
-      method: toGet ? 'GET' : from.method,
-      extra: <String, dynamic>{...from.extra, _hopsKey: hops},
-    );
-    if (toGet) {
-      // copyWith(data: null) keeps the old body, so clear it by hand: a
-      // sign-in POST must not resend its credentials with the GET.
-      next.data = null;
-      next.headers.remove(Headers.contentTypeHeader);
-      next.headers.remove(Headers.contentLengthHeader);
-    } else if (from.data is FormData) {
-      // A sent FormData can't be sent again.
-      next.data = (from.data as FormData).clone();
-    }
+          message: message,
+        );
     try {
-      handler.resolve(await _dio.fetch<dynamic>(next));
+      final int status = response.statusCode ?? 0;
+      final List<String> locations =
+          response.headers['location'] ?? const <String>[];
+      if (locations.length != 1) {
+        return fail('Redirect with more than one Location header');
+      }
+      final Uri target;
+      try {
+        target = from.uri.resolve(locations.single);
+      } on FormatException {
+        return fail('Redirect with an unreadable Location header');
+      }
+      final int hops = (from.extra[_hopsKey] as int? ?? 0) + 1;
+      if (hops > maxRedirects) return fail('Too many redirects');
+      if (!_sameOrigin(from.uri, target)) {
+        return fail(
+          'Redirect to another host refused: the client certificate '
+          'is only presented to this instance',
+        );
+      }
+      final bool toGet = status == 303 ||
+          ((status == 301 || status == 302) && from.method != 'HEAD');
+      final RequestOptions next = from.copyWith(
+        path: target.toString(),
+        baseUrl: '',
+        queryParameters: <String, dynamic>{},
+        method: toGet ? 'GET' : from.method,
+        extra: <String, dynamic>{...from.extra, _hopsKey: hops},
+      );
+      if (toGet) {
+        // copyWith(data: null) keeps the old body, so clear it by hand: a
+        // sign-in POST must not resend its credentials with the GET.
+        next.data = null;
+        next.headers.remove(Headers.contentTypeHeader);
+        next.headers.remove(Headers.contentLengthHeader);
+      } else if (from.data is FormData) {
+        // A sent FormData can't be sent again.
+        next.data = (from.data as FormData).clone();
+      }
+      return await _dio.fetch<dynamic>(next);
     } on DioException catch (e) {
-      handler.reject(e);
+      return e;
+    } on Object catch (e) {
+      return fail('Redirect failed: $e');
     }
   }
 
