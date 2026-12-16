@@ -232,8 +232,13 @@ String upcomingRowTag(List<CalendarEvent> events) {
     final SonarrEpisode lo = eps.first.episode;
     final SonarrEpisode hi = eps.last.episode;
     final String start = 'S${lo.seasonNumber}E${lo.episodeNumber}';
-    if (eps.length == 1) return start;
-    if (lo.seasonNumber == hi.seasonNumber) {
+    // A range only when the episodes are one season and consecutive, so
+    // E4 and E6 never read as if E5 were included.
+    final int distinct =
+        eps.map((SonarrCalendarEvent e) => (e.episode.seasonNumber, e.episode.episodeNumber)).toSet().length;
+    if (distinct == 1) return start;
+    if (lo.seasonNumber == hi.seasonNumber &&
+        hi.episodeNumber - lo.episodeNumber == distinct - 1) {
       return '$start-E${hi.episodeNumber}';
     }
     return '$start +${eps.length - 1}';

@@ -204,6 +204,16 @@ void main() {
       );
     });
 
+    test('episodes with a gap show the first and a count, not a range', () {
+      expect(
+        tagOf(<CalendarEvent>[
+          _ep(at, season: 2, episode: 6),
+          _ep(at, season: 2, episode: 4),
+        ]),
+        'S2E4 +1',
+      );
+    });
+
     test('episodes across seasons show the first and a count', () {
       expect(
         tagOf(<CalendarEvent>[
@@ -211,6 +221,16 @@ void main() {
           _ep(at, season: 2, episode: 1),
         ]),
         'S1E10 +1',
+      );
+    });
+
+    test('the same episode number in two seasons is not one episode', () {
+      expect(
+        tagOf(<CalendarEvent>[
+          _ep(at, season: 1, episode: 1),
+          _ep(at, season: 2, episode: 1),
+        ]),
+        'S1E1 +1',
       );
     });
 
