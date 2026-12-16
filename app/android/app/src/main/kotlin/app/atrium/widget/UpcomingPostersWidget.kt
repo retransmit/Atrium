@@ -222,10 +222,15 @@ class UpcomingPostersWidget : GlanceAppWidget() {
     val MIN_TILE = 56.dp
   }
 
-  /** What a screen reader says for a poster: the title, plus the album or episode name. */
+  /**
+   * What a screen reader says for a poster: the title, the tag (episode range, Movie or album
+   * type) and the album or episode name, so a poster holding several episodes says so.
+   */
   private fun posterLabel(row: UpcomingRow): String =
-      if (row.subtitle.isBlank() || row.subtitle == row.title) row.title
-      else "${row.title}, ${row.subtitle}"
+      listOf(row.title, row.tag, row.subtitle)
+          .filter { it.isNotBlank() }
+          .distinct()
+          .joinToString(", ")
 
   /** A poster as wide as its tile, cropped to [height]. */
   @Composable
