@@ -138,6 +138,7 @@ class ConnectionResolver {
           return restored.useLocal ? local : external;
         }
 
+        final int revisionBefore = ClientCertificateTrust.revision;
         final bool reachable = await _probe(
           local,
           allowSelfSignedCerts: instance.allowSelfSignedCerts,
@@ -146,8 +147,10 @@ class ConnectionResolver {
         // The probe builds its connection lazily; if the certificate changed
         // meanwhile, the verdict was made with a different one. Use it for
         // this call but don't keep it.
+        // The revision catches a change that ends on the same certificate.
         if (instance.useClientCertificate &&
-            !key.endsWith('cert:${ClientCertificateTrust.fingerprint}')) {
+            (ClientCertificateTrust.revision != revisionBefore ||
+                !key.endsWith('cert:${ClientCertificateTrust.fingerprint}'))) {
           return reachable ? local : external;
         }
         final _CacheEntry entry = _CacheEntry(

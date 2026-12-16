@@ -54,8 +54,7 @@ void configureTlsAdapter(
   // dart:io follows redirects on the same connection, so a redirect to
   // another host would carry the certificate there. Follow them here
   // instead, and only within the same host.
-  if (presentClientCertificate && dio.options.followRedirects) {
-    dio.options.followRedirects = false;
+  if (presentClientCertificate) {
     dio.interceptors.add(SameHostRedirectInterceptor(dio));
   }
 }
@@ -69,6 +68,20 @@ class SameHostRedirectInterceptor extends Interceptor {
 
   static const int maxRedirects = 5;
   static const String _hopsKey = 'atrium.redirectHops';
+  static const String _followKey = 'atrium.followSameHost';
+
+  // Requests that want redirects followed get them followed here, not by
+  // dart:io. A request that turned redirects off keeps the 3xx: it handles
+  // redirects itself.
+  @override
+  void onRequest(RequestOptions options, RequestInterceptorHandler handler) {
+    if (options.followRedirects) {
+      options
+        ..followRedirects = false
+        ..extra[_followKey] = true;
+    }
+    handler.next(options);
+  }
 
   // Callers that accept every status (sign-in, health checks) get the
   // redirect as a normal response, so it is followed here too.
@@ -77,7 +90,9 @@ class SameHostRedirectInterceptor extends Interceptor {
     Response<dynamic> response,
     ResponseInterceptorHandler handler,
   ) async {
-    if (!_isRedirect(response)) return handler.next(response);
+    if (!_wantsFollow(response.requestOptions) || !_isRedirect(response)) {
+      return handler.next(response);
+    }
     final Object outcome = await _follow(response.requestOptions, response);
     if (outcome is Response<dynamic>) return handler.resolve(outcome);
     handler.reject(outcome as DioException);
@@ -89,11 +104,18 @@ class SameHostRedirectInterceptor extends Interceptor {
     ErrorInterceptorHandler handler,
   ) async {
     final Response<dynamic>? response = err.response;
-    if (response == null || !_isRedirect(response)) return handler.next(err);
+    if (response == null ||
+        !_wantsFollow(err.requestOptions) ||
+        !_isRedirect(response)) {
+      return handler.next(err);
+    }
     final Object outcome = await _follow(err.requestOptions, response);
     if (outcome is Response<dynamic>) return handler.resolve(outcome);
     handler.reject(outcome as DioException);
   }
+
+  static bool _wantsFollow(RequestOptions options) =>
+      options.extra[_followKey] == true;
 
   static bool _isRedirect(Response<dynamic> response) {
     final int status = response.statusCode ?? 0;
@@ -118,7 +140,9 @@ class SameHostRedirectInterceptor extends Interceptor {
       final int status = response.statusCode ?? 0;
       final List<String> locations =
           response.headers['location'] ?? const <String>[];
-      if (locations.length != 1) {
+      // dart:io folds repeated headers into one "a, b" value; a real
+      // Location never contains whitespace.
+      if (locations.length != 1 || locations.single.contains(RegExp(r'\s'))) {
         return fail('Redirect with more than one Location header');
       }
       final Uri target;

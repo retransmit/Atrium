@@ -320,6 +320,33 @@ void main() {
 
     expect(probes, 2, reason: 'the first verdict was made with b, not a');
   });
+  test('a certificate imported and removed mid-probe is not saved', () async {
+    int probes = 0;
+    ClientCertificateTrust.set(null);
+    final ConnectionResolver resolver = ConnectionResolver(
+      connectivity: Connectivity(),
+      probeClientFactory: (bool _, bool __) {
+        probes++;
+        if (probes == 1) {
+          ClientCertificateTrust.set(_cert());
+          ClientCertificateTrust.set(null);
+        }
+        return Dio()..httpClientAdapter = _Reachable();
+      },
+    );
+    addTearDown(resolver.dispose);
+    final Instance auto = instance(useClientCertificate: true).copyWith(
+      localUrl: 'https://sonarr.lan',
+      externalUrl: 'https://sonarr.example.com',
+      urlMode: UrlMode.auto,
+    );
+
+    await resolver.resolve(auto);
+    await resolver.resolve(auto);
+
+    expect(probes, 2, reason: 'the certificate changed during the first probe');
+  });
+
   test('two Location headers fail instead of hanging', () async {
     final Dio dio = Dio(BaseOptions(baseUrl: 'https://example.test/'))
       ..httpClientAdapter = _TwoLocations()
@@ -364,6 +391,15 @@ void main() {
             r.response
               ..statusCode = 302
               ..headers.set('location', 'https://[bad');
+          case '/folded':
+            r.response
+              ..statusCode = 302
+              ..headers.add('location', '/after')
+              ..headers.add('location', '/other');
+          case '/away':
+            r.response
+              ..statusCode = 302
+              ..headers.set('location', 'https://example.net/p.jpg');
           case '/moved':
             r.response
               ..statusCode = 302
@@ -420,6 +456,25 @@ void main() {
         options: Options(validateStatus: (int? s) => s != null),
       );
       expect(r.data, 'GET 0');
+    });
+
+    test('two Location values folded into one fail', () async {
+      await expectLater(
+        dio.get<String>('folded').timeout(const Duration(seconds: 5)),
+        throwsA(isA<DioException>()),
+      );
+    });
+
+    test('a caller that turns redirects off gets the redirect back', () async {
+      final Options own = Options(
+        followRedirects: false,
+        validateStatus: (int? s) => s != null && s < 400,
+      );
+      final Response<String> same = await dio.get<String>('moved', options: own);
+      expect(same.statusCode, 302);
+      final Response<String> away = await dio.get<String>('away', options: own);
+      expect(away.statusCode, 302);
+      expect(away.headers.value('location'), 'https://example.net/p.jpg');
     });
 
     test('a broken Location fails instead of hanging', () async {
