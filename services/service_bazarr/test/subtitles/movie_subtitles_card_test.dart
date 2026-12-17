@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:service_bazarr/src/models/bazarr_models.dart';
 import 'package:service_bazarr/src/subtitles/bazarr_subtitles_bridge.dart';
 import 'package:service_bazarr/src/subtitles/ui/movie_subtitles_card.dart';
+import 'package:service_bazarr/src/subtitles/ui/picker_sheet.dart';
 import 'package:service_bazarr/src/subtitles/ui/subtitle_sheet.dart';
 import 'package:service_bazarr/src/subtitles/ui/subtitles_section.dart';
 import 'package:service_bazarr/src/subtitles/ui/upload_subtitle_sheet.dart';
@@ -162,6 +163,7 @@ void main() {
       String version = '1.6.2',
       BazarrMovie movie = movieFixture,
       Future<List<BazarrLanguageProfile>> Function()? profiles,
+      Future<List<BazarrLanguage>> Function()? languages,
     }) async {
       await pumpPage(
         tester,
@@ -172,6 +174,7 @@ void main() {
           version: version,
           movie: () => movie,
           profiles: profiles,
+          languages: languages,
         ),
       );
       await tester.pumpAndSettle();
@@ -413,6 +416,72 @@ void main() {
         findsOneWidget,
       );
       expect(find.text('None'), findsNothing);
+    });
+
+    testWidgets('the profile picker loads again after a failure',
+        (WidgetTester tester) async {
+      bool down = true;
+      await showExpanded(
+        tester,
+        profiles: () async {
+          if (down) throw StateError('offline');
+          return profilesFixture;
+        },
+      );
+      expect(find.text('Unavailable'), findsOneWidget);
+      down = false;
+      await tester.tap(find.bySemanticsLabel('Language profile: Unavailable'));
+      await tester.pumpAndSettle();
+      expect(find.text("Couldn't load the profiles"), findsNothing);
+      expect(find.text('EN + DE HI'), findsOneWidget);
+    });
+
+    testWidgets('translate loads the languages again after a failure',
+        (WidgetTester tester) async {
+      bool down = true;
+      await showExpanded(
+        tester,
+        movie: movieFixture.copyWith(subtitles: <BazarrSubtitle>[germanFile]),
+        languages: () async {
+          if (down) throw StateError('offline');
+          return const <BazarrLanguage>[
+            ...languagesFixture,
+            BazarrLanguage(
+              name: 'Spanish',
+              code2: 'es',
+              code3: 'spa',
+              enabled: true,
+            ),
+          ];
+        },
+      );
+      Future<void> openTranslate() async {
+        await tester.tap(find.byTooltip('German subtitle actions'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Translate…'));
+        await tester.pumpAndSettle();
+      }
+
+      final Finder inSheet = find.byType(PickerSheet<String>);
+      await openTranslate();
+      expect(
+        find.descendant(of: inSheet, matching: find.text('French')),
+        findsOneWidget,
+        reason: 'the missing language comes from the movie, not the list',
+      );
+      expect(
+        find.descendant(of: inSheet, matching: find.text('Spanish')),
+        findsNothing,
+      );
+      Navigator.of(tester.element(inSheet)).pop();
+      await tester.pumpAndSettle();
+
+      down = false;
+      await openTranslate();
+      expect(
+        find.descendant(of: inSheet, matching: find.text('Spanish')),
+        findsOneWidget,
+      );
     });
 
     testWidgets('the profile picker sets a profile',

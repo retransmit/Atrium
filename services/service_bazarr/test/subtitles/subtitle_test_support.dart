@@ -226,6 +226,7 @@ List<Override> subtitleOverrides({
   FutureOr<BazarrSeries?> Function()? series,
   FutureOr<List<BazarrEpisode>> Function()? episodes,
   FutureOr<List<BazarrLanguageProfile>> Function()? profiles,
+  FutureOr<List<BazarrLanguage>> Function()? languages,
 }) =>
     <Override>[
       activeInstancesProvider.overrideWithValue(
@@ -249,7 +250,7 @@ List<Override> subtitleOverrides({
         (Ref ref, Instance _) async => (profiles ?? () => profilesFixture)(),
       ),
       bazarrLanguagesProvider.overrideWith(
-        (Ref ref, Instance _) async => languagesFixture,
+        (Ref ref, Instance _) async => (languages ?? () => languagesFixture)(),
       ),
       if (overrideItems) ...<Override>[
         bazarrMovieItemProvider.overrideWith(

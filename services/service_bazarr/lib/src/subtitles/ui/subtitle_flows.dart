@@ -130,6 +130,7 @@ Future<void> _openTranslate(
   SubtitleRow row,
 ) async {
   List<PickerOption<String>> options = const <PickerOption<String>>[];
+  reloadFailedBazarrLists(actions.container, actions.bazarr);
   final String? code2 = await showSubtitleSheet<String>(
     context,
     builder: (BuildContext _) => Consumer(
@@ -146,9 +147,13 @@ Future<void> _openTranslate(
           title: 'Translate ${row.name}',
           options: options,
           loading: !languages.hasValue && !languages.hasError,
-          emptyTitle: 'No other languages',
-          emptyMessage: "Enable more languages in Bazarr's settings to "
-              'translate into them.',
+          emptyTitle: languages.hasValue
+              ? 'No other languages'
+              : "Couldn't load the languages",
+          emptyMessage: languages.hasValue
+              ? "Enable more languages in Bazarr's settings to "
+                  'translate into them.'
+              : "Bazarr didn't answer. Close this and try again.",
         );
       },
     ),
@@ -216,6 +221,7 @@ Future<void> openLanguageProfilePicker(
   required int? current,
 }) async {
   List<BazarrLanguageProfile>? loaded;
+  reloadFailedBazarrLists(actions.container, actions.bazarr);
   final int? value = await showSubtitleSheet<int>(
     context,
     builder: (BuildContext _) => Consumer(
@@ -257,6 +263,7 @@ Future<void> openUploadSubtitle(
   SubtitleActions actions,
   SubtitleSubject subject,
 ) async {
+  reloadFailedBazarrLists(actions.container, actions.bazarr);
   final String? language = await showUploadSubtitleSheet(
     context,
     title: subject.title,

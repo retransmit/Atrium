@@ -236,8 +236,11 @@ final bazarrLogsProvider =
 });
 
 /// All subtitle languages with enabled flags (Settings > Languages).
+///
+/// Kept once loaded; a failed load is dropped when nothing shows it any
+/// more, so the next screen or sheet tries again.
 final bazarrLanguagesProvider =
-    FutureProvider.family<List<BazarrLanguage>, Instance>((
+    FutureProvider.autoDispose.family<List<BazarrLanguage>, Instance>((
   Ref ref,
   Instance instance,
 ) async {
@@ -247,6 +250,7 @@ final bazarrLanguagesProvider =
     (BazarrLanguage a, BazarrLanguage b) =>
         a.name.toLowerCase().compareTo(b.name.toLowerCase()),
   );
+  if (ref.mounted) ref.keepAlive();
   return list;
 });
 
@@ -262,11 +266,29 @@ final bazarrSettingsProvider =
 });
 
 /// Language profiles (Settings > Language Profiles).
+///
+/// Kept once loaded; a failed load is dropped when nothing shows it any
+/// more, so the next screen or sheet tries again.
 final bazarrProfilesProvider =
-    FutureProvider.family<List<BazarrLanguageProfile>, Instance>((
+    FutureProvider.autoDispose.family<List<BazarrLanguageProfile>, Instance>((
   Ref ref,
   Instance instance,
 ) async {
   final BazarrApi api = await ref.watch(bazarrApiProvider(instance).future);
-  return api.getProfiles();
+  final List<BazarrLanguageProfile> profiles = await api.getProfiles();
+  if (ref.mounted) ref.keepAlive();
+  return profiles;
 });
+
+/// Loads [bazarr]'s language profiles and languages again if their last
+/// load failed. A sheet that needs them calls this as it opens: the page
+/// behind it may still be showing the failure, which keeps it from being
+/// dropped.
+void reloadFailedBazarrLists(ProviderContainer container, Instance bazarr) {
+  if (container.read(bazarrProfilesProvider(bazarr)).hasError) {
+    container.invalidate(bazarrProfilesProvider(bazarr));
+  }
+  if (container.read(bazarrLanguagesProvider(bazarr)).hasError) {
+    container.invalidate(bazarrLanguagesProvider(bazarr));
+  }
+}
