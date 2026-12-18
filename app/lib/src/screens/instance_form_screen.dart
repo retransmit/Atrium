@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart';
 import 'package:go_router/go_router.dart';
+import 'package:service_bazarr/service_bazarr.dart';
 import 'package:service_plex/service_plex.dart';
 import 'package:service_seerr/service_seerr.dart';
 import 'package:service_speedtest_tracker/service_speedtest_tracker.dart';
@@ -201,7 +202,24 @@ class _InstanceFormScreenState extends ConsumerState<InstanceFormScreen> {
         useClientCertificate: _useClientCertificate,
         pollingIntervalSeconds: int.tryParse(_pollingInterval.text.trim()) ?? 5,
         customHeaders: _customHeaders,
+        links: _savedLinks(),
       );
+
+  /// Not edited by the form either: a Bazarr's links are written by its
+  /// Connected instances section the moment they are picked. Read from the
+  /// saved instance at save time, so saving the form never undoes a pick made
+  /// while it was open. Switching the service kind drops them.
+  Map<String, String> _savedLinks() {
+    final String? id = widget.instanceId;
+    if (id == null) {
+      return const <String, String>{};
+    }
+    final Instance? saved = ref.read(instanceByIdProvider(id));
+    if (saved == null || saved.kind != _kind) {
+      return const <String, String>{};
+    }
+    return saved.links;
+  }
 
   void _clearConnectionTest(String _) {
     setState(() {
@@ -964,6 +982,24 @@ class _InstanceFormScreenState extends ConsumerState<InstanceFormScreen> {
                 ],
               ],
             ),
+            // Links are picked against the saved Bazarr, so the card shows
+            // only when editing one (not a saved Radarr switched to Bazarr,
+            // whose section would render empty).
+            if (_isEdit &&
+                _kind == ServiceKind.bazarr &&
+                ref.watch(instanceByIdProvider(widget.instanceId!))?.kind ==
+                    ServiceKind.bazarr) ...<Widget>[
+              const SizedBox(height: Insets.lg),
+              _FormSectionCard(
+                title: 'Connected instances',
+                icon: Icons.hub_outlined,
+                subtitle: 'Configure the Radarr and Sonarr instances Bazarr '
+                    'is connected to.',
+                children: <Widget>[
+                  BazarrConnectedAppsSection(bazarrId: widget.instanceId!),
+                ],
+              ),
+            ],
             const SizedBox(height: Insets.xl),
 
             // Save / Submit Button
