@@ -68,7 +68,8 @@ class ProxyController extends Notifier<ProxySettings?> {
       final HttpClientRequest request =
           await client.getUrl(url).timeout(timeout);
       final HttpClientResponse response = await request.close().timeout(timeout);
-      await response.drain<void>();
+      // The status is all the test needs. Closing the client below drops
+      // the body, so a body that stalls can't hold the screen.
       final int status = response.statusCode;
       if (status == HttpStatus.proxyAuthenticationRequired) {
         return _refused;
@@ -110,4 +111,16 @@ Future<void> applySavedProxy(ProxyStore store) async {
   } on Object {
     ProxyRouting.markUnavailable();
   }
+}
+
+/// Records which instances' external URLs go through the proxy, and calls
+/// [onChanged] when that changes, so the caller can rebuild clients: dart:io
+/// would otherwise reuse an idle connection made under the old routing.
+void syncProxyRoutes(
+  Iterable<Instance> instances, {
+  required void Function() onChanged,
+}) {
+  final int before = ProxyRouting.revision;
+  ProxyRouting.updateRoutes(instances);
+  if (ProxyRouting.revision != before) onChanged();
 }

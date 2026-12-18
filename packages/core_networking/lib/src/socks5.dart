@@ -60,16 +60,25 @@ Future<Socket> socks5Connect({
     // SecureSocket.secure takes over the connection underneath the stream
     // the handshake read from. The server sends nothing before the TLS
     // ClientHello, so no tunnel bytes are waiting in the reader.
+    // Once TLS starts it owns the connection, so destroying [socket] no
+    // longer closes it: a handshake that finishes after the timeout is
+    // closed when it does.
+    final Future<SecureSocket> securing = SecureSocket.secure(
+      socket,
+      host: host,
+      context: context,
+      onBadCertificate: onBadCertificate,
+    );
     final SecureSocket tls;
     try {
-      tls = await SecureSocket.secure(
-        socket,
-        host: host,
-        context: context,
-        onBadCertificate: onBadCertificate,
-      ).timeout(timeout);
+      tls = await securing.timeout(timeout);
     } on TimeoutException {
-      socket.destroy();
+      unawaited(
+        securing.then(
+          (SecureSocket late) => late.destroy(),
+          onError: (Object _) {},
+        ),
+      );
       throw const Socks5Exception('TLS did not finish in time');
     } on Object {
       socket.destroy();

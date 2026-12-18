@@ -13,6 +13,7 @@ import 'src/home_widget/home_widget_sync.dart';
 import 'src/custom_theme_providers.dart';
 import 'src/launcher_shortcuts/launcher_shortcuts_publisher.dart';
 import 'src/preferences.dart';
+import 'src/proxy.dart';
 import 'src/router.dart';
 import 'src/share_intake/torrent_share_listener.dart';
 
@@ -32,7 +33,7 @@ class AtriumApp extends ConsumerWidget {
     // Mirror the active profile's global headers into the networking layer
     // so every instance request carries them. Writes are guarded by a map
     // compare so redundant profile refreshes don't churn the Dio providers.
-    void syncGlobalHeaders(Profile? profile) {
+    void syncGlobalHeaders(Profile? profile, {bool initial = false}) {
       final Map<String, String> next =
           profile?.globalHeaders ?? const <String, String>{};
       if (!mapEquals(ref.read(globalHeadersProvider), next)) {
@@ -52,8 +53,13 @@ class AtriumApp extends ConsumerWidget {
       ClientCertificateTrust.updateHosts(
         profile?.instances ?? const <Instance>[],
       );
-      ProxyRouting.updateRoutes(
+      syncProxyRoutes(
         profile?.instances ?? const <Instance>[],
+        // At start no client is built yet, and a provider can't change
+        // while this widget builds.
+        onChanged: initial
+            ? () {}
+            : () => ref.read(proxyRevisionProvider.notifier).state++,
       );
     }
 
@@ -63,7 +69,7 @@ class AtriumApp extends ConsumerWidget {
     );
     // One-time initial set so headers apply on cold start, not only when the
     // profile changes after this widget is built.
-    syncGlobalHeaders(ref.read(activeProfileProvider));
+    syncGlobalHeaders(ref.read(activeProfileProvider), initial: true);
 
     // Keeps the long-press shortcuts on Atrium's launcher icon in step with
     // the active profile's services.

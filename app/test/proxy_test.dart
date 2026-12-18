@@ -159,6 +159,56 @@ void main() {
     });
   });
 
+  group('routing changes', () {
+    test('rebuilds clients only when the routed addresses change', () {
+      ProxyRouting.set(_socks);
+      int rebuilds = 0;
+      syncProxyRoutes(const <Instance>[_opted], onChanged: () => rebuilds++);
+      expect(rebuilds, 1);
+      syncProxyRoutes(const <Instance>[_opted], onChanged: () => rebuilds++);
+      expect(rebuilds, 1, reason: 'same routes');
+      syncProxyRoutes(
+        <Instance>[_opted.copyWith(useProxy: false)],
+        onChanged: () => rebuilds++,
+      );
+      expect(rebuilds, 2);
+    });
+  });
+
+  test('a response whose body stalls still gives a result in time',
+      () async {
+    final ServerSocket proxy =
+        await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+    addTearDown(proxy.close);
+    final List<Socket> held = <Socket>[];
+    proxy.listen((Socket s) async {
+      held.add(s);
+      await s.first;
+      // Headers promise a body that never comes.
+      s.write('HTTP/1.1 200 OK\r\nContent-Length: 1000\r\n\r\n');
+    });
+    addTearDown(() {
+      for (final Socket s in held) {
+        s.destroy();
+      }
+    });
+    final ProviderContainer c = container();
+    await c.read(proxySettingsProvider.notifier).save(
+          ProxySettings(
+            type: ProxyType.http,
+            host: '127.0.0.1',
+            port: proxy.port,
+          ),
+        );
+    ProxyRouting.updateRoutes(const <Instance>[_opted]);
+
+    final String result = await c
+        .read(proxySettingsProvider.notifier)
+        .test(const <Instance>[_opted], timeout: const Duration(seconds: 1))
+        .timeout(const Duration(seconds: 5));
+    expect(result, 'Reached Sonarr through the proxy');
+  });
+
   group('background job', () {
     test('loads the saved proxy and the routed addresses', () async {
       await ProxyStore(AtriumSecureStorage()).save(_socks);

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'proxy_settings.dart';
@@ -76,7 +77,17 @@ void installProxyRouting(
             },
           );
           // dart:io cancels on its connection timeout or a forced close;
-          // the tunnel must not outlive that.
+          // the tunnel must not outlive that. Once TLS has started,
+          // destroying the first socket does nothing, so a tunnel that
+          // completes after the cancel is closed then.
+          unawaited(
+            tunnel.then(
+              (Socket s) {
+                if (cancelled) s.destroy();
+              },
+              onError: (Object _) {},
+            ),
+          );
           return ConnectionTask.fromSocket(tunnel, () {
             cancelled = true;
             opened?.destroy();

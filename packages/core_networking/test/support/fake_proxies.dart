@@ -50,6 +50,13 @@ class FakeSocks5Proxy {
   Socks5Behaviour behaviour = Socks5Behaviour.serve;
   int replyCode = 0x04;
 
+  /// How long to wait after a successful CONNECT reply before connecting to
+  /// the target. Whatever the client sends meanwhile is held, then passed on.
+  Duration upstreamDelay = Duration.zero;
+
+  /// Completes when a client that got a tunnel hangs up.
+  final Completer<void> tunnelClosed = Completer<void>();
+
   /// When set, the proxy requires username/password (method 0x02).
   String? requireUsername;
   String? requirePassword;
@@ -126,10 +133,16 @@ class FakeSocks5Proxy {
         await client.flush();
         return;
       }
-      final Socket upstream =
-          await Socket.connect(InternetAddress.loopbackIPv4, targetPort);
       // Reply with a domain-name bound address, to exercise that path.
       client.add(<int>[0x05, 0x00, 0x00, 0x03, 4, ...ascii.encode('bind'), 0, 1]);
+      input.onDone = () {
+        if (!tunnelClosed.isCompleted) tunnelClosed.complete();
+      };
+      if (upstreamDelay > Duration.zero) {
+        await Future<void>.delayed(upstreamDelay);
+      }
+      final Socket upstream =
+          await Socket.connect(InternetAddress.loopbackIPv4, targetPort);
       input.pipeTo(upstream);
       upstream.listen(client.add, onDone: client.destroy, onError: (_) {});
     } on Object {
@@ -232,6 +245,7 @@ class _Bytes {
         _done = true;
         _wake();
         _pipe?.destroy();
+        onDone?.call();
       },
       onError: (_) {},
     );
@@ -242,6 +256,7 @@ class _Bytes {
   Completer<void>? _waiter;
   bool _done = false;
   Socket? _pipe;
+  void Function()? onDone;
 
   void _wake() {
     final Completer<void>? w = _waiter;

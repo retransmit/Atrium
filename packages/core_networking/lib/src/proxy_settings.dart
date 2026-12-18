@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -120,7 +121,6 @@ abstract final class ProxyRouting {
   static bool _unavailable = false;
   static int _revision = 0;
   static Map<String, String> _routes = const <String, String>{};
-  static Map<String, String?> _testing = const <String, String?>{};
 
   /// The proxy settings, or null when no proxy is set.
   static ProxySettings? get current => _current;
@@ -150,40 +150,48 @@ abstract final class ProxyRouting {
   }
 
   /// Records the external URL addresses of instances that opted in. Local
-  /// URLs always connect directly, so they are never added.
+  /// URLs always connect directly, so they are never added. A change bumps
+  /// [revision]: dart:io reuses an idle connection to the same address
+  /// without asking whether to proxy it, so clients must be rebuilt.
   static void updateRoutes(Iterable<Instance> instances) {
     final Map<String, String> routes = <String, String>{};
     for (final Instance instance in instances) {
       final String? origin = _routeOf(instance);
       if (origin != null) routes[instance.id] = origin;
     }
+    if (!_sameRoutes(_routes, routes)) _revision++;
     _routes = routes;
   }
+
+  static bool _sameRoutes(Map<String, String> a, Map<String, String> b) =>
+      a.length == b.length &&
+      a.entries.every((MapEntry<String, String> e) => b[e.key] == e.value);
+
+  static final Object _testingKey = Object();
 
   /// Runs [body] with [candidate]'s routing as given rather than as saved,
   /// so a connection test on an edit form follows the form's own "Use
   /// proxy" switch and external URL.
+  ///
+  /// The override lives in [body]'s zone, so only the test's own requests
+  /// see it: the app's other requests keep the saved routing meanwhile, and
+  /// nothing is left behind when overlapping tests finish.
   static Future<T> whileTesting<T>(
     Instance candidate,
     Future<T> Function() body,
-  ) async {
-    // Only this candidate's entry is set and put back, so overlapping tests
-    // of other instances keep theirs.
-    final String id = candidate.id;
-    final bool had = _testing.containsKey(id);
-    final String? previous = _testing[id];
-    _testing = <String, String?>{..._testing, id: _routeOf(candidate)};
-    try {
-      return await body();
-    } finally {
-      final Map<String, String?> next = <String, String?>{..._testing};
-      if (had) {
-        next[id] = previous;
-      } else {
-        next.remove(id);
-      }
-      _testing = next;
-    }
+  ) {
+    final Map<String, String?> outer =
+        (Zone.current[_testingKey] as Map<String, String?>?) ??
+            const <String, String?>{};
+    return runZoned(
+      body,
+      zoneValues: <Object, Object>{
+        _testingKey: <String, String?>{
+          ...outer,
+          candidate.id: _routeOf(candidate),
+        },
+      },
+    );
   }
 
   /// Whether a connection to [target] goes through the proxy.
@@ -191,12 +199,13 @@ abstract final class ProxyRouting {
     if (_current == null && !_unavailable) return false;
     final String? origin = urlOrigin(target.toString());
     if (origin == null) return false;
-    for (final MapEntry<String, String?> e in _testing.entries) {
-      if (e.value == origin) return true;
-    }
+    final Map<String, String?> testing =
+        (Zone.current[_testingKey] as Map<String, String?>?) ??
+            const <String, String?>{};
+    if (testing.values.contains(origin)) return true;
     return _routes.entries.any(
       (MapEntry<String, String> e) =>
-          e.value == origin && !_testing.containsKey(e.key),
+          e.value == origin && !testing.containsKey(e.key),
     );
   }
 
@@ -208,7 +217,6 @@ abstract final class ProxyRouting {
     _current = null;
     _unavailable = false;
     _routes = const <String, String>{};
-    _testing = const <String, String?>{};
   }
 }
 
