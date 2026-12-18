@@ -77,12 +77,20 @@ class _MoviesTabState extends ConsumerState<MoviesTab>
   }
 
   /// Applies the typed query after a short pause, so a fast typist doesn't
-  /// filter the whole library on every keystroke. Clearing applies at once.
+  /// filter the whole library on every keystroke. Starting and clearing a
+  /// search apply at once.
   void _setSearchQuery(String value) {
     _searchDebounce?.cancel();
     _searchDebounce = null;
     if (value.isEmpty) {
       ref.read(radarrSearchQueryProvider(widget.instance).notifier).state = '';
+      return;
+    }
+    // The first character applies at once, so Back sees an active search
+    // and clears it instead of leaving.
+    if (ref.read(radarrSearchQueryProvider(widget.instance)).isEmpty) {
+      ref.read(radarrSearchQueryProvider(widget.instance).notifier).state =
+          value;
       return;
     }
     _searchDebounce = Timer(_searchDebounceDelay, () {
@@ -190,11 +198,13 @@ class _MoviesTabState extends ConsumerState<MoviesTab>
                   backgroundColor: theme.colorScheme.primaryContainer,
                   foregroundColor: theme.colorScheme.onPrimaryContainer,
                   onPressed: () {
+                    // The field, not the query: that one lags while typing.
+                    final String typed = _searchController.text.trim();
                     Navigator.of(context, rootNavigator: true).push(
                       FadePageRoute<void>(
                         builder: (BuildContext context) => AddMovieScreen(
                           instance: widget.instance,
-                          initialQuery: query.isNotEmpty ? query : null,
+                          initialQuery: typed.isNotEmpty ? typed : null,
                         ),
                       ),
                     );

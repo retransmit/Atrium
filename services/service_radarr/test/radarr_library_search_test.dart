@@ -1,7 +1,9 @@
 import 'package:core_models/core_models.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:service_radarr/service_radarr.dart';
+import 'package:service_radarr/src/home/movies_tab.dart';
 
 void main() {
   const instance = Instance(
@@ -75,5 +77,60 @@ void main() {
     container.read(radarrSearchQueryProvider(instance).notifier).state = 'dune';
     container.read(radarrFilteredMoviesProvider(instance));
     expect(container.exists(radarrSearchIndexProvider(instance)), isTrue);
+  });
+
+  group('typing in the library search', () {
+    Future<ProviderContainer> pumpTab(WidgetTester tester) async {
+      final container = ProviderContainer(
+        overrides: [
+          radarrMoviesProvider(instance).overrideWith((ref) async => []),
+          radarrLookupMovieProvider((instance, 'Du')).overrideWith((ref) => []),
+          radarrLookupMovieProvider((instance, 'Dune')).overrideWith((ref) => []),
+        ],
+      );
+      addTearDown(container.dispose);
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: const MaterialApp(home: MoviesTab(instance: instance)),
+        ),
+      );
+      await tester.pumpAndSettle();
+      return container;
+    }
+
+    testWidgets('the first character filters at once, the rest after a pause',
+        (WidgetTester tester) async {
+      final container = await pumpTab(tester);
+      String query() => container.read(radarrSearchQueryProvider(instance));
+
+      await tester.enterText(find.byType(SearchBar), 'D');
+      expect(query(), 'D');
+
+      await tester.enterText(find.byType(SearchBar), 'Du');
+      expect(query(), 'D');
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(query(), 'Du');
+    });
+
+    testWidgets('Add Movie opens with what was just typed',
+        (WidgetTester tester) async {
+      await pumpTab(tester);
+      await tester.enterText(find.byType(SearchBar), 'Du');
+      await tester.pump(const Duration(milliseconds: 200));
+
+      await tester.enterText(find.byType(SearchBar), 'Dune');
+      await tester.tap(find.widgetWithText(FloatingActionButton, 'Add Movie'));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(AddMovieScreen), findsOneWidget);
+      final SearchBar field = tester.widget<SearchBar>(
+        find.descendant(
+          of: find.byType(AddMovieScreen),
+          matching: find.byType(SearchBar),
+        ),
+      );
+      expect(field.controller?.text, 'Dune');
+    });
   });
 }
