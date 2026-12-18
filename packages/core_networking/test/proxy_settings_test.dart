@@ -61,6 +61,42 @@ void main() {
     });
   });
 
+  group('credentialsProblem', () {
+    ProxySettings http(String user, String pass) => ProxySettings(
+          type: ProxyType.http,
+          host: '127.0.0.1',
+          port: 3128,
+          username: user,
+          password: pass,
+        );
+
+    test('no credentials or plain ones are fine', () {
+      expect(_socks.credentialsProblem, isNull);
+      expect(http('me', 'p@ss:word').credentialsProblem, isNull);
+    });
+
+    test('rejects what the HTTP proxy string cannot carry', () {
+      expect(http('m:e', 'x').credentialsProblem, "The username can't contain : or ;");
+      expect(http('me', '').credentialsProblem, 'Enter the password');
+      expect(http('me', 'a;b').credentialsProblem, "The password can't contain ;");
+      expect(
+        http('me', ' x').credentialsProblem,
+        "The username and password can't start or end with a space",
+      );
+    });
+
+    test('SOCKS5 limits each to 255 bytes', () {
+      final ProxySettings long = ProxySettings(
+        type: ProxyType.socks5,
+        host: '127.0.0.1',
+        port: 48115,
+        username: 'u' * 256,
+        password: 'p',
+      );
+      expect(long.credentialsProblem, isNotNull);
+    });
+  });
+
   group('ProxyStore', () {
     late ProxyStore store;
 

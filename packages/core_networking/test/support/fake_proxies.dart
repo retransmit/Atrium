@@ -187,8 +187,8 @@ class FakeHttpProxy {
           'Proxy-Authenticate: Basic realm="proxy"\r\n'
           'Content-Length: 0\r\nConnection: close\r\n\r\n',
         ),);
-        await client.flush();
-        client.destroy();
+        // Close, not destroy, so the client reads the whole 407.
+        await client.close();
         return;
       }
       final Socket upstream =

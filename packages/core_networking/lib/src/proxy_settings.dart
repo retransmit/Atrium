@@ -45,6 +45,31 @@ class ProxySettings {
   /// Whether the proxy asks for a username and password.
   bool get hasCredentials => (username ?? '').isNotEmpty;
 
+  /// Why these credentials can't be used, or null when they can.
+  ///
+  /// An HTTP proxy's credentials travel in dart:io's "PROXY user:pass@host"
+  /// string, which splits on ';' and ':' and rejects an empty password.
+  /// SOCKS5 takes up to 255 bytes each.
+  String? get credentialsProblem {
+    if (!hasCredentials) return null;
+    final String user = username!;
+    final String pass = password ?? '';
+    if (type == ProxyType.http) {
+      if (user.contains(':') || user.contains(';')) {
+        return "The username can't contain : or ;";
+      }
+      if (pass.isEmpty) return 'Enter the password';
+      if (pass.contains(';')) return "The password can't contain ;";
+      if (user.trim() != user || pass.trim() != pass) {
+        return "The username and password can't start or end with a space";
+      }
+    } else if (utf8.encode(user).length > 255 ||
+        utf8.encode(pass).length > 255) {
+      return 'The username and password must be under 256 bytes each';
+    }
+    return null;
+  }
+
   Map<String, dynamic> toJson() => <String, dynamic>{
         'type': type.name,
         'host': host,
