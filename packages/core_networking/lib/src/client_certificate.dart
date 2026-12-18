@@ -7,6 +7,8 @@ import 'package:core_storage/core_storage.dart';
 import 'package:crypto/crypto.dart';
 import 'package:meta/meta.dart';
 
+import 'origin.dart';
+
 /// Why an imported client certificate could not be used.
 enum ClientCertificateError {
   /// The file was empty.
@@ -124,7 +126,7 @@ abstract final class ClientCertificateTrust {
         instance.localUrl,
         instance.externalUrl,
       ]) {
-        final String? origin = _origin(raw.trim());
+        final String? origin = urlOrigin(raw);
         if (origin != null) hosts.add(origin);
       }
     }
@@ -134,16 +136,8 @@ abstract final class ClientCertificateTrust {
   /// Whether a request to [url] should present the loaded certificate.
   static bool presentsTo(String url) {
     if (_current == null) return false;
-    final String? origin = _origin(url);
+    final String? origin = urlOrigin(url);
     return origin != null && _hosts.contains(origin);
-  }
-
-  // Scheme, host and port: another port or plain http on the same host can
-  // be a different service, so it does not get the certificate.
-  static String? _origin(String url) {
-    final Uri? uri = Uri.tryParse(url);
-    if (uri == null || uri.host.isEmpty) return null;
-    return '${uri.scheme.toLowerCase()}://${uri.host.toLowerCase()}:${uri.port}';
   }
 
   /// A short, stable id for the loaded certificate ('none' without one), so

@@ -15,6 +15,7 @@ export 'src/network_exception.dart';
 export 'src/network_fingerprint.dart';
 export 'src/networking_providers.dart';
 export 'src/polling.dart';
+export 'src/proxy_settings.dart';
 export 'src/rate_limit_interceptor.dart';
 export 'src/self_path.dart';
 export 'src/self_signed_cert_trust.dart';
