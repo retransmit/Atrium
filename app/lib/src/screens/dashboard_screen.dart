@@ -12,6 +12,7 @@ import 'package:go_router/go_router.dart';
 
 import '../dashboard/dashboard_board.dart';
 import '../health_providers.dart';
+import '../terminal/container_actions.dart';
 import '../terminal/docker_host_status_tile.dart';
 import '../terminal/docker_shell.dart';
 import '../terminal/terminal_hub.dart';
@@ -518,75 +519,78 @@ class _HealthAwareTile extends ConsumerWidget {
           showDragHandle: true,
           builder: (BuildContext sheetContext) {
             return SafeArea(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: <Widget>[
-                  if (instance.kind == ServiceKind.dockerHost) ...<Widget>[
-                    DockerHostStatusTile(host: instance),
-                    const Divider(),
-                  ],
-                  ListTile(
-                    leading: const Icon(Icons.open_in_new),
-                    title: const Text('Open service'),
-                    onTap: () {
-                      Navigator.pop(sheetContext);
-                      final GoRouter router = GoRouter.of(context);
-                      Navigator.of(context).pop();
-                      router.go(
-                        AtriumRoutes.servicePath(
-                          instance.kind.name,
-                          instance.id,
-                        ),
-                      );
-                    },
-                  ),
-                  if (instance.kind != ServiceKind.dockerHost &&
-                      dockerHostFor(
-                            instance,
-                            ref.read(activeInstancesProvider),
-                          ) !=
-                          null)
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    if (instance.kind == ServiceKind.dockerHost) ...<Widget>[
+                      DockerHostStatusTile(host: instance),
+                      const Divider(),
+                    ],
                     ListTile(
-                      leading: const Icon(Icons.terminal_rounded),
-                      title: const Text('Open shell in container'),
-                      subtitle: _ContainerShellSubtitle(instance: instance),
+                      leading: const Icon(Icons.open_in_new),
+                      title: const Text('Open service'),
                       onTap: () {
                         Navigator.pop(sheetContext);
-                        if (instance.dockerContainer.isEmpty) {
-                          final GoRouter router = GoRouter.of(context);
-                          Navigator.of(context).pop();
-                          router.goNamed(
-                            AtriumRoutes.editInstanceName,
-                            pathParameters: <String, String>{
-                              'instanceId': instance.id,
-                            },
-                          );
-                          return;
-                        }
-                        openServiceShell(
-                          context,
-                          ref,
-                          instance,
-                          beforeNavigate: () => Navigator.of(context).pop(),
+                        final GoRouter router = GoRouter.of(context);
+                        Navigator.of(context).pop();
+                        router.go(
+                          AtriumRoutes.servicePath(
+                            instance.kind.name,
+                            instance.id,
+                          ),
                         );
                       },
                     ),
-                  ListTile(
-                    leading: const Icon(Icons.edit),
-                    title: const Text('Edit connection settings'),
-                    onTap: () {
-                      Navigator.pop(sheetContext);
-                      final GoRouter router = GoRouter.of(context);
-                      Navigator.of(context).pop();
-                      router.goNamed(
-                        AtriumRoutes.editInstanceName,
-                        pathParameters: <String, String>{
-                          'instanceId': instance.id,
+                    if (instance.kind != ServiceKind.dockerHost &&
+                        dockerHostFor(
+                              instance,
+                              ref.read(activeInstancesProvider),
+                            ) !=
+                            null)
+                      ListTile(
+                        leading: const Icon(Icons.terminal_rounded),
+                        title: const Text('Open shell in container'),
+                        subtitle: _ContainerShellSubtitle(instance: instance),
+                        onTap: () {
+                          Navigator.pop(sheetContext);
+                          if (instance.dockerContainer.isEmpty) {
+                            final GoRouter router = GoRouter.of(context);
+                            Navigator.of(context).pop();
+                            router.goNamed(
+                              AtriumRoutes.editInstanceName,
+                              pathParameters: <String, String>{
+                                'instanceId': instance.id,
+                              },
+                            );
+                            return;
+                          }
+                          openServiceShell(
+                            context,
+                            ref,
+                            instance,
+                            beforeNavigate: () => Navigator.of(context).pop(),
+                          );
                         },
-                      );
-                    },
-                  ),
-                ],
+                      ),
+                    ContainerActions(instance: instance),
+                    ListTile(
+                      leading: const Icon(Icons.edit),
+                      title: const Text('Edit connection settings'),
+                      onTap: () {
+                        Navigator.pop(sheetContext);
+                        final GoRouter router = GoRouter.of(context);
+                        Navigator.of(context).pop();
+                        router.goNamed(
+                          AtriumRoutes.editInstanceName,
+                          pathParameters: <String, String>{
+                            'instanceId': instance.id,
+                          },
+                        );
+                      },
+                    ),
+                  ],
+                ),
               ),
             );
           },

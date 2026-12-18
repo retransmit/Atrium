@@ -22,6 +22,17 @@ String dockerExecShellCommand(String container) {
   );
 }
 
+enum DockerAction { start, stop, restart, pause, unpause }
+
+/// Runs one lifecycle action on exactly one container.
+String dockerActionCommand(DockerAction action, String container) {
+  final String name = container.trim();
+  if (name.isEmpty) {
+    throw ArgumentError.value(container, 'container', 'Must not be empty');
+  }
+  return loginShell('docker ${action.name} -- ${shellQuote(name)}');
+}
+
 /// Lists running containers, one `name<TAB>image<TAB>status` per line.
 final String dockerPsCommand =
     loginShell(r"docker ps --format '{{.Names}}\t{{.Image}}\t{{.Status}}'");

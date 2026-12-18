@@ -45,7 +45,9 @@ external URLs.
 - **Terminal.** Add your server as a Docker Host to get a Termux-style SSH
   terminal (password or private key, host keys pinned on first use). Give a
   service its container name - or pick it from `docker ps` - and long-press
-  it in the sidebar to open a shell inside that container. Every shell is a
+  it in the sidebar to open a shell inside that container, or start, stop,
+  restart, pause or unpause it. Stop, restart and pause ask for confirmation;
+  action failures are shown without opening a terminal tab. Every shell is a
   tab on the host's one SSH connection, kept alive while you use the app.
 - **Reverse-proxy friendly.** Global and per-instance custom HTTP
   headers (Authelia / Cloudflare Access style) ride every request. See

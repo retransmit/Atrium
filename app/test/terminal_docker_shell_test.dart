@@ -15,6 +15,25 @@ Instance _instance(String id, ServiceKind kind, {String hostId = ''}) =>
     );
 
 void main() {
+  test('lifecycle actions quote one container and end option parsing', () {
+    for (final DockerAction action in DockerAction.values) {
+      expect(
+        dockerActionCommand(action, ' sonarr '),
+        loginShell("docker ${action.name} -- 'sonarr'"),
+      );
+      expect(
+        dockerActionCommand(action, "-a'; echo injected"),
+        loginShell(
+          'docker ${action.name} -- ${shellQuote("-a'; echo injected")}',
+        ),
+      );
+    }
+    expect(
+      () => dockerActionCommand(DockerAction.start, '   '),
+      throwsArgumentError,
+    );
+  });
+
   test('container names are quoted so the host shell cannot split them', () {
     expect(shellQuote("it's"), r"'it'\''s'");
     final String cmd = dockerExecShellCommand("a'b; rm -rf /");

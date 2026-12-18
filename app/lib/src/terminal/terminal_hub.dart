@@ -96,7 +96,7 @@ class HostSession extends ChangeNotifier {
   /// resume.
   bool suspended = false;
 
-  /// One-off uses of the connection outside any tab (`docker ps`).
+  /// One-off uses of the connection outside any tab (Docker commands).
   int _busy = 0;
 
   SshStatus status = SshStatus.disconnected;
@@ -290,7 +290,7 @@ class HostSession extends ChangeNotifier {
   }
 
   /// Closes the connection once nothing uses it any more: every tab has
-  /// exited or been closed, and no `docker ps` is in flight.
+  /// exited or been closed, and no Docker command is in flight.
   void _closeIfIdle() {
     if (_client == null || _busy > 0) return;
     if (tabs.any((TerminalTab t) => t.isRunning || t.isStarting)) return;
@@ -398,6 +398,44 @@ class HostSession extends ChangeNotifier {
       }
       _setDockerIssue(null);
       return parseDockerPs(out);
+    } finally {
+      _busy--;
+      _closeIfIdle();
+    }
+  }
+
+  /// Runs a container action without opening a terminal tab.
+  Future<void> runDockerAction(
+    Instance host,
+    HostKeyPrompter onHostKey,
+    DockerAction action,
+    String container,
+  ) async {
+    final String command = dockerActionCommand(action, container);
+    _busy++;
+    try {
+      await connect(host, onHostKey);
+      final SSHClient? client = _client;
+      if (status != SshStatus.connected || client == null) {
+        throw StateError(error ?? 'Could not connect to ${host.name}');
+      }
+      final SSHRunResult result = await client.runWithResult(command);
+      if (result.exitCode != 0) {
+        final String stderr =
+            utf8.decode(result.stderr, allowMalformed: true).trim();
+        final String stdout =
+            utf8.decode(result.stdout, allowMalformed: true).trim();
+        final String reason = result.exitCode == null
+            ? 'Docker ${action.name} ended without an exit status; '
+                'the outcome is unknown.'
+            : dockerIssueFor(
+                result.exitCode!,
+                stderr.isEmpty ? stdout : stderr,
+              );
+        _setDockerIssue(reason);
+        throw StateError(reason);
+      }
+      _setDockerIssue(null);
     } finally {
       _busy--;
       _closeIfIdle();
