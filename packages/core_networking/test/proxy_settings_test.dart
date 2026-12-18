@@ -158,8 +158,10 @@ void main() {
     test('an empty external URL adds no route', () {
       ProxyRouting.set(_socks);
       ProxyRouting.updateRoutes(<Instance>[_instance(externalUrl: '')]);
-      expect(ProxyRouting.routes(Uri.parse('http://192.168.1.2:8989/')),
-          isFalse);
+      expect(
+        ProxyRouting.routes(Uri.parse('http://192.168.1.2:8989/')),
+        isFalse,
+      );
     });
 
     test('set bumps the revision', () {
