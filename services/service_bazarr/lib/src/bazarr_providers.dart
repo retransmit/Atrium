@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:core_models/core_models.dart';
 import 'package:core_networking/core_networking.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -100,33 +102,6 @@ final bazarrEpisodesProvider =
   return eps;
 });
 
-/// Args for the manual-search providers: an instance plus the item id
-/// (Sonarr episode id, or Radarr movie id).
-typedef BazarrSearchArgs = ({Instance instance, int id});
-
-/// Manual subtitle search results for an episode. autoDispose so leaving the
-/// search screen drops the (slow, provider-hitting) result.
-final bazarrEpisodeSearchProvider = FutureProvider.autoDispose
-    .family<List<BazarrSubtitleSearchResult>, BazarrSearchArgs>((
-  Ref ref,
-  BazarrSearchArgs args,
-) async {
-  final BazarrApi api =
-      await ref.watch(bazarrApiProvider(args.instance).future);
-  return api.searchEpisodeSubtitles(args.id);
-});
-
-/// Manual subtitle search results for a movie.
-final bazarrMovieSearchProvider = FutureProvider.autoDispose
-    .family<List<BazarrSubtitleSearchResult>, BazarrSearchArgs>((
-  Ref ref,
-  BazarrSearchArgs args,
-) async {
-  final BazarrApi api =
-      await ref.watch(bazarrApiProvider(args.instance).future);
-  return api.searchMovieSubtitles(args.id);
-});
-
 /// Unified subtitle history (episodes + movies), newest first.
 final bazarrHistoryProvider =
     FutureProvider.family<List<BazarrHistoryItem>, Instance>((
@@ -195,12 +170,17 @@ DateTime? _parseHistoryTs(String s) {
   }
 }
 
-/// System status (versions, OS, database, uptime).
+/// System status (versions, OS, database, uptime). Also the source of the
+/// version gates (`bazarrVersionInfoProvider`), so it refreshes itself after
+/// an hour to pick up a Bazarr upgrade.
 final bazarrSystemStatusProvider =
     FutureProvider.family<BazarrSystemStatus, Instance>((
   Ref ref,
   Instance instance,
 ) async {
+  final Timer refreshTimer =
+      Timer(const Duration(hours: 1), ref.invalidateSelf);
+  ref.onDispose(refreshTimer.cancel);
   final BazarrApi api = await ref.watch(bazarrApiProvider(instance).future);
   return api.getSystemStatus();
 });
@@ -256,8 +236,11 @@ final bazarrLogsProvider =
 });
 
 /// All subtitle languages with enabled flags (Settings > Languages).
+///
+/// Kept once loaded; a failed load is dropped when nothing shows it any
+/// more, so the next screen or sheet tries again.
 final bazarrLanguagesProvider =
-    FutureProvider.family<List<BazarrLanguage>, Instance>((
+    FutureProvider.autoDispose.family<List<BazarrLanguage>, Instance>((
   Ref ref,
   Instance instance,
 ) async {
@@ -267,6 +250,7 @@ final bazarrLanguagesProvider =
     (BazarrLanguage a, BazarrLanguage b) =>
         a.name.toLowerCase().compareTo(b.name.toLowerCase()),
   );
+  if (ref.mounted) ref.keepAlive();
   return list;
 });
 
@@ -282,11 +266,29 @@ final bazarrSettingsProvider =
 });
 
 /// Language profiles (Settings > Language Profiles).
+///
+/// Kept once loaded; a failed load is dropped when nothing shows it any
+/// more, so the next screen or sheet tries again.
 final bazarrProfilesProvider =
-    FutureProvider.family<List<BazarrLanguageProfile>, Instance>((
+    FutureProvider.autoDispose.family<List<BazarrLanguageProfile>, Instance>((
   Ref ref,
   Instance instance,
 ) async {
   final BazarrApi api = await ref.watch(bazarrApiProvider(instance).future);
-  return api.getProfiles();
+  final List<BazarrLanguageProfile> profiles = await api.getProfiles();
+  if (ref.mounted) ref.keepAlive();
+  return profiles;
 });
+
+/// Loads [bazarr]'s language profiles and languages again if their last
+/// load failed. A sheet that needs them calls this as it opens: the page
+/// behind it may still be showing the failure, which keeps it from being
+/// dropped.
+void reloadFailedBazarrLists(ProviderContainer container, Instance bazarr) {
+  if (container.read(bazarrProfilesProvider(bazarr)).hasError) {
+    container.invalidate(bazarrProfilesProvider(bazarr));
+  }
+  if (container.read(bazarrLanguagesProvider(bazarr)).hasError) {
+    container.invalidate(bazarrLanguagesProvider(bazarr));
+  }
+}

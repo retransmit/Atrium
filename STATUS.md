@@ -118,8 +118,9 @@ Atrium is a **controller** app. Video playback was removed by design
   client-side sort & filter (status, network, airing, added, size on
   disk) and per-series disk sizes, the custom filters saved on the
   server for its series list, judged rule for rule the way Sonarr's own
-  page judges them (contributed by Bhavyashah94 in PR #179), series
-  detail (fanart backdrop, season monitor/search), search-and-add (the
+  page judges them (contributed by Bhavyashah94 in PR #179), a library
+  search that ignores accents and takes a trailing year ("dune 1984"),
+  series detail (fanart backdrop, season monitor/search), search-and-add (the
   list's search query carries over to the Add screen, contributed by
   Bhavyashah94 in PR #160; the add sheet starts from the last choices made
   on that instance, tags excepted, #234),
@@ -153,7 +154,13 @@ Atrium is a **controller** app. Video playback was removed by design
   search type (TV, Movie, Audio, Book) whose parameters come as chips that
   insert `{ImdbId:}`-style tokens (PR #253, #249)
 - **Bazarr**: series/movies with per-episode subtitle status, manual
-  provider search/download/delete, wanted, history, blacklist, system
+  provider search/download/delete, wanted, history, blacklist, system.
+  A Bazarr links to its Radarr and Sonarr (detected from its settings, or
+  picked under Connected instances on its edit form); linked Radarr movie pages
+  and Sonarr series pages then show subtitles: per-language search, manual
+  search with result details, upload, sync, timing, translate, clean-up,
+  extract, delete, language profile, a season-by-language coverage grid
+  and an episode subtitles sheet
 - **Seerr** (Jellyseerr / Overseerr): discover (trending/upcoming/genres),
   search, item detail with request submission (profile/folder/server
   selection), requests management (approve/decline/delete/retry). The
