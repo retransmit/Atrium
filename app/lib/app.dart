@@ -52,6 +52,9 @@ class AtriumApp extends ConsumerWidget {
       ClientCertificateTrust.updateHosts(
         profile?.instances ?? const <Instance>[],
       );
+      ProxyRouting.updateRoutes(
+        profile?.instances ?? const <Instance>[],
+      );
     }
 
     ref.listen<Profile?>(

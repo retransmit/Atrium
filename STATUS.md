@@ -88,7 +88,9 @@ Atrium is a **controller** app. Video playback was removed by design
   privately through #258); a PKCS#12 client certificate for servers behind
   mutual TLS (Cloudflare mTLS), imported in Settings > Network and presented
   by the instances that opt in (#306, tested on the emulator against a local
-  mTLS server)
+  mTLS server); a SOCKS5 or HTTP proxy in Settings > Network that the
+  external URL of instances with "Use proxy" goes through, local URLs always
+  direct, host names resolved by the proxy (#308)
 - **qBittorrent**: cookie login (qBit 5.x 204 fix), realtime polling of
   only what changed (per-instance interval, default 5s), add
   magnet/file (with skip hash check), categories, tag and tracker

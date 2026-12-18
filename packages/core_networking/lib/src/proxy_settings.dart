@@ -103,7 +103,8 @@ class ProxySettings {
 abstract final class ProxyRouting {
   static ProxySettings? _current;
   static int _revision = 0;
-  static Set<String> _routes = const <String>{};
+  static Map<String, String> _routes = const <String, String>{};
+  static Map<String, String?> _testing = const <String, String?>{};
 
   /// The proxy settings, or null when no proxy is set.
   static ProxySettings? get current => _current;
@@ -121,26 +122,52 @@ abstract final class ProxyRouting {
   /// Records the external URL addresses of instances that opted in. Local
   /// URLs always connect directly, so they are never added.
   static void updateRoutes(Iterable<Instance> instances) {
-    final Set<String> routes = <String>{};
+    final Map<String, String> routes = <String, String>{};
     for (final Instance instance in instances) {
-      if (!instance.useProxy) continue;
-      final String? origin = urlOrigin(instance.externalUrl);
-      if (origin != null) routes.add(origin);
+      final String? origin = _routeOf(instance);
+      if (origin != null) routes[instance.id] = origin;
     }
     _routes = routes;
+  }
+
+  /// Runs [body] with [candidate]'s routing as given rather than as saved,
+  /// so a connection test on an edit form follows the form's own "Use
+  /// proxy" switch and external URL.
+  static Future<T> whileTesting<T>(
+    Instance candidate,
+    Future<T> Function() body,
+  ) async {
+    final Map<String, String?> before = _testing;
+    _testing = <String, String?>{...before, candidate.id: _routeOf(candidate)};
+    try {
+      return await body();
+    } finally {
+      _testing = before;
+    }
   }
 
   /// Whether a connection to [target] goes through the proxy.
   static bool routes(Uri target) {
     if (_current == null) return false;
     final String? origin = urlOrigin(target.toString());
-    return origin != null && _routes.contains(origin);
+    if (origin == null) return false;
+    for (final MapEntry<String, String?> e in _testing.entries) {
+      if (e.value == origin) return true;
+    }
+    return _routes.entries.any(
+      (MapEntry<String, String> e) =>
+          e.value == origin && !_testing.containsKey(e.key),
+    );
   }
+
+  static String? _routeOf(Instance instance) =>
+      instance.useProxy ? urlOrigin(instance.externalUrl) : null;
 
   @visibleForTesting
   static void reset() {
     _current = null;
-    _routes = const <String>{};
+    _routes = const <String, String>{};
+    _testing = const <String, String?>{};
   }
 }
 

@@ -200,6 +200,39 @@ void main() {
       );
     });
 
+    test('whileTesting applies an unsaved opt-in, then restores', () async {
+      ProxyRouting.set(_socks);
+      ProxyRouting.updateRoutes(<Instance>[_instance(useProxy: false)]);
+      final Uri api = Uri.parse('https://sonarr.tailnet.ts.net/api');
+
+      final bool during = await ProxyRouting.whileTesting(
+        _instance(),
+        () async => ProxyRouting.routes(api),
+      );
+
+      expect(during, isTrue);
+      expect(ProxyRouting.routes(api), isFalse);
+    });
+
+    test('whileTesting applies an unsaved opt-out and a new URL', () async {
+      ProxyRouting.set(_socks);
+      ProxyRouting.updateRoutes(<Instance>[_instance()]);
+      final Uri old = Uri.parse('https://sonarr.tailnet.ts.net/api');
+      final Uri edited = Uri.parse('https://new.tailnet.ts.net/api');
+
+      await ProxyRouting.whileTesting(
+        _instance(externalUrl: 'https://new.tailnet.ts.net'),
+        () async {
+          expect(ProxyRouting.routes(old), isFalse);
+          expect(ProxyRouting.routes(edited), isTrue);
+        },
+      );
+      await ProxyRouting.whileTesting(_instance(useProxy: false), () async {
+        expect(ProxyRouting.routes(old), isFalse);
+      });
+      expect(ProxyRouting.routes(old), isTrue);
+    });
+
     test('set bumps the revision', () {
       final int before = ProxyRouting.revision;
       ProxyRouting.set(_socks);
