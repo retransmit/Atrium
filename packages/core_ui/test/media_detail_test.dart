@@ -144,4 +144,25 @@ void main() {
     final ThemeData theme = Theme.of(tester.element(find.byType(Scaffold)));
     expect(colors.last, theme.colorScheme.onSurface);
   });
+
+  testWidgets('the refresh header locator is only there with pull to refresh',
+      (WidgetTester tester) async {
+    final ScrollController controller = ScrollController();
+    addTearDown(controller.dispose);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: MediaDetailScaffold(
+          controller: controller,
+          title: 'Nosferatu',
+          onRefresh: () async {},
+          children: const <Widget>[],
+        ),
+      ),
+    );
+    expect(find.byType(HeaderLocator, skipOffstage: false), findsOneWidget);
+
+    await pumpPage(tester, controller: controller);
+    expect(find.byType(HeaderLocator, skipOffstage: false), findsNothing);
+  });
 }

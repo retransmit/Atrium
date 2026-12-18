@@ -64,7 +64,9 @@ class MediaDetailScaffold extends StatelessWidget {
           backdropUrl: backdropUrl,
           actions: actions,
         ),
-        const HeaderLocator.sliver(),
+        // The locator needs an EasyRefresh above it, which only a page with
+        // pull to refresh gets.
+        if (onRefresh != null) const HeaderLocator.sliver(),
         SliverPadding(
           padding: const EdgeInsets.fromLTRB(
             Insets.lg,
