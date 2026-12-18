@@ -99,23 +99,37 @@ CachedNetworkImageProvider atriumImageProvider(
 ///
 /// The default image cache builds one HTTP client for the whole session, so
 /// this keeps its own: a plain one for every other host, and one carrying
-/// the certificate, rebuilt when [ClientCertificateTrust.revision] moves so
-/// an import or removal applies without a restart.
+/// the certificate, rebuilt when [ClientCertificateTrust.revision] or
+/// [ProxyRouting.revision] moves so a change applies without a restart.
 class CertificateAwareFileService extends FileService {
   CertificateAwareFileService({
     http.Client Function()? plainClient,
     http.Client Function(ClientCertificate certificate)? certificateClient,
-  })  : _plain = (plainClient ?? http.Client.new)(),
+  })  : _makePlainClient = plainClient ?? http.Client.new,
         _makeCertificateClient = certificateClient ??
             ((ClientCertificate c) =>
                 IOClient(HttpClient(context: c.context())));
 
   static const int _maxRedirects = 5;
 
-  final http.Client _plain;
+  final http.Client Function() _makePlainClient;
   final http.Client Function(ClientCertificate) _makeCertificateClient;
-  int _revision = -1;
+  http.Client? _plainClient;
+  int _plainProxyRevision = -1;
+  (int, int) _revision = (-1, -1);
   http.Client? _withCertificate;
+
+  // Built on demand and again after a proxy change: the proxy is fixed
+  // into a client when it is built.
+  http.Client get _plain {
+    if (_plainClient == null ||
+        _plainProxyRevision != ProxyRouting.revision) {
+      _plainProxyRevision = ProxyRouting.revision;
+      _plainClient?.close();
+      _plainClient = _makePlainClient();
+    }
+    return _plainClient!;
+  }
 
   http.Client _clientFor(String url) {
     final ClientCertificate? cert = ClientCertificateTrust.current;
@@ -123,13 +137,14 @@ class CertificateAwareFileService extends FileService {
       // Removed: drop the old certificate connection now.
       _withCertificate?.close();
       _withCertificate = null;
-      _revision = -1;
+      _revision = (-1, -1);
       return _plain;
     }
     if (!ClientCertificateTrust.presentsTo(url)) return _plain;
-    if (_revision != ClientCertificateTrust.revision ||
-        _withCertificate == null) {
-      _revision = ClientCertificateTrust.revision;
+    final (int, int) now =
+        (ClientCertificateTrust.revision, ProxyRouting.revision);
+    if (_revision != now || _withCertificate == null) {
+      _revision = now;
       _withCertificate?.close();
       _withCertificate = _makeCertificateClient(cert);
     }

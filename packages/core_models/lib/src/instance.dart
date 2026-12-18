@@ -54,6 +54,11 @@ abstract class Instance with _$Instance {
     /// only this flag is in the profile JSON.
     @Default(false) bool useClientCertificate,
 
+    /// Send this instance's external URL through the proxy set in Settings >
+    /// Network. The local URL always connects directly. The proxy itself
+    /// lives on the device; only this flag is in the profile JSON.
+    @Default(false) bool useProxy,
+
     /// How frequently this instance should be polled by the dashboard/widgets.
     /// Used by services that need high frequency updates like Glances.
     @Default(5) int pollingIntervalSeconds,
@@ -80,6 +85,7 @@ abstract class Instance with _$Instance {
       'auth: $auth, '
       'allowSelfSignedCerts: $allowSelfSignedCerts, '
       'useClientCertificate: $useClientCertificate, '
+      'useProxy: $useProxy, '
       'pollingIntervalSeconds: $pollingIntervalSeconds, '
       'customHeaderNames: ${customHeaders.keys.toList(growable: false)}'
       ')';

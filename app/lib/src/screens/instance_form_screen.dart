@@ -11,6 +11,7 @@ import 'package:service_seerr/service_seerr.dart';
 import 'package:service_speedtest_tracker/service_speedtest_tracker.dart';
 
 import '../client_certificate.dart';
+import '../proxy.dart';
 import '../connection_test/connection_test_result.dart';
 import '../connection_test/connection_tester.dart';
 import '../plex_client_identifier.dart';
@@ -91,6 +92,7 @@ class _InstanceFormScreenState extends ConsumerState<InstanceFormScreen> {
   UrlMode _urlMode = UrlMode.auto;
   bool _allowSelfSigned = false;
   bool _useClientCertificate = false;
+  bool _useProxy = false;
   bool _loaded = false;
 
   /// Whether the user has typed (or picked) a URL themselves. An untouched
@@ -137,6 +139,7 @@ class _InstanceFormScreenState extends ConsumerState<InstanceFormScreen> {
     _urlMode = instance.urlMode;
     _allowSelfSigned = instance.allowSelfSignedCerts;
     _useClientCertificate = instance.useClientCertificate;
+    _useProxy = instance.useProxy;
     _pollingInterval.text = instance.pollingIntervalSeconds.toString();
     _customHeaders = instance.customHeaders;
     switch (instance.auth) {
@@ -199,6 +202,7 @@ class _InstanceFormScreenState extends ConsumerState<InstanceFormScreen> {
         auth: _buildAuth(),
         allowSelfSignedCerts: _allowSelfSigned,
         useClientCertificate: _useClientCertificate,
+        useProxy: _useProxy,
         pollingIntervalSeconds: int.tryParse(_pollingInterval.text.trim()) ?? 5,
         customHeaders: _customHeaders,
       );
@@ -855,6 +859,40 @@ class _InstanceFormScreenState extends ConsumerState<InstanceFormScreen> {
                       onChanged: hasCertificate || _useClientCertificate
                           ? (bool v) => setState(() {
                                 _useClientCertificate = v;
+                                _connectionResults =
+                                    <String, ConnectionTestResult>{};
+                              })
+                          : null,
+                    );
+                  },
+                ),
+                ValueListenableBuilder<TextEditingValue>(
+                  valueListenable: _externalUrl,
+                  builder: (
+                    BuildContext context,
+                    TextEditingValue external,
+                    Widget? _,
+                  ) {
+                    final bool hasProxy =
+                        ref.watch(proxySettingsProvider) != null;
+                    final bool hasExternal = external.text.trim().isNotEmpty;
+                    return SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('Use proxy'),
+                      subtitle: Text(
+                        !hasProxy
+                            ? 'Set up a proxy in Settings > Network'
+                            : !hasExternal
+                                ? 'Needs an external URL'
+                                : 'Sends the external URL through the proxy '
+                                    'in Settings > Network',
+                      ),
+                      // Shows what Save keeps. Without a proxy or an external
+                      // URL it can still be turned off, just not on.
+                      value: _useProxy,
+                      onChanged: (hasProxy && hasExternal) || _useProxy
+                          ? (bool v) => setState(() {
+                                _useProxy = v;
                                 _connectionResults =
                                     <String, ConnectionTestResult>{};
                               })

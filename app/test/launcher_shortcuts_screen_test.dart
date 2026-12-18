@@ -131,6 +131,9 @@ void main() {
     );
     expect(find.text("Services shown when you long-press Atrium's icon."),
         findsOneWidget);
+    // scrollUntilVisible can stop with the tile half under the edge.
+    await tester.ensureVisible(tile);
+    await tester.pump();
     await tester.tap(tile);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));

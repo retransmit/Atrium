@@ -32,7 +32,7 @@ final delugeClientProvider = FutureProvider.family<DelugeClient, Instance>((
   Instance instance,
 ) async {
   // Rebuild (new connection) when the client certificate changes.
-  ref.watch(clientCertificateRevisionProvider);
+  ref.watch(transportRevisionProvider);
   final ConnectionResolver resolver = ref.watch(connectionResolverProvider);
   final Uri baseUrl = await resolver.resolve(instance);
   // Deluge has no username. It is stored as a cookieLogin with an empty user.

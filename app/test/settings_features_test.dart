@@ -5,6 +5,7 @@ import 'package:atrium/src/screens/wake_on_lan_screen.dart';
 import 'package:atrium/src/update_check/update_check_state.dart';
 import 'package:atrium/src/update_check/update_checker.dart';
 import 'package:core_models/core_models.dart';
+import 'package:core_networking/core_networking.dart';
 import 'package:core_profile/core_profile.dart';
 import 'package:core_ui/core_ui.dart';
 import 'package:flutter/material.dart';
@@ -128,5 +129,38 @@ void main() {
     expect(find.text('1 device configured'), findsOneWidget);
     expect(find.text('Custom Headers'), findsOneWidget);
     expect(find.text('Saved addresses'), findsOneWidget);
+  });
+
+  testWidgets('the Proxy tile shows the saved proxy',
+      (WidgetTester tester) async {
+    tester.view.physicalSize = const Size(800, 1600);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    ProxyRouting.set(
+      const ProxySettings(
+        type: ProxyType.socks5,
+        host: '127.0.0.1',
+        port: 48115,
+      ),
+    );
+    addTearDown(ProxyRouting.reset);
+
+    await _pump(
+      tester,
+      <Override>[
+        activeProfileProvider.overrideWithValue(_profile()),
+        preferencesProvider.overrideWith(_FakePreferencesController.new),
+        updateCheckProvider.overrideWith(_IdleUpdateChecker.new),
+      ],
+      const SettingsScreen(),
+    );
+    final Finder tile = find.text('SOCKS5 127.0.0.1:48115');
+    await tester.scrollUntilVisible(
+      tile,
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(tile, findsOneWidget);
   });
 }
