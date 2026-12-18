@@ -41,4 +41,36 @@ void main() {
 
     expect(identical(first, second), isFalse);
   });
+
+  test('the client is rebuilt when the proxy changes', () async {
+    const Instance qbit = Instance(
+      id: 'qbit',
+      name: 'qBittorrent',
+      kind: ServiceKind.qbittorrent,
+      localUrl: 'https://qbit.example.test',
+      externalUrl: '',
+      urlMode: UrlMode.forceLocal,
+      auth: InstanceAuth.apiKey(apiKey: 'k'),
+      useProxy: true,
+    );
+    final ProviderContainer container = ProviderContainer(
+      overrides: <Override>[
+        connectionResolverProvider.overrideWithValue(
+          ConnectionResolver(connectivity: Connectivity()),
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+    final ProviderSubscription<AsyncValue<Object>> sub = container.listen(
+      qbittorrentClientProvider(qbit),
+      (_, __) {},
+    );
+    addTearDown(sub.close);
+
+    final Object first = await container.read(qbittorrentClientProvider(qbit).future);
+    container.read(proxyRevisionProvider.notifier).state++;
+    final Object second = await container.read(qbittorrentClientProvider(qbit).future);
+
+    expect(identical(first, second), isFalse);
+  });
 }
