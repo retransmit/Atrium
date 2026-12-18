@@ -1483,6 +1483,6 @@ class _HueTrackShape extends SliderTrackShape {
 }
 
 String _proxySubtitle(ProxySettings? proxy) => proxy == null
-    ? 'Off'
+    ? (ProxyRouting.unavailable ? 'Could not read the saved proxy' : 'Off')
     : '${proxy.type == ProxyType.socks5 ? 'SOCKS5' : 'HTTP'} '
         '${proxy.host}:${proxy.port}';

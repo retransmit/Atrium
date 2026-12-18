@@ -154,9 +154,11 @@ class _ProxyScreenState extends ConsumerState<ProxyScreen> {
               ),
               keyboardType: TextInputType.url,
               autocorrect: false,
-              validator: (String? v) => (v ?? '').trim().isEmpty
-                  ? 'Enter the proxy host'
-                  : null,
+              validator: (String? v) => ProxySettings(
+                type: _type,
+                host: (v ?? '').trim(),
+                port: 1,
+              ).hostProblem,
             ),
             const SizedBox(height: Insets.md),
             TextFormField(

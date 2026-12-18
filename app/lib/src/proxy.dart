@@ -19,6 +19,8 @@ final Provider<ProxyStore> proxyStoreProvider = Provider<ProxyStore>(
 final NotifierProvider<ProxyController, ProxySettings?> proxySettingsProvider =
     NotifierProvider<ProxyController, ProxySettings?>(ProxyController.new);
 
+const String _refused = 'The proxy refused the username or password';
+
 class ProxyController extends Notifier<ProxySettings?> {
   @override
   ProxySettings? build() => ProxyRouting.current;
@@ -56,19 +58,33 @@ class ProxyController extends Notifier<ProxySettings?> {
     if (url == null || url.host.isEmpty) {
       return "${target.name}'s external URL is not a valid address";
     }
-    final HttpClient client = AtriumHttpOverrides().createHttpClient(null)
-      ..connectionTimeout = timeout;
+    // Built like the service's own client, so its self-signed and client
+    // certificate settings apply.
+    final HttpClient client = buildTlsHttpClient(
+      allowSelfSigned: target.allowSelfSignedCerts,
+      presentClientCertificate: target.useClientCertificate,
+    )..connectionTimeout = timeout;
     try {
       final HttpClientRequest request =
           await client.getUrl(url).timeout(timeout);
       final HttpClientResponse response = await request.close().timeout(timeout);
       await response.drain<void>();
-      if (response.statusCode == HttpStatus.proxyAuthenticationRequired) {
-        return 'The proxy refused the username or password';
+      final int status = response.statusCode;
+      if (status == HttpStatus.proxyAuthenticationRequired) {
+        return _refused;
+      }
+      if (status >= 500) {
+        return 'Got HTTP $status through the proxy. ${target.name} may be '
+            'down.';
       }
       return 'Reached ${target.name} through the proxy';
     } on Socks5Exception catch (e) {
       return e.message;
+    } on HttpException catch (e) {
+      // dart:io reports a refused CONNECT (https through an HTTP proxy) as
+      // an exception rather than a response.
+      if (e.message.contains('407')) return _refused;
+      return 'Could not reach ${target.name} through the proxy';
     } on HandshakeException {
       return 'Reached ${target.name} through the proxy, but its certificate '
           'was refused. Check its certificate settings.';
@@ -84,12 +100,14 @@ class ProxyController extends Notifier<ProxySettings?> {
   }
 }
 
-/// Loads the saved proxy at startup. Any storage failure means no proxy
-/// rather than a failed launch.
-Future<ProxySettings?> loadProxySettings(ProxyStore store) async {
+/// Loads the saved proxy into [ProxyRouting] at startup and in the widget's
+/// background job. A proxy that can't be read (secure storage failed, or a
+/// damaged entry) is marked unavailable, so services that opted in fail
+/// instead of quietly connecting directly.
+Future<void> applySavedProxy(ProxyStore store) async {
   try {
-    return await store.load();
+    ProxyRouting.set(await store.load());
   } on Object {
-    return null;
+    ProxyRouting.markUnavailable();
   }
 }

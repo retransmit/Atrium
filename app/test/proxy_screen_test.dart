@@ -105,6 +105,21 @@ void main() {
     expect(c.read(proxySettingsProvider), isNull);
   });
 
+  testWidgets('a host with a scheme or ; is refused',
+      (WidgetTester tester) async {
+    final ProviderContainer c = await open(tester);
+    await tester.enterText(field('Host'), 'http://proxy.lan');
+    await tester.enterText(field('Port'), '3128');
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+
+    expect(
+      find.text('Enter just the host name or IP address, like 127.0.0.1'),
+      findsOneWidget,
+    );
+    expect(c.read(proxySettingsProvider), isNull);
+  });
+
   testWidgets('remove clears the saved proxy', (WidgetTester tester) async {
     final ProviderContainer c = await open(tester);
     await tester.enterText(field('Host'), '127.0.0.1');

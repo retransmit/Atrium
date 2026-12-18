@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:core_models/core_models.dart';
 import 'package:core_storage/core_storage.dart';
@@ -44,6 +45,20 @@ class ProxySettings {
 
   /// Whether the proxy asks for a username and password.
   bool get hasCredentials => (username ?? '').isNotEmpty;
+
+  /// Why [host] can't be used, or null when it can. It must be a bare host
+  /// name or IP address: no scheme, port, brackets, spaces, '@' or ';'.
+  /// dart:io's proxy string splits on ';' and '@', and an error about a bad
+  /// string would quote the password along with it.
+  String? get hostProblem {
+    if (host.isEmpty) return 'Enter the proxy host';
+    if (InternetAddress.tryParse(host) != null) return null;
+    if (RegExp(r'^[A-Za-z0-9._-]+$').hasMatch(host)) return null;
+    return 'Enter just the host name or IP address, like 127.0.0.1';
+  }
+
+  /// The first reason these settings can't be used, or null.
+  String? get problem => hostProblem ?? credentialsProblem;
 
   /// Why these credentials can't be used, or null when they can.
   ///
@@ -102,6 +117,7 @@ class ProxySettings {
 /// scope, which the home-screen widget's background job does not have.
 abstract final class ProxyRouting {
   static ProxySettings? _current;
+  static bool _unavailable = false;
   static int _revision = 0;
   static Map<String, String> _routes = const <String, String>{};
   static Map<String, String?> _testing = const <String, String?>{};
@@ -113,9 +129,23 @@ abstract final class ProxyRouting {
   /// connections are out of date.
   static int get revision => _revision;
 
+  /// Whether a saved proxy exists but could not be read. Routed
+  /// connections then fail rather than go direct.
+  static bool get unavailable => _unavailable;
+
   /// Replaces the proxy. Pass null to stop using one.
   static void set(ProxySettings? settings) {
     _current = settings;
+    _unavailable = false;
+    _revision++;
+  }
+
+  /// The saved proxy could not be read (secure storage failed or the entry
+  /// is damaged). Services that opted in fail until it is saved again,
+  /// instead of quietly connecting directly.
+  static void markUnavailable() {
+    _current = null;
+    _unavailable = true;
     _revision++;
   }
 
@@ -137,18 +167,28 @@ abstract final class ProxyRouting {
     Instance candidate,
     Future<T> Function() body,
   ) async {
-    final Map<String, String?> before = _testing;
-    _testing = <String, String?>{...before, candidate.id: _routeOf(candidate)};
+    // Only this candidate's entry is set and put back, so overlapping tests
+    // of other instances keep theirs.
+    final String id = candidate.id;
+    final bool had = _testing.containsKey(id);
+    final String? previous = _testing[id];
+    _testing = <String, String?>{..._testing, id: _routeOf(candidate)};
     try {
       return await body();
     } finally {
-      _testing = before;
+      final Map<String, String?> next = <String, String?>{..._testing};
+      if (had) {
+        next[id] = previous;
+      } else {
+        next.remove(id);
+      }
+      _testing = next;
     }
   }
 
   /// Whether a connection to [target] goes through the proxy.
   static bool routes(Uri target) {
-    if (_current == null) return false;
+    if (_current == null && !_unavailable) return false;
     final String? origin = urlOrigin(target.toString());
     if (origin == null) return false;
     for (final MapEntry<String, String?> e in _testing.entries) {
@@ -166,6 +206,7 @@ abstract final class ProxyRouting {
   @visibleForTesting
   static void reset() {
     _current = null;
+    _unavailable = false;
     _routes = const <String, String>{};
     _testing = const <String, String?>{};
   }
@@ -180,14 +221,16 @@ class ProxyStore {
 
   static const String _key = 'proxy';
 
-  /// The saved settings, or null when none are saved or they don't parse.
+  /// The saved settings, or null when none are saved. Throws
+  /// [FormatException] for a damaged entry, so it is not mistaken for no
+  /// proxy.
   Future<ProxySettings?> load() async {
     final String? raw = await _storage.read(_key);
     if (raw == null) return null;
     try {
       return ProxySettings.fromJson(jsonDecode(raw) as Map<String, dynamic>);
     } on Object {
-      return null;
+      throw const FormatException('The saved proxy settings are damaged');
     }
   }
 

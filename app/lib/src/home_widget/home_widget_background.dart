@@ -88,8 +88,8 @@ Future<void> refreshHomeWidgetsInBackground() async {
 /// Sets up TLS and the proxy for the background job the way the app does
 /// at start: self-signed trust, the client certificate and the hosts of the
 /// instances that opted in, and the proxy and the addresses routed through
-/// it. A storage failure means no certificate or no proxy rather than a
-/// failed refresh.
+/// it. A storage failure means no certificate rather than a failed
+/// refresh, and a proxy that can't be read fails its services closed.
 Future<void> prepareBackgroundTls(
   List<Instance> instances,
   ClientCertificateStore store, {
@@ -98,6 +98,6 @@ Future<void> prepareBackgroundTls(
   SelfSignedCertTrust.update(instances);
   ClientCertificateTrust.set(await loadClientCertificate(store));
   ClientCertificateTrust.updateHosts(instances);
-  ProxyRouting.set(await loadProxySettings(proxyStore));
+  await applySavedProxy(proxyStore);
   ProxyRouting.updateRoutes(instances);
 }

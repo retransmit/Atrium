@@ -24,7 +24,8 @@ class Socks5Exception implements Exception {
 /// [onBadCertificate], and a [SecureSocket] comes back. Otherwise the
 /// returned socket carries the raw tunnel.
 ///
-/// [timeout] covers connecting to the proxy and the handshake. A proxy that
+/// [timeout] covers connecting to the proxy, the handshake and TLS, each.
+/// [onConnected] gets the proxy connection as soon as it opens. A proxy that
 /// cannot be reached throws its [SocketException]; a proxy that refuses
 /// throws [Socks5Exception].
 Future<Socket> socks5Connect({
@@ -38,9 +39,12 @@ Future<Socket> socks5Connect({
   SecurityContext? context,
   bool Function(X509Certificate certificate)? onBadCertificate,
   Duration timeout = const Duration(seconds: 15),
+  void Function(Socket socket)? onConnected,
 }) async {
   final Socket socket =
       await Socket.connect(proxyHost, proxyPort, timeout: timeout);
+  // Lets a caller that gives up early (a cancelled connection) close it.
+  onConnected?.call(socket);
   final _Reader reader = _Reader(socket);
   try {
     await _handshake(socket, reader, host, port, username, password)
@@ -56,12 +60,21 @@ Future<Socket> socks5Connect({
     // SecureSocket.secure takes over the connection underneath the stream
     // the handshake read from. The server sends nothing before the TLS
     // ClientHello, so no tunnel bytes are waiting in the reader.
-    final SecureSocket tls = await SecureSocket.secure(
-      socket,
-      host: host,
-      context: context,
-      onBadCertificate: onBadCertificate,
-    );
+    final SecureSocket tls;
+    try {
+      tls = await SecureSocket.secure(
+        socket,
+        host: host,
+        context: context,
+        onBadCertificate: onBadCertificate,
+      ).timeout(timeout);
+    } on TimeoutException {
+      socket.destroy();
+      throw const Socks5Exception('TLS did not finish in time');
+    } on Object {
+      socket.destroy();
+      rethrow;
+    }
     unawaited(reader.cancel());
     return tls;
   }

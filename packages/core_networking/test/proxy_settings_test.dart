@@ -123,12 +123,6 @@ void main() {
       expect(await store.load(), isNull);
     });
 
-    test('a corrupt entry loads as null', () async {
-      FlutterSecureStorage.setMockInitialValues(<String, String>{
-        'proxy': 'not json',
-      });
-      expect(await ProxyStore(AtriumSecureStorage()).load(), isNull);
-    });
   });
 
   group('ProxyRouting', () {

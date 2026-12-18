@@ -1,5 +1,7 @@
 import 'package:dio/dio.dart';
 
+import 'socks5.dart';
+
 /// Typed error surfaced by service modules. Every API call should map raw
 /// `DioException`s to one of these via [NetworkException.fromDio] so the UI
 /// layer can render meaningful messages without picking through HTTP errors.
@@ -8,6 +10,12 @@ sealed class NetworkException implements Exception {
   final String message;
 
   static NetworkException fromDio(DioException e) {
+    // Dio wraps a proxy refusal as an unknown error with no message, which
+    // would hide why the request failed.
+    final Object? cause = e.error;
+    if (cause is Socks5Exception) {
+      return NetworkUnreachableException(cause.message);
+    }
     return switch (e.type) {
       DioExceptionType.connectionTimeout ||
       DioExceptionType.sendTimeout ||

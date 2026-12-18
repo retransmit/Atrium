@@ -34,7 +34,7 @@ Future<List<Override>> bootstrap() async {
   ClientCertificateTrust.set(
     await loadClientCertificate(ClientCertificateStore(secrets)),
   );
-  ProxyRouting.set(await loadProxySettings(ProxyStore(secrets)));
+  await applySavedProxy(ProxyStore(secrets));
   final ProfileRepository repo = ProfileRepository(
     profilesBox: profilesBox,
     settingsBox: settingsBox,

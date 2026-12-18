@@ -28,6 +28,13 @@ void installProxyRouting(
   required BadCertificateCheck onBadCertificate,
 }) {
   final ProxySettings? proxy = ProxyRouting.current;
+  if (ProxyRouting.unavailable || (proxy != null && proxy.problem != null)) {
+    // A proxy is meant to be used but can't be: routed connections fail
+    // here rather than go direct, and invalid settings never reach
+    // dart:io, whose error would quote the password.
+    _installFailClosed(client, context, onBadCertificate);
+    return;
+  }
   if (proxy == null) return;
   switch (proxy.type) {
     case ProxyType.http:
@@ -51,32 +58,70 @@ void installProxyRouting(
         bool check(X509Certificate c) =>
             onBadCertificate(c, uri.host, uri.port);
         if (ProxyRouting.routes(uri)) {
-          return ConnectionTask.fromSocket(
-            socks5Connect(
-              proxyHost: proxy.host,
-              proxyPort: proxy.port,
-              host: uri.host,
-              port: uri.port,
-              username: proxy.username,
-              password: proxy.password,
-              secure: secure,
-              context: context,
-              onBadCertificate: check,
-            ),
-            () {},
+          Socket? opened;
+          bool cancelled = false;
+          final Future<Socket> tunnel = socks5Connect(
+            proxyHost: proxy.host,
+            proxyPort: proxy.port,
+            host: uri.host,
+            port: uri.port,
+            username: proxy.username,
+            password: proxy.password,
+            secure: secure,
+            context: context,
+            onBadCertificate: check,
+            onConnected: (Socket s) {
+              opened = s;
+              if (cancelled) s.destroy();
+            },
           );
+          // dart:io cancels on its connection timeout or a forced close;
+          // the tunnel must not outlive that.
+          return ConnectionTask.fromSocket(tunnel, () {
+            cancelled = true;
+            opened?.destroy();
+          });
         }
-        // Not routed: connect the way dart:io would without a factory.
-        return secure
-            ? SecureSocket.startConnect(
-                uri.host,
-                uri.port,
-                context: context,
-                onBadCertificate: check,
-              )
-            : Socket.startConnect(uri.host, uri.port);
+        return _direct(uri, context, check);
       };
   }
+}
+
+/// Connects the way dart:io would without a connection factory.
+Future<ConnectionTask<Socket>> _direct(
+  Uri uri,
+  SecurityContext? context,
+  bool Function(X509Certificate) check,
+) =>
+    uri.scheme == 'https'
+        ? SecureSocket.startConnect(
+            uri.host,
+            uri.port,
+            context: context,
+            onBadCertificate: check,
+          )
+        : Socket.startConnect(uri.host, uri.port);
+
+void _installFailClosed(
+  HttpClient client,
+  SecurityContext? context,
+  BadCertificateCheck onBadCertificate,
+) {
+  client.findProxy = (Uri _) => 'DIRECT';
+  client.connectionFactory =
+      (Uri uri, String? proxyHost, int? proxyPort) async {
+    if (ProxyRouting.routes(uri)) {
+      throw const SocketException(
+        'The proxy settings could not be used. Open Settings > Network > '
+        'Proxy and save them again.',
+      );
+    }
+    return _direct(
+      uri,
+      context,
+      (X509Certificate c) => onBadCertificate(c, uri.host, uri.port),
+    );
+  };
 }
 
 // An IPv6 proxy address needs brackets in a "PROXY host:port" string.

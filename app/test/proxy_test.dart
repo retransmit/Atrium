@@ -29,6 +29,9 @@ const ProxySettings _socks = ProxySettings(
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  // The test binding answers every HttpClient with a mock 400; use the
+  // app's own override, as bootstrap() does, so requests are real.
+  setUpAll(() => HttpOverrides.global = AtriumHttpOverrides());
 
   setUp(() => FlutterSecureStorage.setMockInitialValues(<String, String>{}));
   tearDown(ProxyRouting.reset);
@@ -105,6 +108,57 @@ void main() {
     });
   });
 
+  group('Test proxy reports', () {
+    Future<String> runAgainst(
+      ProviderContainer c,
+      Future<void> Function(Socket client) answer,
+      String externalUrl,
+    ) async {
+      final ServerSocket proxy =
+          await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(proxy.close);
+      proxy.listen((Socket s) async {
+        await answer(s);
+      });
+      await c.read(proxySettingsProvider.notifier).save(
+            ProxySettings(
+              type: ProxyType.http,
+              host: '127.0.0.1',
+              port: proxy.port,
+            ),
+          );
+      final Instance target = _opted.copyWith(externalUrl: externalUrl);
+      ProxyRouting.updateRoutes(<Instance>[target]);
+      return c.read(proxySettingsProvider.notifier).test(<Instance>[target]);
+    }
+
+    Future<void> reply(Socket s, String status) async {
+      await s.first;
+      s.write('HTTP/1.1 $status\r\nContent-Length: 0\r\n'
+          'Connection: close\r\n\r\n');
+      await s.close();
+    }
+
+    test('a 407 on an https service says the credentials were refused',
+        () async {
+      final String result = await runAgainst(
+        container(),
+        (Socket s) => reply(s, '407 Proxy Authentication Required'),
+        'https://nas.tailnet.ts.net',
+      );
+      expect(result, 'The proxy refused the username or password');
+    });
+
+    test('a 502 is not reported as reaching the service', () async {
+      final String result = await runAgainst(
+        container(),
+        (Socket s) => reply(s, '502 Bad Gateway'),
+        'http://nas.tailnet.ts.net:8989',
+      );
+      expect(result, 'Got HTTP 502 through the proxy. Sonarr may be down.');
+    });
+  });
+
   group('background job', () {
     test('loads the saved proxy and the routed addresses', () async {
       await ProxyStore(AtriumSecureStorage()).save(_socks);
@@ -120,7 +174,7 @@ void main() {
       );
     });
 
-    test('a storage failure means no proxy rather than a failed refresh',
+    test('a storage failure fails opted-in services closed, not direct',
         () async {
       ProxyRouting.set(_socks);
       await prepareBackgroundTls(
@@ -129,6 +183,21 @@ void main() {
         proxyStore: _ThrowingProxyStore(),
       );
       expect(ProxyRouting.current, isNull);
+      expect(ProxyRouting.unavailable, isTrue);
+      expect(
+        ProxyRouting.routes(Uri.parse('http://nas.tailnet.ts.net:8989/api')),
+        isTrue,
+      );
+    });
+
+    test('nothing saved means no proxy', () async {
+      await prepareBackgroundTls(
+        const <Instance>[_opted],
+        ClientCertificateStore(AtriumSecureStorage()),
+        proxyStore: ProxyStore(AtriumSecureStorage()),
+      );
+      expect(ProxyRouting.current, isNull);
+      expect(ProxyRouting.unavailable, isFalse);
     });
   });
 }
