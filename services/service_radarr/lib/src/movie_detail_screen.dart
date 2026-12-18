@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math';
 import 'package:collection/collection.dart';
 import 'package:core_models/core_models.dart';
+import 'package:core_subtitles/core_subtitles.dart';
 import 'package:core_ui/core_ui.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -14,12 +15,16 @@ class MovieDetailScreen extends ConsumerWidget {
     required this.instance,
     required this.movieId,
     this.movie,
+    this.expandSubtitles = false,
     super.key,
   });
 
   final Instance instance;
   final int movieId;
   final RadarrMovie? movie;
+
+  /// Open the subtitles section expanded, e.g. when reached from Bazarr.
+  final bool expandSubtitles;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -33,6 +38,7 @@ class MovieDetailScreen extends ConsumerWidget {
         body: _MovieDetailBody(
           instance: instance,
           movie: activeMovie,
+          expandSubtitles: expandSubtitles,
         ),
       );
     }
@@ -42,6 +48,7 @@ class MovieDetailScreen extends ConsumerWidget {
         data: (movie) => _MovieDetailBody(
           instance: instance,
           movie: movie,
+          expandSubtitles: expandSubtitles,
         ),
         loading: () => const Center(child: ExpressiveProgressIndicator()),
         error: (error, stack) => Scaffold(
@@ -62,10 +69,12 @@ class _MovieDetailBody extends ConsumerStatefulWidget {
   const _MovieDetailBody({
     required this.instance,
     required this.movie,
+    required this.expandSubtitles,
   });
 
   final Instance instance;
   final RadarrMovie movie;
+  final bool expandSubtitles;
 
   @override
   ConsumerState<_MovieDetailBody> createState() => _MovieDetailBodyState();
@@ -73,32 +82,10 @@ class _MovieDetailBody extends ConsumerStatefulWidget {
 
 class _MovieDetailBodyState extends ConsumerState<_MovieDetailBody> {
   final ScrollController _scrollController = ScrollController();
-  final ValueNotifier<bool> _showBackToTop = ValueNotifier<bool>(false);
-
-  @override
-  void initState() {
-    super.initState();
-    _scrollController.addListener(_scrollListener);
-  }
-
-  void _scrollListener() {
-    final threshold = MediaQuery.sizeOf(context).height * 0.5;
-    if (_scrollController.hasClients && _scrollController.offset >= threshold) {
-      if (!_showBackToTop.value) {
-        _showBackToTop.value = true;
-      }
-    } else {
-      if (_showBackToTop.value) {
-        _showBackToTop.value = false;
-      }
-    }
-  }
 
   @override
   void dispose() {
-    _scrollController.removeListener(_scrollListener);
     _scrollController.dispose();
-    _showBackToTop.dispose();
     super.dispose();
   }
 
@@ -131,6 +118,7 @@ class _MovieDetailBodyState extends ConsumerState<_MovieDetailBody> {
     ref.invalidate(radarrMovieByIdProvider((widget.instance, widget.movie.id)));
     ref.invalidate(radarrMoviesProvider(widget.instance));
     ref.invalidate(radarrQueueProvider(widget.instance));
+    ref.read(subtitlesBridgeProvider).refresh(widget.instance, widget.movie.id);
     if (widget.movie.collection?.tmdbId != null) {
       ref.invalidate(
         radarrCollectionByTmdbIdProvider(
@@ -168,249 +156,161 @@ class _MovieDetailBodyState extends ConsumerState<_MovieDetailBody> {
       }
     }
 
-    return Scaffold(
-      floatingActionButton: ValueListenableBuilder<bool>(
-        valueListenable: _showBackToTop,
-        builder: (context, show, child) {
-          return AnimatedScale(
-            scale: show ? 1.0 : 0.0,
-            duration: const Duration(milliseconds: 200),
-            curve: Curves.easeInOut,
-            child: AnimatedOpacity(
-              opacity: show ? 1.0 : 0.0,
-              duration: const Duration(milliseconds: 200),
-              curve: Curves.easeInOut,
-              child: FloatingActionButton.small(
-                onPressed: () {
-                  _scrollController.animateTo(
-                    0.0,
-                    duration: const Duration(milliseconds: 350),
-                    curve: Curves.easeOutCubic,
-                  );
-                },
-                child: const Icon(Icons.arrow_upward),
-              ),
-            ),
-          );
-        },
-      ),
-      body: EasyRefresh(
-          header: const ClassicHeader(
-            position: IndicatorPosition.locator,
-            dragText: 'Pull to refresh',
-            armedText: 'Release ready',
-            readyText: 'Refreshing...',
-            processingText: 'Refreshing...',
-            processedText: 'Succeeded',
-            failedText: 'Failed',
-            messageText: 'Last updated at %T',
-          ),
+    return MediaDetailScaffold(
+      controller: _scrollController,
+      title: widget.movie.title,
+      backdropUrl: fanartUrl,
       onRefresh: () => _refresh(context),
-      child: CustomScrollView(
-        controller: _scrollController,
-        physics: const AlwaysScrollableScrollPhysics(),
-        slivers: <Widget>[
-          SliverAppBar(
-            expandedHeight: 250.0,
-            pinned: true,
-            backgroundColor: cs.surface,
-            surfaceTintColor: cs.surfaceTint,
-            leading: _AppBarLeading(controller: _scrollController),
-            actions: <Widget>[
-              _AppBarActions(
-                controller: _scrollController,
-                instance: widget.instance,
-                movie: widget.movie,
-                onRefreshed: _invalidateProviders,
-              ),
-            ],
-            title: CollapsedTitle(
-              controller: _scrollController,
-              title: widget.movie.title,
-            ),
-            flexibleSpace: FlexibleSpaceBar(
-              background: _Backdrop(fanartUrl: fanartUrl),
-            ),
+      actions: <Widget>[
+        MediaAppBarButton(
+          controller: _scrollController,
+          builder: (Color iconColor) => _OverflowMenu(
+            instance: widget.instance,
+            movie: widget.movie,
+            onRefreshed: _invalidateProviders,
+            iconColor: iconColor,
           ),
-          const HeaderLocator.sliver(),
-          SliverPadding(
-            padding: const EdgeInsets.fromLTRB(
-              Insets.lg,
-              Insets.sm,
-              Insets.lg,
-              Insets.xl,
+        ),
+      ],
+      children: <Widget>[
+        _HeroInfoCard(
+          movie: widget.movie,
+          posterUrl: posterUrl,
+        ),
+        if (download != null) ...[
+          Card(
+            elevation: 0,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(Radii.lg),
+              side: BorderSide(
+                color: cs.primary.withValues(alpha: 0.3),
+              ),
             ),
-            sliver: SliverList.list(
-              children: <Widget>[
-                _HeroInfoCard(
-                  movie: widget.movie,
-                  posterUrl: posterUrl,
-                ),
-                if (download != null) ...[
-                  Card(
-                    elevation: 0,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(Radii.lg),
-                      side: BorderSide(
-                        color: cs.primary.withValues(alpha: 0.3),
+            color: cs.primaryContainer.withValues(alpha: 0.1),
+            margin: const EdgeInsets.only(top: Insets.lg),
+            child: Padding(
+              padding: const EdgeInsets.all(Insets.md),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Icon(Icons.downloading, color: cs.primary),
+                      const SizedBox(width: Insets.sm),
+                      Expanded(
+                        child: Text(
+                          'Downloading • ETA: ${_formatTimeLeft(download.timeleft)}',
+                          style: theme.textTheme.titleSmall?.copyWith(
+                            fontWeight: FontWeight.bold,
+                            color: cs.primary,
+                          ),
+                        ),
+                      ),
+                      if (dlProgress != null)
+                        Text(
+                          '${(dlProgress * 100).toStringAsFixed(0)}%',
+                          style: theme.textTheme.titleSmall?.copyWith(
+                            fontWeight: FontWeight.bold,
+                            color: cs.primary,
+                          ),
+                        ),
+                    ],
+                  ),
+                  if (dlProgress != null) ...[
+                    const SizedBox(height: Insets.sm),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(4),
+                      child: LinearProgressIndicator(
+                        value: dlProgress,
+                        minHeight: 6,
+                        backgroundColor: cs.primaryContainer.withValues(alpha: 0.3),
+                        color: cs.primary,
                       ),
                     ),
-                    color: cs.primaryContainer.withValues(alpha: 0.1),
-                    margin: const EdgeInsets.only(top: Insets.lg),
-                    child: Padding(
-                      padding: const EdgeInsets.all(Insets.md),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            children: [
-                              Icon(Icons.downloading, color: cs.primary),
-                              const SizedBox(width: Insets.sm),
-                              Expanded(
-                                child: Text(
-                                  'Downloading • ETA: ${_formatTimeLeft(download.timeleft)}',
-                                  style: theme.textTheme.titleSmall?.copyWith(
-                                    fontWeight: FontWeight.bold,
-                                    color: cs.primary,
-                                  ),
-                                ),
-                              ),
-                              if (dlProgress != null)
-                                Text(
-                                  '${(dlProgress * 100).toStringAsFixed(0)}%',
-                                  style: theme.textTheme.titleSmall?.copyWith(
-                                    fontWeight: FontWeight.bold,
-                                    color: cs.primary,
-                                  ),
-                                ),
-                            ],
-                          ),
-                          if (dlProgress != null) ...[
-                            const SizedBox(height: Insets.sm),
-                            ClipRRect(
-                              borderRadius: BorderRadius.circular(4),
-                              child: LinearProgressIndicator(
-                                value: dlProgress,
-                                minHeight: 6,
-                                backgroundColor: cs.primaryContainer.withValues(alpha: 0.3),
-                                color: cs.primary,
-                              ),
-                            ),
-                          ],
-                          const SizedBox(height: Insets.xs),
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              Text(
-                                'Client: ${download.downloadClient ?? 'unknown'}',
-                                style: theme.textTheme.labelSmall?.copyWith(
-                                  color: cs.outline,
-                                ),
-                              ),
-                              Text(
-                                'Indexer: ${download.indexer ?? 'unknown'}',
-                                style: theme.textTheme.labelSmall?.copyWith(
-                                  color: cs.outline,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ],
+                  ],
+                  const SizedBox(height: Insets.xs),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(
+                        'Client: ${download.downloadClient ?? 'unknown'}',
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: cs.outline,
+                        ),
                       ),
-                    ),
+                      Text(
+                        'Indexer: ${download.indexer ?? 'unknown'}',
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: cs.outline,
+                        ),
+                      ),
+                    ],
                   ),
                 ],
-                const SizedBox(height: Insets.lg),
-                _ActionsRow(
-                  instance: widget.instance,
-                  movie: widget.movie,
-                  onRefreshed: _invalidateProviders,
-                ),
-                if (widget.movie.genres.isNotEmpty) ...[
-                  const SizedBox(height: Insets.lg),
-                  Wrap(
-                    spacing: Insets.sm,
-                    runSpacing: Insets.sm,
-                    children: widget.movie.genres
-                        .map(
-                          (String g) => Chip(
-                            label: Text(g),
-                            backgroundColor: cs.tertiaryContainer,
-                            labelStyle: TextStyle(
-                              color: cs.onTertiaryContainer,
-                              fontSize: 12,
-                            ),
-                            side: BorderSide.none,
-                            visualDensity: VisualDensity.compact,
-                            padding: EdgeInsets.zero,
-                          ),
-                        )
-                        .toList(),
-                  ),
-                ],
-                if (widget.movie.overview != null &&
-                    widget.movie.overview!.isNotEmpty) ...[
-                  const SizedBox(height: Insets.lg),
-                  _OverviewSection(overview: widget.movie.overview!),
-                ],
-                if (widget.movie.collection != null &&
-                    (widget.movie.collection?.tmdbId ?? 0) > 0) ...[
-                  const SizedBox(height: Insets.lg),
-                  _CollectionSection(
-                    instance: widget.instance,
-                    movie: widget.movie,
-                    onRefreshed: _invalidateProviders,
-                  ),
-                ],
-                const SizedBox(height: Insets.lg),
-                _FileSection(movie: widget.movie),
-                const SizedBox(height: Insets.lg),
-                _ReleaseDatesSection(movie: widget.movie),
-              ],
+              ),
             ),
           ),
         ],
-      ),
-    ),
-    );
-  }
-}
-
-class _Backdrop extends StatelessWidget {
-  const _Backdrop({required this.fanartUrl});
-
-  final String? fanartUrl;
-
-  @override
-  Widget build(BuildContext context) {
-    final ColorScheme cs = Theme.of(context).colorScheme;
-    return Stack(
-      fit: StackFit.expand,
-      children: <Widget>[
-        if (fanartUrl != null)
-          AtriumNetworkImage(
-            imageUrl: fanartUrl!,
-            fit: BoxFit.cover,
-            memCacheWidth: 1080,
-            errorWidget: (_, __, ___) =>
-                ColoredBox(color: cs.surfaceContainerHigh),
-          )
-        else
-          ColoredBox(color: cs.surfaceContainerHigh),
-        DecoratedBox(
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: <Color>[
-                cs.surface.withValues(alpha: 0.0),
-                cs.surface.withValues(alpha: 0.55),
-                cs.surface,
-              ],
-              stops: const <double>[0.35, 0.75, 1.0],
-            ),
-          ),
+        const SizedBox(height: Insets.lg),
+        _ActionsRow(
+          instance: widget.instance,
+          movie: widget.movie,
+          onRefreshed: _invalidateProviders,
         ),
+        if (widget.movie.genres.isNotEmpty) ...[
+          const SizedBox(height: Insets.lg),
+          Wrap(
+            spacing: Insets.sm,
+            runSpacing: Insets.sm,
+            children: widget.movie.genres
+                .map(
+                  (String g) => Chip(
+                    label: Text(g),
+                    backgroundColor: cs.tertiaryContainer,
+                    labelStyle: TextStyle(
+                      color: cs.onTertiaryContainer,
+                      fontSize: 12,
+                    ),
+                    side: BorderSide.none,
+                    visualDensity: VisualDensity.compact,
+                    padding: EdgeInsets.zero,
+                  ),
+                )
+                .toList(),
+          ),
+        ],
+        if (widget.movie.overview != null &&
+            widget.movie.overview!.isNotEmpty) ...[
+          const SizedBox(height: Insets.lg),
+          OverviewBox(overview: widget.movie.overview!),
+        ],
+        if (widget.movie.collection != null &&
+            (widget.movie.collection?.tmdbId ?? 0) > 0) ...[
+          const SizedBox(height: Insets.lg),
+          _CollectionSection(
+            instance: widget.instance,
+            movie: widget.movie,
+            onRefreshed: _invalidateProviders,
+          ),
+        ],
+        const SizedBox(height: Insets.lg),
+        _FileSection(movie: widget.movie),
+        // Owns its top spacing: renders nothing without a Bazarr.
+        if (widget.movie.hasFile)
+          ref.watch(subtitlesBridgeProvider).movieSection(
+                radarr: widget.instance,
+                movie: MovieSubtitlesRef(
+                  radarrId: widget.movie.id,
+                  title: widget.movie.title,
+                  audioLanguages:
+                      widget.movie.movieFile?.mediaInfo?.audioLanguages,
+                  videoFps: widget.movie.movieFile?.mediaInfo?.videoFps,
+                  originalLanguage: widget.movie.originalLanguage?.name,
+                  expanded: widget.expandSubtitles,
+                ),
+              ),
+        const SizedBox(height: Insets.lg),
+        _ReleaseDatesSection(movie: widget.movie),
       ],
     );
   }
@@ -427,146 +327,41 @@ class _HeroInfoCard extends StatelessWidget {
     final ThemeData theme = Theme.of(context);
     final ColorScheme cs = theme.colorScheme;
 
-    return Container(
-      decoration: BoxDecoration(
-        color: cs.primaryContainer.withValues(alpha: 0.25),
-        borderRadius: BorderRadius.circular(Radii.xl),
+    return MediaHeroCard(
+      poster: MediaPoster(
+        imageUrl: posterUrl,
+        fallbackIcon: Icons.movie_outlined,
+        heroTag: 'movie-poster-${movie.id}',
       ),
-      padding: const EdgeInsets.all(Insets.lg),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          Hero(
-            tag: 'movie-poster-${movie.id}',
-            child: Container(
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(Radii.md),
-                boxShadow: <BoxShadow>[
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.15),
-                    blurRadius: 12,
-                    offset: const Offset(0, 4),
-                  ),
-                ],
+      title: movie.title,
+      chips: <Widget>[
+        if (movie.year != null) MediaMetaChip(label: '${movie.year}'),
+        if (movie.runtime != null && movie.runtime! > 0)
+          MediaMetaChip(label: '${movie.runtime} min'),
+        if (movie.studio != null && movie.studio!.isNotEmpty)
+          MediaMetaChip(label: movie.studio!),
+      ],
+      status: _StatusPill(movie: movie),
+      children: <Widget>[
+        if (movie.ratings?.tmdb != null && movie.ratings!.tmdb!.value > 0)
+          Row(
+            children: <Widget>[
+              Icon(
+                Icons.star,
+                size: 14,
+                color: cs.tertiary,
               ),
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(Radii.md),
-                child: SizedBox(
-                  width: 110,
-                  height: 165,
-                  child: posterUrl != null
-                      ? AtriumNetworkImage(
-                          imageUrl: posterUrl!,
-                          fit: BoxFit.cover,
-                          memCacheWidth: 500,
-                          placeholder: (_, __) => Container(
-                            color: cs.surfaceContainerHighest,
-                            child: const Center(
-                              child: SizedBox(
-                                width: 24,
-                                height: 24,
-                                child:
-                                    ExpressiveProgressIndicator(strokeWidth: 2),
-                              ),
-                            ),
-                          ),
-                          errorWidget: (_, __, ___) => Container(
-                            color: cs.surfaceContainerHighest,
-                            child: Icon(
-                              Icons.movie_outlined,
-                              color: cs.outline,
-                            ),
-                          ),
-                        )
-                      : Container(
-                          color: cs.surfaceContainerHighest,
-                          child: Icon(
-                            Icons.movie_outlined,
-                            color: cs.outline,
-                            size: 36,
-                          ),
-                        ),
+              const SizedBox(width: 4),
+              Text(
+                movie.ratings!.tmdb!.value.toStringAsFixed(1),
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: cs.outline,
+                  fontWeight: FontWeight.w500,
                 ),
               ),
-            ),
+            ],
           ),
-          const SizedBox(width: Insets.lg),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Text(
-                  movie.title,
-                  style: theme.textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                const SizedBox(height: Insets.sm),
-                Wrap(
-                  spacing: Insets.xs,
-                  runSpacing: 4,
-                  children: <Widget>[
-                    if (movie.year != null) _InfoChip(label: '${movie.year}'),
-                    if (movie.runtime != null && movie.runtime! > 0)
-                      _InfoChip(label: '${movie.runtime} min'),
-                    if (movie.studio != null && movie.studio!.isNotEmpty)
-                      _InfoChip(label: movie.studio!),
-                  ],
-                ),
-                const SizedBox(height: Insets.sm),
-                _StatusPill(movie: movie),
-                if (movie.ratings?.tmdb != null &&
-                    movie.ratings!.tmdb!.value > 0) ...<Widget>[
-                  const SizedBox(height: Insets.md),
-                  Row(
-                    children: <Widget>[
-                      Icon(
-                        Icons.star,
-                        size: 14,
-                        color: cs.tertiary,
-                      ),
-                      const SizedBox(width: 4),
-                      Text(
-                        movie.ratings!.tmdb!.value.toStringAsFixed(1),
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: cs.outline,
-                          fontWeight: FontWeight.w500,
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _InfoChip extends StatelessWidget {
-  const _InfoChip({required this.label});
-
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    final ThemeData theme = Theme.of(context);
-    final ColorScheme cs = theme.colorScheme;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-      decoration: BoxDecoration(
-        color: cs.surfaceContainerHigh,
-        borderRadius: BorderRadius.circular(Radii.sm),
-      ),
-      child: Text(
-        label,
-        style: theme.textTheme.labelSmall?.copyWith(
-          color: cs.onSurfaceVariant,
-          fontWeight: FontWeight.bold,
-        ),
-      ),
+      ],
     );
   }
 }
@@ -606,42 +401,6 @@ class _StatusPill extends StatelessWidget {
             ),
           ),
         ],
-      ),
-    );
-  }
-}
-
-class _OverviewSection extends StatelessWidget {
-  const _OverviewSection({required this.overview});
-
-  final String overview;
-
-  @override
-  Widget build(BuildContext context) {
-    final ThemeData theme = Theme.of(context);
-    return Card(
-      margin: EdgeInsets.zero,
-      color: theme.colorScheme.surfaceContainerHigh,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-      elevation: 0,
-      child: Padding(
-        padding: const EdgeInsets.all(Insets.lg),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: <Widget>[
-            Text(
-              'Overview',
-              style: theme.textTheme.titleMedium?.copyWith(
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-            const SizedBox(height: Insets.sm),
-            Text(
-              overview,
-              style: theme.textTheme.bodyMedium?.copyWith(height: 1.45),
-            ),
-          ],
-        ),
       ),
     );
   }
@@ -1460,159 +1219,6 @@ class FadePageRoute<T> extends PageRouteBuilder<T> {
           transitionDuration: const Duration(milliseconds: 300),
           reverseTransitionDuration: const Duration(milliseconds: 250),
         );
-}
-
-class _AppBarLeading extends StatefulWidget {
-  final ScrollController controller;
-  const _AppBarLeading({required this.controller});
-
-  @override
-  State<_AppBarLeading> createState() => _AppBarLeadingState();
-}
-
-class _AppBarLeadingState extends State<_AppBarLeading> {
-  double _progress = 0.0;
-
-  @override
-  void initState() {
-    super.initState();
-    widget.controller.addListener(_onScroll);
-    WidgetsBinding.instance.addPostFrameCallback((_) => _onScroll());
-  }
-
-  @override
-  void didUpdateWidget(covariant _AppBarLeading oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.controller != widget.controller) {
-      oldWidget.controller.removeListener(_onScroll);
-      widget.controller.addListener(_onScroll);
-    }
-  }
-
-  @override
-  void dispose() {
-    widget.controller.removeListener(_onScroll);
-    super.dispose();
-  }
-
-  void _onScroll() {
-    if (!mounted || !widget.controller.hasClients) return;
-    final offset = widget.controller.offset;
-    const double expandedHeight = 250.0;
-    const double collapseThreshold = expandedHeight - kToolbarHeight;
-    final newProgress = (offset / collapseThreshold).clamp(0.0, 1.0);
-    if (newProgress != _progress) {
-      setState(() {
-        _progress = newProgress;
-      });
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final cs = theme.colorScheme;
-    final iconColor = Color.lerp(Colors.white, cs.onSurface, _progress)!;
-    final bubbleOpacity = 1.0 - _progress;
-
-    return Center(
-      child: Container(
-        width: 38,
-        height: 38,
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          color: Colors.black.withValues(alpha: 0.35 * bubbleOpacity),
-        ),
-        child: IconButton(
-          icon: Icon(Icons.arrow_back, size: 20, color: iconColor),
-          onPressed: () => Navigator.maybePop(context),
-          padding: EdgeInsets.zero,
-        ),
-      ),
-    );
-  }
-}
-
-class _AppBarActions extends StatefulWidget {
-  final ScrollController controller;
-  final Instance instance;
-  final RadarrMovie movie;
-  final VoidCallback onRefreshed;
-
-  const _AppBarActions({
-    required this.controller,
-    required this.instance,
-    required this.movie,
-    required this.onRefreshed,
-  });
-
-  @override
-  State<_AppBarActions> createState() => _AppBarActionsState();
-}
-
-class _AppBarActionsState extends State<_AppBarActions> {
-  double _progress = 0.0;
-
-  @override
-  void initState() {
-    super.initState();
-    widget.controller.addListener(_onScroll);
-    WidgetsBinding.instance.addPostFrameCallback((_) => _onScroll());
-  }
-
-  @override
-  void didUpdateWidget(covariant _AppBarActions oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.controller != widget.controller) {
-      oldWidget.controller.removeListener(_onScroll);
-      widget.controller.addListener(_onScroll);
-    }
-  }
-
-  @override
-  void dispose() {
-    widget.controller.removeListener(_onScroll);
-    super.dispose();
-  }
-
-  void _onScroll() {
-    if (!mounted || !widget.controller.hasClients) return;
-    final offset = widget.controller.offset;
-    const double expandedHeight = 250.0;
-    const double collapseThreshold = expandedHeight - kToolbarHeight;
-    final newProgress = (offset / collapseThreshold).clamp(0.0, 1.0);
-    if (newProgress != _progress) {
-      setState(() {
-        _progress = newProgress;
-      });
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final cs = theme.colorScheme;
-    final iconColor = Color.lerp(Colors.white, cs.onSurface, _progress)!;
-    final bubbleOpacity = 1.0 - _progress;
-
-    return Center(
-      child: Container(
-        width: 38,
-        height: 38,
-        margin: const EdgeInsets.only(right: 16),
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          color: Colors.black.withValues(alpha: 0.35 * bubbleOpacity),
-        ),
-        child: _OverflowMenu(
-          instance: widget.instance,
-          movie: widget.movie,
-          onRefreshed: widget.onRefreshed,
-          iconColor: iconColor,
-        ),
-      ),
-    );
-  }
 }
 
 // ---------------------------------------------------------------------------

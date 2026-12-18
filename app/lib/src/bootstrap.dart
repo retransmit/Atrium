@@ -5,11 +5,14 @@ import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:core_networking/core_networking.dart';
 import 'package:core_profile/core_profile.dart';
 import 'package:core_storage/core_storage.dart';
+import 'package:core_subtitles/core_subtitles.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart';
 import 'package:home_widget/home_widget.dart';
+import 'package:service_bazarr/service_bazarr.dart';
 import 'package:workmanager/workmanager.dart';
 
+import 'arr_targets.dart';
 import 'client_certificate.dart';
 import 'connection_cache_store.dart';
 import 'home_widget/home_widget_background.dart';
@@ -50,6 +53,11 @@ Future<List<Override>> bootstrap() async {
     settingsBoxProvider.overrideWithValue(settingsBox),
     profileRepositoryProvider.overrideWithValue(repo),
     connectionResolverProvider.overrideWithValue(resolver),
+    // Radarr and Sonarr pages show subtitles from a linked Bazarr through
+    // this bridge; the packages themselves can't import service_bazarr.
+    subtitlesBridgeProvider.overrideWithValue(const BazarrSubtitlesBridge()),
+    // Bazarr's Library and History open Radarr and Sonarr pages through this.
+    bazarrArrTargetsProvider.overrideWithValue(const AppArrTargets()),
   ];
 }
 
