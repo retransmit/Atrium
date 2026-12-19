@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:core_networking/core_networking.dart';
 import 'package:core_profile/core_profile.dart';
 import 'package:core_router/core_router.dart';
 import 'package:core_storage/core_storage.dart';
@@ -15,9 +16,11 @@ import '../custom_theme_providers.dart';
 import '../external_links.dart';
 import '../preferences.dart';
 import '../profile_io.dart';
+import '../proxy.dart';
 import '../update_check/app_version.dart';
 import '../update_check/update_check_tile.dart';
 import 'client_certificate_screen.dart';
+import 'proxy_screen.dart';
 import 'changelog_screen.dart';
 import 'custom_headers_screen.dart';
 import 'launcher_shortcuts_screen.dart';
@@ -179,6 +182,12 @@ class SettingsScreen extends ConsumerWidget {
             ),
             onTap: () =>
                 pushScreen<void>(context, const ClientCertificateScreen()),
+          ),
+          ListTile(
+            leading: const Icon(Icons.alt_route_outlined),
+            title: const Text('Proxy'),
+            subtitle: Text(_proxySubtitle(ref.watch(proxySettingsProvider))),
+            onTap: () => pushScreen<void>(context, const ProxyScreen()),
           ),
           const Divider(),
           const _SectionHeader('Data'),
@@ -1472,3 +1481,8 @@ class _HueTrackShape extends SliderTrackShape {
     );
   }
 }
+
+String _proxySubtitle(ProxySettings? proxy) => proxy == null
+    ? (ProxyRouting.unavailable ? 'Could not read the saved proxy' : 'Off')
+    : '${proxy.type == ProxyType.socks5 ? 'SOCKS5' : 'HTTP'} '
+        '${proxy.host}:${proxy.port}';

@@ -12,6 +12,7 @@ import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:workmanager/workmanager.dart';
 
 import '../client_certificate.dart';
+import '../proxy.dart';
 import 'home_widget_host.dart';
 import 'home_widget_sync.dart';
 import 'widget_source_store.dart';
@@ -56,6 +57,7 @@ Future<void> refreshHomeWidgetsInBackground() async {
   await prepareBackgroundTls(
     instances,
     ClientCertificateStore(AtriumSecureStorage()),
+    proxyStore: ProxyStore(AtriumSecureStorage()),
   );
 
   final ConnectionResolver resolver =
@@ -83,15 +85,19 @@ Future<void> refreshHomeWidgetsInBackground() async {
   }
 }
 
-/// Sets up TLS for the background job the way the app does at start:
-/// self-signed trust, plus the client certificate and the hosts of the
-/// instances that opted in. A storage failure means no certificate rather
-/// than a failed refresh.
+/// Sets up TLS and the proxy for the background job the way the app does
+/// at start: self-signed trust, the client certificate and the hosts of the
+/// instances that opted in, and the proxy and the addresses routed through
+/// it. A storage failure means no certificate rather than a failed
+/// refresh, and a proxy that can't be read fails its services closed.
 Future<void> prepareBackgroundTls(
   List<Instance> instances,
-  ClientCertificateStore store,
-) async {
+  ClientCertificateStore store, {
+  required ProxyStore proxyStore,
+}) async {
   SelfSignedCertTrust.update(instances);
   ClientCertificateTrust.set(await loadClientCertificate(store));
   ClientCertificateTrust.updateHosts(instances);
+  await applySavedProxy(proxyStore);
+  ProxyRouting.updateRoutes(instances);
 }

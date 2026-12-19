@@ -64,7 +64,12 @@ class ConnectionTester {
   Future<ConnectionTestResult> test({
     required Instance candidate,
     required UrlMode url,
-  }) async {
+  }) =>
+      // The form's own "Use proxy" switch and external URL, not the saved
+      // ones, decide what goes through the proxy during the test.
+      ProxyRouting.whileTesting(candidate, () => _test(candidate, url));
+
+  Future<ConnectionTestResult> _test(Instance candidate, UrlMode url) async {
     final Instance forced = candidate.copyWith(urlMode: url);
     switch (forced.kind) {
       case ServiceKind.qbittorrent:

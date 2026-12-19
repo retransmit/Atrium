@@ -3,6 +3,8 @@ import 'dart:io';
 import 'package:core_models/core_models.dart';
 import 'package:meta/meta.dart';
 
+import 'proxy_client.dart';
+
 
 /// Registry of hosts whose self-signed TLS certificates are explicitly trusted.
 ///
@@ -110,6 +112,11 @@ class AtriumHttpOverrides extends HttpOverrides {
     // opted in present it, never a default client.
     final HttpClient client = super.createHttpClient(context);
     client.badCertificateCallback = badCertificateCallback;
+    installProxyRouting(
+      client,
+      context: context,
+      onBadCertificate: badCertificateCallback,
+    );
     return client;
   }
 

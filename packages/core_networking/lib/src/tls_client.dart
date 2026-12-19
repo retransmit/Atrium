@@ -4,6 +4,7 @@ import 'package:dio/dio.dart';
 import 'package:dio/io.dart';
 
 import 'client_certificate.dart';
+import 'proxy_client.dart';
 import 'self_signed_cert_trust.dart';
 
 /// Whether an instance's clients need a custom [HttpClient] at all.
@@ -30,10 +31,12 @@ HttpClient buildTlsHttpClient({
       ? cert.context()
       : SecurityContext(withTrustedRoots: true);
   final HttpClient client = HttpClient(context: context);
-  client.badCertificateCallback = allowSelfSigned
+  final BadCertificateCheck check = allowSelfSigned
       ? (X509Certificate _, String __, int ___) => true
       : (X509Certificate _, String host, int port) =>
           SelfSignedCertTrust.allows(host: host, port: port);
+  client.badCertificateCallback = check;
+  installProxyRouting(client, context: context, onBadCertificate: check);
   return client;
 }
 

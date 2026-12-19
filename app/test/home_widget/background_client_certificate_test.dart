@@ -42,7 +42,11 @@ void main() {
       ),
     );
 
-    await prepareBackgroundTls(const <Instance>[opted], store);
+    await prepareBackgroundTls(
+      const <Instance>[opted],
+      store,
+      proxyStore: ProxyStore(AtriumSecureStorage()),
+    );
 
     expect(ClientCertificateTrust.current?.fileName, 'client.p12');
     expect(
@@ -53,7 +57,11 @@ void main() {
 
   test('a storage failure leaves no certificate rather than failing',
       () async {
-    await prepareBackgroundTls(const <Instance>[opted], _ThrowingStore());
+    await prepareBackgroundTls(
+      const <Instance>[opted],
+      _ThrowingStore(),
+      proxyStore: ProxyStore(AtriumSecureStorage()),
+    );
     expect(ClientCertificateTrust.current, isNull);
   });
 }

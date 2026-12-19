@@ -51,6 +51,8 @@ external URLs.
   [Behind a reverse proxy](docs/REVERSE_PROXY.md).
 - **Mutual TLS.** Import a `.p12` client certificate for servers that
   require one, like Cloudflare's mTLS rules, and turn it on per instance.
+- **Proxy.** Send a service's external URL through a SOCKS5 or HTTP proxy,
+  like TailSocks for a tailnet while another app holds Android's VPN slot.
 - **Hardware-backed credentials.** API keys live in the Android Keystore
   via `flutter_secure_storage`. Optional biometric unlock on launch.
   Profiles export/import as JSON (including WOL devices and headers).

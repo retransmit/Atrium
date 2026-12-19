@@ -14,6 +14,7 @@ import 'client_certificate.dart';
 import 'connection_cache_store.dart';
 import 'home_widget/home_widget_background.dart';
 import 'preferences.dart';
+import 'proxy.dart';
 
 /// Initializes storage and networking, then returns the Riverpod overrides the
 /// root [ProviderScope] needs. Call once from `main()` before `runApp`.
@@ -33,6 +34,7 @@ Future<List<Override>> bootstrap() async {
   ClientCertificateTrust.set(
     await loadClientCertificate(ClientCertificateStore(secrets)),
   );
+  await applySavedProxy(ProxyStore(secrets));
   final ProfileRepository repo = ProfileRepository(
     profilesBox: profilesBox,
     settingsBox: settingsBox,

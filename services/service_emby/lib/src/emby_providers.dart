@@ -19,7 +19,7 @@ final embyClientProvider = FutureProvider.family<EmbyClient, Instance>((
   Instance instance,
 ) async {
   // Rebuild (new connection) when the client certificate changes.
-  ref.watch(clientCertificateRevisionProvider);
+  ref.watch(transportRevisionProvider);
   final ConnectionResolver resolver = ref.watch(connectionResolverProvider);
   final Uri baseUrl = await resolver.resolve(instance);
   final (String username, String password) = switch (instance.auth) {
