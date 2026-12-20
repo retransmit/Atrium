@@ -4,6 +4,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:service_adguard_home/service_adguard_home.dart';
 import 'package:service_beszel/service_beszel.dart';
+import 'package:service_bookorbit/service_bookorbit.dart';
 import 'package:service_emby/service_emby.dart';
 import 'package:service_jellyfin/service_jellyfin.dart';
 import 'package:service_plex/service_plex.dart';
@@ -36,6 +37,9 @@ import 'connection_test_result.dart';
 /// Seerr is asked who it is talking to. Its status endpoint answers anyone, so
 /// it proves neither an API key nor a sign-in; `auth/me` needs either, and
 /// a sign-in instance signs in for it first.
+///
+/// BookOrbit is asked the same way: its health endpoint is public, and its
+/// login is rate-limited, so the test signs in once and reads `auth/me`.
 ///
 /// AdGuard Home is asked once, signed. Its health probe carries no password,
 /// because AdGuard Home locks an address out after a few wrong ones, so the
@@ -121,6 +125,8 @@ class ConnectionTester {
         return _testSlskd(forced);
       case ServiceKind.seerr:
         return _testSeerr(forced);
+      case ServiceKind.bookorbit:
+        return _testBookOrbit(forced);
       case ServiceKind.rtorrent:
         return _testRtorrent(forced);
       case ServiceKind.technitium:
@@ -343,6 +349,36 @@ class ConnectionTester {
       // The sign-in's own reason, such as a wrong password or a sign-in
       // method switched off in Seerr, says more than a generic refusal.
       return SeerrSignIn.fromAuth(forced.auth) == null
+          ? connectionResultFromError(e)
+          : ConnectionTestResult(ConnectionOutcome.authFailed, e.message);
+    } on Object catch (error) {
+      return connectionResultFromError(error);
+    } finally {
+      dio?.close(force: true);
+    }
+  }
+
+  Future<ConnectionTestResult> _testBookOrbit(Instance forced) async {
+    Dio? dio;
+    try {
+      dio = await createBookOrbitDio(_ref.read(dioFactoryProvider), forced);
+      final BookOrbitUser me = await BookOrbitApi(dio).me();
+      if (BookOrbitSignIn.fromAuth(forced.auth) == null) {
+        return const ConnectionTestResult(
+          ConnectionOutcome.connected,
+          'Connected',
+        );
+      }
+      final String name =
+          me.displayName.isNotEmpty ? me.displayName : me.username;
+      return ConnectionTestResult(
+        ConnectionOutcome.connected,
+        name.isEmpty ? 'Signed in' : 'Signed in as $name',
+      );
+    } on NetworkAuthException catch (e) {
+      // The sign-in's own reason - a wrong password, usually - says more
+      // than a generic refusal.
+      return BookOrbitSignIn.fromAuth(forced.auth) == null
           ? connectionResultFromError(e)
           : ConnectionTestResult(ConnectionOutcome.authFailed, e.message);
     } on Object catch (error) {
