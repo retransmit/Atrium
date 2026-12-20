@@ -1,0 +1,627 @@
+import 'package:core_models/core_models.dart';
+import 'package:core_ui/core_ui.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../bookorbit_api.dart';
+import '../bookorbit_providers.dart';
+import '../bookorbit_web.dart';
+
+/// The requests tab: counters, a view filter, the request list, and a
+/// sheet to file a new request.
+class BookOrbitRequestsTab extends ConsumerStatefulWidget {
+  const BookOrbitRequestsTab({required this.instance, super.key});
+
+  final Instance instance;
+
+  @override
+  ConsumerState<BookOrbitRequestsTab> createState() =>
+      _BookOrbitRequestsTabState();
+}
+
+class _BookOrbitRequestsTabState extends ConsumerState<BookOrbitRequestsTab> {
+  static const List<({String value, String label})> _views =
+      <({String value, String label})>[
+    (value: 'needs_action', label: 'Needs action'),
+    (value: 'in_progress', label: 'In progress'),
+    (value: 'finished', label: 'Finished'),
+    (value: 'closed', label: 'Closed'),
+  ];
+
+  String _view = 'needs_action';
+
+  @override
+  Widget build(BuildContext context) {
+    final AsyncValue<BookOrbitRequestSummary> summary =
+        ref.watch(bookorbitRequestSummaryProvider(widget.instance));
+    final AsyncValue<BookOrbitRequestPage> requests = ref.watch(
+      bookorbitRequestsProvider((instance: widget.instance, view: _view)),
+    );
+
+    return Column(
+      children: <Widget>[
+        _SummaryRow(summary: summary),
+        _ViewFilter(
+          views: _views,
+          selected: _view,
+          onSelect: (String value) => setState(() => _view = value),
+        ),
+        Expanded(
+          child: requests.when(
+            data: (BookOrbitRequestPage page) {
+              if (page.items.isEmpty) {
+                return EmptyView(
+                  icon: Icons.playlist_add_check_outlined,
+                  title: 'No requests',
+                  message: 'Nothing in "$_view" right now.',
+                  action: FloatingActionButton.extended(
+                    onPressed: _newRequest,
+                    icon: const Icon(Icons.add),
+                    label: const Text('New request'),
+                  ),
+                );
+              }
+              return RefreshIndicator(
+                onRefresh: () async {
+                  ref.invalidate(
+                    bookorbitRequestsProvider(
+                      (instance: widget.instance, view: _view),
+                    ),
+                  );
+                  ref.invalidate(
+                    bookorbitRequestSummaryProvider(widget.instance),
+                  );
+                },
+                child: ListView.separated(
+                  padding: Insets.page,
+                  itemCount: page.items.length,
+                  separatorBuilder: (_, __) => const SizedBox(height: Insets.sm),
+                  itemBuilder: (BuildContext context, int index) =>
+                      _RequestCard(
+                    request: page.items[index],
+                    onAction: _action,
+                    onOpenWeb: _openWeb,
+                  ),
+                ),
+              );
+            },
+            loading: () =>
+                const Center(child: CircularProgressIndicator()),
+            error: (Object error, StackTrace _) => ErrorView(
+              message: bookorbitErrorReason(error),
+              onRetry: () => ref.invalidate(
+                bookorbitRequestsProvider(
+                  (instance: widget.instance, view: _view),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Future<void> _newRequest() async {
+    final List<BookOrbitRequest>? created =
+        await showModalBottomSheet<List<BookOrbitRequest>>(
+      context: context,
+      isScrollControlled: true,
+      builder: (BuildContext context) =>
+          _NewRequestSheet(instance: widget.instance),
+    );
+    if (created == null || created.isEmpty || !mounted) return;
+    final String what = created.length > 1
+        ? '"${created.first.title}" as '
+              '${created.map((BookOrbitRequest r) => r.mediaKindLabel.toLowerCase()).join(' + ')}'
+        : '"${created.first.title}"';
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('Requested $what.')),
+    );
+    ref.invalidate(
+      bookorbitRequestsProvider((instance: widget.instance, view: _view)),
+    );
+    ref.invalidate(bookorbitRequestSummaryProvider(widget.instance));
+  }
+
+  Future<void> _action(BookOrbitRequest request) async {
+    if (!request.canCancel) return;
+    final bool? confirmed = await showDialog<bool>(
+      context: context,
+      builder: (BuildContext context) => AlertDialog(
+        title: const Text('Cancel request'),
+        content: Text('Cancel "${request.title}"?'),
+        actions: <Widget>[
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Keep'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Cancel request'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    try {
+      final BookOrbitApi api =
+          await ref.read(bookorbitApiProvider(widget.instance).future);
+      await api.cancelRequest(request.id);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Cancelled "${request.title}".')),
+      );
+      ref.invalidate(
+        bookorbitRequestsProvider((instance: widget.instance, view: _view)),
+      );
+      ref.invalidate(bookorbitRequestSummaryProvider(widget.instance));
+    } on Object catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Cancel failed: ${bookorbitErrorReason(error)}')),
+      );
+    }
+  }
+
+  /// Opens a BookOrbit web page for this request in the external browser.
+  /// Approvals and release selection live on the web side; the app hands
+  /// them off rather than rebuilding them.
+  Future<void> _openWeb(
+    BookOrbitRequest request, {
+    required bool releases,
+  }) async {
+    try {
+      final BookOrbitApi api =
+          await ref.read(bookorbitApiProvider(widget.instance).future);
+      if (!mounted) return;
+      final String url = releases
+          ? api.webReleasesUrl(request.id)
+          : api.webRequestUrl(request.id);
+      await openBookOrbitWeb(context, url);
+    } on Object catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(bookorbitErrorReason(error))),
+      );
+    }
+  }
+}
+
+class _SummaryRow extends StatelessWidget {
+  const _SummaryRow({required this.summary});
+
+  final AsyncValue<BookOrbitRequestSummary> summary;
+
+  @override
+  Widget build(BuildContext context) {
+    final BookOrbitRequestSummary? data = summary.value;
+    if (data == null) {
+      return const SizedBox.shrink();
+    }
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        Insets.lg,
+        Insets.sm,
+        Insets.lg,
+        0,
+      ),
+      child: Row(
+        children: <Widget>[
+          _count(context, 'Pending', data.pending),
+          const SizedBox(width: Insets.lg),
+          _count(context, 'Active', data.active),
+          const SizedBox(width: Insets.lg),
+          _count(context, 'Mine', data.mine),
+          const SizedBox(width: Insets.lg),
+          _count(context, 'All', data.allTotal),
+        ],
+      ),
+    );
+  }
+
+  Widget _count(BuildContext context, String label, int value) {
+    final ThemeData theme = Theme.of(context);
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: <Widget>[
+        Text(
+          '$value',
+          style: theme.textTheme.titleMedium?.copyWith(
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+        const SizedBox(width: Insets.xs),
+        Text(
+          label,
+          style: theme.textTheme.bodySmall?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _ViewFilter extends StatelessWidget {
+  const _ViewFilter({
+    required this.views,
+    required this.selected,
+    required this.onSelect,
+  });
+
+  final List<({String value, String label})> views;
+  final String selected;
+  final ValueChanged<String> onSelect;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(Insets.lg, Insets.sm, Insets.lg, 0),
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Row(
+          children: <Widget>[
+            for (final ({String value, String label}) view in views)
+              Padding(
+                padding: const EdgeInsets.only(right: Insets.sm),
+                child: ChoiceChip(
+                  label: Text(view.label),
+                  selected: selected == view.value,
+                  onSelected: (_) => onSelect(view.value),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _RequestCard extends StatelessWidget {
+  const _RequestCard({
+    required this.request,
+    required this.onAction,
+    required this.onOpenWeb,
+  });
+
+  final BookOrbitRequest request;
+  final ValueChanged<BookOrbitRequest> onAction;
+
+  /// Hands the request (or its release picker) to the external browser.
+  final void Function(BookOrbitRequest request, {required bool releases})
+  onOpenWeb;
+
+  static const Map<String, String> _statusLabel = <String, String>{
+    'pending': 'Awaiting approval',
+    'approved': 'Approved',
+    'searching': 'Searching',
+    'grabbed': 'Grabbed',
+    'downloading': 'Downloading',
+    'importing': 'Importing',
+    'needs_review': 'Needs review',
+    'available': 'Available',
+    'failed': 'Failed',
+    'rejected': 'Rejected',
+    'cancelled': 'Cancelled',
+  };
+
+  static const Map<String, (Color, IconData)> _statusStyle =
+      <String, (Color, IconData)>{
+    'pending': (Colors.amber, Icons.hourglass_top),
+    'approved': (Colors.lightBlue, Icons.check_circle_outline),
+    'searching': (Colors.indigo, Icons.search),
+    'grabbed': (Colors.deepPurple, Icons.download_outlined),
+    'downloading': (Colors.deepPurple, Icons.download),
+    'importing': (Colors.teal, Icons.file_download_outlined),
+    'needs_review': (Colors.orange, Icons.rate_review_outlined),
+    'available': (Colors.green, Icons.auto_stories),
+    'failed': (Colors.red, Icons.error_outline),
+    'rejected': (Colors.red, Icons.block),
+    'cancelled': (Colors.grey, Icons.cancel_outlined),
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    final (Color color, IconData icon) =
+        _statusStyle[request.status] ?? (Colors.grey, Icons.help_outline);
+    final String line1 = <String>[
+      if (request.authors.isNotEmpty) request.authors.join(', '),
+      if (request.mediaKindLabel.isNotEmpty) request.mediaKindLabel,
+      if (request.targetLibraryName.isNotEmpty) request.targetLibraryName,
+    ].join(' · ');
+
+    // The server's own words outrank ours: download progress first, then
+    // the failure or status reason, then the release it grabbed.
+    String detail = '';
+    if (request.hasDownloadProgress) {
+      detail = <String>[
+        if (request.progressPercent != null) '${request.progressPercent}%',
+        if (request.downloadedBytes != null)
+          '${(request.downloadedBytes! / 1048576).toStringAsFixed(1)} MB',
+      ].join(' · ');
+    } else if (request.errorMessage.isNotEmpty) {
+      detail = request.errorMessage;
+    } else if (request.statusReason.isNotEmpty) {
+      detail = request.statusReason;
+    } else if (request.releaseTitle.isNotEmpty) {
+      detail = 'Release: ${request.releaseTitle}';
+    }
+
+    return Card(
+      margin: EdgeInsets.zero,
+      child: ListTile(
+        leading: CircleAvatar(
+          backgroundColor: color.withValues(alpha: 0.15),
+          child: Icon(icon, color: color, size: 20),
+        ),
+        title: Text(
+          request.title,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: theme.textTheme.titleSmall?.copyWith(
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+        subtitle: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: <Widget>[
+            if (line1.isNotEmpty)
+              Text(
+                line1,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.bodySmall,
+              ),
+            const SizedBox(height: 2),
+            Text.rich(
+              TextSpan(
+                children: <InlineSpan>[
+                  TextSpan(
+                    text: _statusLabel[request.status] ?? request.status,
+                    style: TextStyle(
+                      color: color,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  if (detail.isNotEmpty) TextSpan(text: ' · $detail'),
+                ],
+              ),
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.bodySmall,
+            ),
+          ],
+        ),
+        trailing: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: <Widget>[
+            if (request.canCancel)
+              IconButton(
+                icon: const Icon(Icons.cancel_outlined),
+                tooltip: 'Cancel request',
+                onPressed: () => onAction(request),
+              ),
+            PopupMenuButton<String>(
+              icon: const Icon(Icons.more_vert),
+              tooltip: 'Open in BookOrbit',
+              onSelected: (String value) {
+                if (value == 'open') {
+                  onOpenWeb(request, releases: false);
+                } else if (value == 'releases') {
+                  onOpenWeb(request, releases: true);
+                }
+              },
+              itemBuilder: (BuildContext context) =>
+                  const <PopupMenuEntry<String>>[
+                    PopupMenuItem<String>(
+                      value: 'open',
+                      child: Text('Open request in browser'),
+                    ),
+                    PopupMenuItem<String>(
+                      value: 'releases',
+                      child: Text('Release selection in browser'),
+                    ),
+                  ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Bottom sheet that files a new book request.
+class _NewRequestSheet extends ConsumerStatefulWidget {
+  const _NewRequestSheet({required this.instance});
+
+  final Instance instance;
+
+  @override
+  ConsumerState<_NewRequestSheet> createState() => _NewRequestSheetState();
+}
+
+class _NewRequestSheetState extends ConsumerState<_NewRequestSheet> {
+  final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
+  final TextEditingController _title = TextEditingController();
+  final TextEditingController _authors = TextEditingController();
+  final TextEditingController _series = TextEditingController();
+  final TextEditingController _note = TextEditingController();
+  String _mediaKind = 'ebook';
+  bool _submitting = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    _title.dispose();
+    _authors.dispose();
+    _series.dispose();
+    _note.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    if (!(_formKey.currentState?.validate() ?? false)) return;
+    setState(() {
+      _submitting = true;
+      _error = null;
+    });
+    try {
+      final BookOrbitApi api =
+          await ref.read(bookorbitApiProvider(widget.instance).future);
+      final List<String> authors = _authors.text
+          .split(',')
+          .map((String s) => s.trim())
+          .where((String s) => s.isNotEmpty)
+          .toList();
+      final List<BookOrbitRequest> created;
+      if (_mediaKind == 'both') {
+        created = await api.createRequestPair(
+          title: _title.text.trim(),
+          authors: authors,
+          seriesName: _series.text.trim().isEmpty ? null : _series.text.trim(),
+          note: _note.text.trim().isEmpty ? null : _note.text.trim(),
+        );
+      } else {
+        created = <BookOrbitRequest>[
+          await api.createRequest(
+            mediaKind: _mediaKind,
+            title: _title.text.trim(),
+            authors: authors,
+            seriesName: _series.text.trim().isEmpty ? null : _series.text.trim(),
+            note: _note.text.trim().isEmpty ? null : _note.text.trim(),
+          ),
+        ];
+      }
+      if (created.isEmpty) {
+        if (mounted) {
+          setState(() {
+            _submitting = false;
+            _error = 'The server confirmed no requests.';
+          });
+        }
+        return;
+      }
+      if (mounted) Navigator.of(context).pop(created);
+    } on Object catch (error) {
+      if (mounted) {
+        setState(() {
+          _submitting = false;
+          _error = bookorbitErrorReason(error);
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: EdgeInsets.only(
+          bottom: MediaQuery.viewInsetsOf(context).bottom,
+        ),
+        child: SingleChildScrollView(
+          padding: Insets.page,
+          child: Form(
+            key: _formKey,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: <Widget>[
+                Text(
+                  'New book request',
+                  style: Theme.of(context).textTheme.titleLarge,
+                ),
+                const SizedBox(height: Insets.md),
+                SegmentedButton<String>(
+                  segments: const <ButtonSegment<String>>[
+                    ButtonSegment<String>(
+                      value: 'ebook',
+                      label: Text('Ebook'),
+                      icon: Icon(Icons.menu_book_outlined),
+                    ),
+                    ButtonSegment<String>(
+                      value: 'audiobook',
+                      label: Text('Audiobook'),
+                      icon: Icon(Icons.headphones_outlined),
+                    ),
+                    ButtonSegment<String>(
+                      value: 'both',
+                      label: Text('Both'),
+                      icon: Icon(Icons.layers_outlined),
+                    ),
+                  ],
+                  selected: <String>{_mediaKind},
+                  onSelectionChanged: (Set<String> selection) =>
+                      setState(() => _mediaKind = selection.first),
+                ),
+                if (_mediaKind == 'both')
+                  Padding(
+                    padding: const EdgeInsets.only(top: Insets.sm),
+                    child: Text(
+                      'Files one ebook and one audiobook request, so a book '
+                      'that exists in only one format still gets filed.',
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+                const SizedBox(height: Insets.md),
+                TextFormField(
+                  controller: _title,
+                  decoration: const InputDecoration(
+                    labelText: 'Title *',
+                    border: OutlineInputBorder(),
+                  ),
+                  validator: (String? value) =>
+                      (value == null || value.trim().isEmpty)
+                          ? 'A title is required.'
+                          : null,
+                ),
+                const SizedBox(height: Insets.sm),
+                TextFormField(
+                  controller: _authors,
+                  decoration: const InputDecoration(
+                    labelText: 'Authors (comma-separated)',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+                const SizedBox(height: Insets.sm),
+                TextFormField(
+                  controller: _series,
+                  decoration: const InputDecoration(
+                    labelText: 'Series (optional)',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+                const SizedBox(height: Insets.sm),
+                TextFormField(
+                  controller: _note,
+                  maxLines: 3,
+                  decoration: const InputDecoration(
+                    labelText: 'Note (optional)',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+                if (_error != null) ...<Widget>[
+                  const SizedBox(height: Insets.sm),
+                  Text(
+                    _error!,
+                    style: TextStyle(color: Theme.of(context).colorScheme.error),
+                  ),
+                ],
+                const SizedBox(height: Insets.md),
+                FilledButton(
+                  onPressed: _submitting ? null : _submit,
+                  child: _submitting
+                      ? const SizedBox(
+                          height: 18,
+                          width: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Text('Request'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+}

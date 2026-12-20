@@ -1,0 +1,230 @@
+import 'package:core_models/core_models.dart';
+import 'package:dio/dio.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:service_bookorbit/service_bookorbit.dart';
+
+import 'support/fake_bookorbit.dart';
+
+void main() {
+  late FakeBookOrbit fake;
+  late Dio dio;
+
+  setUp(() {
+    fake = FakeBookOrbit();
+    dio = fakeBookOrbitDio(fake);
+    attachBookOrbitSession(dio, bookorbitTestInstance.auth);
+  });
+
+  tearDown(() => dio.close(force: true));
+
+  test('the first request signs in and carries the token', () async {
+    fake.on('GET', 'api/v1/auth/me', <String, dynamic>{
+      'id': 1,
+      'username': 'demo',
+    });
+
+    final Response<dynamic> response =
+        await dio.get<dynamic>('api/v1/auth/me');
+
+    expect(response.statusCode, 200);
+    expect(fake.loginCount, 1);
+    expect(fake.calls, <String>[
+      'POST api/v1/auth/login',
+      'GET api/v1/auth/me',
+    ]);
+  });
+
+  test('a stale token draws one re-login and the request succeeds',
+      () async {
+    fake.on('GET', 'api/v1/auth/me', <String, dynamic>{
+      'id': 1,
+      'username': 'demo',
+    });
+
+    // Sign in once, then the server rotates its token out from under us.
+    await dio.get<dynamic>('api/v1/auth/me');
+    expect(fake.loginCount, 1);
+    fake.token = 'rotated-token';
+
+    final Response<dynamic> response =
+        await dio.get<dynamic>('api/v1/auth/me');
+
+    expect(response.statusCode, 200);
+    // One extra sign-in; the refused request went out twice in this call
+    // (the 401 and its retry), on top of the first call's one.
+    expect(fake.loginCount, 2);
+    expect(
+      fake.calls.where((String c) => c == 'GET api/v1/auth/me').length,
+      3,
+    );
+  });
+
+  test('a refused sign-in sticks: no retry storm', () async {
+    fake.refuseLogin = true;
+
+    Future<DioException?> call() async {
+      try {
+        await dio.get<dynamic>('api/v1/auth/me');
+        return null;
+      } on DioException catch (e) {
+        return e;
+      }
+    }
+
+    final Object? first = await call();
+    final Object? second = await call();
+
+    expect(first, isA<DioException>());
+    expect(second, isA<DioException>());
+    // The refusal is remembered for the life of the client: one login only.
+    expect(fake.loginCount, 1);
+  });
+
+  test('a wrong password surfaces the server message', () async {
+    fake.refuseLogin = true;
+
+    await expectLater(
+      dio.get<dynamic>('api/v1/auth/me'),
+      throwsA(
+        isA<DioException>().having(
+          (DioException e) => '${e.response?.data}',
+          'message',
+          contains('BookOrbit rejected the sign-in'),
+        ),
+      ),
+    );
+  });
+
+  test('an API key instance rides the key without signing in', () async {
+    final FakeBookOrbit keyFake = FakeBookOrbit(token: 'bok_testkey123');
+    final Dio plain = fakeBookOrbitDio(keyFake);
+    addTearDown(() => plain.close(force: true));
+    keyFake.on('GET', 'api/v1/auth/me', <String, dynamic>{
+      'id': 1,
+      'username': 'demo',
+    });
+    attachBookOrbitSession(
+      plain,
+      const InstanceAuthApiKey(apiKey: 'bok_testkey123'),
+    );
+
+    final Response<dynamic> response =
+        await plain.get<dynamic>('api/v1/auth/me');
+
+    expect(response.statusCode, 200);
+    // The key went out as the Bearer header; no login was ever made.
+    expect(keyFake.loginCount, 0);
+    expect(keyFake.calls, <String>['GET api/v1/auth/me']);
+  });
+
+  test('a refused API key is final: no sign-in fallback, one attempt',
+      () async {
+    final FakeBookOrbit keyFake = FakeBookOrbit(token: 'bok_right');
+    final Dio plain = fakeBookOrbitDio(keyFake);
+    addTearDown(() => plain.close(force: true));
+    attachBookOrbitSession(
+      plain,
+      const InstanceAuthApiKey(apiKey: 'bok_wrong'),
+    );
+
+    await expectLater(
+      plain.get<dynamic>('api/v1/auth/me'),
+      throwsA(
+        isA<DioException>().having(
+          (DioException e) => '${e.response?.data}',
+          'message',
+          contains('API key'),
+        ),
+      ),
+    );
+    expect(keyFake.loginCount, 0);
+    expect(keyFake.calls, <String>['GET api/v1/auth/me']);
+  });
+
+  test('a rate-limited sign-in holds the next attempt for a minute',
+      () async {
+    final FakeBookOrbit limited = FakeBookOrbit(loginRateLimited: true);
+    final Dio plain = fakeBookOrbitDio(limited);
+    addTearDown(() => plain.close(force: true));
+    attachBookOrbitSession(plain, bookorbitTestInstance.auth);
+
+    Future<Object?> call() async {
+      try {
+        await plain.get<dynamic>('api/v1/auth/me');
+        return null;
+      } on DioException catch (e) {
+        return e;
+      }
+    }
+
+    final Object? first = await call();
+    final Object? second = await call();
+
+    expect(first, isA<DioException>());
+    // The hold handed the same refusal back without another login attempt.
+    expect(second, same(first));
+    expect(limited.loginCount, 1);
+    expect(
+      '${(first! as DioException).response?.data}',
+      contains('rate-limiting'),
+    );
+  });
+
+  test('the error reason prefers what the server said', () {
+    DioException errorWith(Object? data, int status) => DioException(
+          requestOptions: RequestOptions(path: '/x'),
+          type: DioExceptionType.badResponse,
+          response: Response<dynamic>(
+            requestOptions: RequestOptions(path: '/x'),
+            statusCode: status,
+            data: data,
+          ),
+        );
+
+    expect(
+      bookorbitErrorReason(errorWith(<String, String>{'message': 'Nope'}, 400)),
+      'Nope',
+    );
+    expect(
+      bookorbitErrorReason(
+        errorWith(<String, dynamic>{'message': <String>['a', 'b']}, 400),
+      ),
+      'a, b',
+    );
+    expect(
+      bookorbitErrorReason(errorWith(null, 429)),
+      contains('rate-limiting'),
+    );
+    expect(bookorbitErrorReason(errorWith(null, 418)), 'BookOrbit answered 418.');
+    expect(bookorbitErrorReason('plain failure'), 'plain failure');
+  });
+
+  test('fromAuth maps the stored variants', () {
+    expect(
+      BookOrbitSignIn.fromAuth(
+        const InstanceAuthUserPass(username: 'u', password: 'p'),
+      ),
+      isA<BookOrbitSignIn>(),
+    );
+    expect(
+      BookOrbitSignIn.fromAuth(
+        const InstanceAuthCookie(username: 'u', password: 'p'),
+      ),
+      isA<BookOrbitSignIn>(),
+    );
+    final BookOrbitSignIn? keyed =
+        BookOrbitSignIn.fromAuth(const InstanceAuthApiKey(apiKey: 'bok_k'));
+    expect(keyed, isA<BookOrbitSignIn>());
+    expect(keyed?.usesApiKey, isTrue);
+    expect(keyed?.apiKey, 'bok_k');
+    // An empty key is no key: it must not masquerade as a sign-in.
+    expect(
+      BookOrbitSignIn.fromAuth(const InstanceAuthApiKey(apiKey: '')),
+      isNull,
+    );
+    expect(
+      BookOrbitSignIn.fromAuth(const InstanceAuthPlex(token: 't')),
+      isNull,
+    );
+  });
+}
