@@ -150,6 +150,10 @@ enum _HealthMode {
       return (path: 'current/user', mode: _HealthMode.authed);
     case ServiceKind.technitium:
       return (path: 'api/status', mode: _HealthMode.publicEndpoint);
+    case ServiceKind.bookorbit:
+      // The health endpoint answers anyone and reports the database state;
+      // the login itself is rate-limited, so the probe must not attempt one.
+      return (path: 'api/v1/health', mode: _HealthMode.publicEndpoint);
   }
 }
 
