@@ -273,6 +273,10 @@ class BookOrbitSessionInterceptor extends Interceptor {
     if (token == null || token.isEmpty) {
       return false;
     }
+    // The generation this refresh started under: a sign-in that
+    // completes while the refresh is in flight supersedes it, and the
+    // server may have evicted the older pair when that sign-in landed.
+    final int startedUnder = _generation;
     try {
       final Response<dynamic> response = await _dio.post<dynamic>(
         'api/v1/auth/refresh',
@@ -289,6 +293,12 @@ class BookOrbitSessionInterceptor extends Interceptor {
       final Object? data = response.data;
       final String jwt = data is Map ? _text(data['accessToken']) : '';
       if (jwt.isEmpty) {
+        return false;
+      }
+      if (_generation != startedUnder) {
+        // A newer sign-in completed while this refresh was in flight.
+        // Its state is the most recent accepted one; the pair this
+        // refresh carries may already be refused.
         return false;
       }
       _jwt = jwt;
