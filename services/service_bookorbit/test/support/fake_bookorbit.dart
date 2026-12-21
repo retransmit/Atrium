@@ -113,7 +113,7 @@ class FakeBookOrbit implements HttpClientAdapter {
       }
       // The credential rotates, and so does the access token.
       token = 'jwt-re...ount';
-      refreshToken = '***';
+      refreshToken = 'jwt-refresh-rotated';
       return _json(200, <String, dynamic>{
         'accessToken': token,
         'refreshToken': refreshToken,

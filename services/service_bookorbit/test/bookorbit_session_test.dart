@@ -320,7 +320,7 @@ void main() {
 
   test('the sign-in rides the native client kind and keeps the credential',
       () async {
-    fake.refreshToken = '***';
+    fake.refreshToken = 'fake-refresh';
     fake.on('GET', 'api/v1/auth/me', <String, dynamic>{
       'id': 1,
       'username': 'demo',
@@ -335,7 +335,14 @@ void main() {
   });
 
   test('an expired token refreshes instead of signing in again', () async {
-    fake.refreshToken = '***';
+    ArtworkHeaders.reset();
+    ArtworkHeaders.update(
+      instances: const <Instance>[bookorbitTestInstance],
+      global: const <String, String>{},
+    );
+    addTearDown(ArtworkHeaders.reset);
+
+    fake.refreshToken = 'fake-refresh';
     fake.on('GET', 'api/v1/auth/me', <String, dynamic>{
       'id': 1,
       'username': 'demo',
@@ -354,10 +361,17 @@ void main() {
     // account's sessions or spent the limiter.
     expect(fake.loginCount, 1);
     expect(fake.refreshCount, 1);
+    // The renewed credential renews what artwork fetches carry
+    // too: a refresh that leaves the old value behind would break
+    // every uncached cover while catalog requests keep working.
+    final Map<String, String>? artworkHeaders =
+        ArtworkHeaders.forUrl('http://bookorbit.test/cover/x.jpg');
+    expect(artworkHeaders, isNotNull);
+    expect(artworkHeaders!['Authorization'], 'Bearer ${fake.token}');
   });
 
   test('a refused refresh falls back to a full sign-in', () async {
-    fake.refreshToken = '***';
+    fake.refreshToken = 'fake-refresh';
     fake.refuseRefresh = true;
     fake.on('GET', 'api/v1/auth/me', <String, dynamic>{
       'id': 1,

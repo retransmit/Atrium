@@ -301,7 +301,7 @@ class BookOrbitSessionInterceptor extends Interceptor {
       if (publishArtwork) {
         ArtworkHeaders.setSession(
           _dio.options.baseUrl,
-          <String, String>{'Authorization': '***'},
+          <String, String>{'Authorization': 'Bearer $_jwt'},
         );
       }
       return true;
