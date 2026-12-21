@@ -457,8 +457,12 @@ class BookOrbitSessionInterceptor extends Interceptor {
       // The current token was refused. Prefer renewing it: a refresh keeps
       // the same session, while a fresh sign-in evicts the account's other
       // sessions and spends the login limiter. Fall back to signing in
-      // only when there is no refresh credential or it is refused too.
-      if (!await _refreshShared()) {
+      // only when there is no refresh credential or it is refused too -
+      // and only while no other request has signed in meanwhile, so a
+      // second waiting request retries under the first one's fresh session
+      // instead of running a login of its own.
+      final int refreshedUnder = _generation;
+      if (!await _refreshShared() && _generation == refreshedUnder) {
         await _signIn();
       }
       options.extra[_retried] = true;
