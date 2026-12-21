@@ -89,6 +89,7 @@ class _DashboardBookOrbitWidgetState
   @override
   Widget build(BuildContext context) {
     final List<_Entry> entries = <_Entry>[];
+    final List<_Entry> landed = <_Entry>[];
     bool anyLoading = false;
     bool anyError = false;
 
@@ -98,27 +99,33 @@ class _DashboardBookOrbitWidgetState
       final BookOrbitApi? api = ref.watch(bookorbitApiProvider(i)).value;
       final AsyncValue<BookOrbitRequestPage> page =
           ref.watch(bookorbitRecentActivityProvider(i));
+      final AsyncValue<BookOrbitRequestPage> downloads =
+          ref.watch(bookorbitRecentDownloadsProvider(i));
       anyLoading |= page.isLoading && !page.hasValue;
+      anyLoading |= downloads.isLoading && !downloads.hasValue;
       anyError |= page.hasError;
+      anyError |= downloads.hasError;
       for (final BookOrbitRequest r
           in page.value?.items ?? const <BookOrbitRequest>[]) {
         entries.add(_Entry(i, r, _coverFor(r, api)));
+      }
+      for (final BookOrbitRequest r
+          in downloads.value?.items ?? const <BookOrbitRequest>[]) {
+        landed.add(_Entry(i, r, _coverFor(r, api)));
       }
     }
 
     final List<_Entry> recent = <_Entry>[...entries]
       ..sort((_Entry a, _Entry b) => _filedAt(b).compareTo(_filedAt(a)));
-    final List<_Entry> landed = <_Entry>[
-      for (final _Entry e in entries)
-        if (e.request.status == 'available') e,
-    ]..sort((_Entry a, _Entry b) => _landedAt(b).compareTo(_landedAt(a)));
+    landed.sort((_Entry a, _Entry b) => _landedAt(b).compareTo(_landedAt(a)));
+    final bool nothing = entries.isEmpty && landed.isEmpty;
 
     if (anyLoading) {
       _needsReset = true;
     }
 
     Widget body;
-    if (entries.isEmpty && anyLoading) {
+    if (nothing && anyLoading) {
       body = const Center(
         child: Padding(
           padding: EdgeInsets.all(Insets.sm),
@@ -129,15 +136,16 @@ class _DashboardBookOrbitWidgetState
           ),
         ),
       );
-    } else if (entries.isEmpty && anyError) {
+    } else if (nothing && anyError) {
       body = DashboardErrorRow(
         onRetry: () {
           for (final Instance i in widget.instances) {
             ref.invalidate(bookorbitRecentActivityProvider(i));
+            ref.invalidate(bookorbitRecentDownloadsProvider(i));
           }
         },
       );
-    } else if (entries.isEmpty) {
+    } else if (nothing) {
       body = const DashboardIdleRow(text: 'No book requests yet');
     } else {
       if (_needsReset) {

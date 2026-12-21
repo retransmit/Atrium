@@ -145,14 +145,21 @@ class DashboardBoard extends ConsumerWidget {
 
   static List<Instance> _byKind(List<Instance> instances, ServiceKind kind) {
     final Set<String> seenIds = <String>{};
-    final Set<String> seenEndpoints = <String>{};
+    // Two instances at one endpoint are the same server only when they carry
+    // the same credentials: distinct accounts on one BookOrbit server see
+    // distinct queues, so the endpoint alone must not collapse them.
+    final Set<(String, InstanceAuth)> seenEndpoints =
+        <(String, InstanceAuth)>{};
     final List<Instance> out = <Instance>[];
     for (final Instance i in instances) {
       if (i.kind != kind) continue;
       if (!seenIds.add(i.id)) continue;
       final String endpoint =
           i.localUrl.isNotEmpty ? i.localUrl : i.externalUrl;
-      if (endpoint.isNotEmpty && !seenEndpoints.add(endpoint)) continue;
+      if (endpoint.isNotEmpty &&
+          !seenEndpoints.add((endpoint, i.auth))) {
+        continue;
+      }
       out.add(i);
     }
     return out;

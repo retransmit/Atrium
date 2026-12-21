@@ -70,6 +70,22 @@ final BookOrbitRequestPage _page = BookOrbitRequestPage(
   total: 3,
 );
 
+/// What the separate downloads query answers: the available rows only.
+final BookOrbitRequestPage _downloadsPage = BookOrbitRequestPage(
+  items: <BookOrbitRequest>[
+    _request(
+      id: '3',
+      title: 'Pathfinder Box',
+      status: 'available',
+      mediaKind: 'audiobook',
+      matchedBookId: 42,
+      createdAt: _base.subtract(const Duration(days: 4)),
+      completedAt: _base.subtract(const Duration(hours: 5)),
+    ),
+  ],
+  total: 1,
+);
+
 Future<void> _pump(WidgetTester tester, ProviderContainer container) async {
   await tester.pumpWidget(
     UncontrolledProviderScope(
@@ -94,6 +110,8 @@ void main() {
       overrides: <Override>[
         bookorbitRecentActivityProvider(_instance)
             .overrideWith((_) async => _page),
+        bookorbitRecentDownloadsProvider(_instance)
+            .overrideWith((_) async => _downloadsPage),
       ],
     );
     addTearDown(container.dispose);
@@ -128,11 +146,67 @@ void main() {
                 total: 0,
               ),
             ),
+        bookorbitRecentDownloadsProvider(_instance)
+            .overrideWith(
+              (_) async => BookOrbitRequestPage(
+                items: const <BookOrbitRequest>[],
+                total: 0,
+              ),
+            ),
       ],
     );
     addTearDown(container.dispose);
     await _pump(tester, container);
 
     expect(find.text('No book requests yet'), findsOneWidget);
+  });
+
+  testWidgets(
+      'recent downloads come from their own query, not the newest filings', (
+    WidgetTester tester,
+  ) async {
+    final ProviderContainer container = ProviderContainer(
+      overrides: <Override>[
+        bookorbitRecentActivityProvider(_instance)
+            .overrideWith(
+              (_) async => BookOrbitRequestPage(
+                items: <BookOrbitRequest>[
+                  _request(
+                    id: '10',
+                    title: 'Fresh Pending',
+                    status: 'pending',
+                    createdAt: _base,
+                  ),
+                ],
+                total: 1,
+              ),
+            ),
+        bookorbitRecentDownloadsProvider(_instance)
+            .overrideWith(
+              (_) async => BookOrbitRequestPage(
+                items: <BookOrbitRequest>[
+                  _request(
+                    id: '11',
+                    title: 'Old Landing',
+                    status: 'available',
+                    createdAt: _base.subtract(const Duration(days: 9)),
+                    completedAt: _base.subtract(const Duration(days: 8)),
+                  ),
+                ],
+                total: 1,
+              ),
+            ),
+      ],
+    );
+    addTearDown(container.dispose);
+    await _pump(tester, container);
+
+    // The download landed days ago but still shows even though the newest
+    // filings are all pending: the two sections query separately, so the
+    // page of newest requests cannot hide an older completion.
+    expect(find.text('Old Landing'), findsOneWidget);
+    expect(find.text('Fresh Pending'), findsOneWidget);
+    // Its poster line is the landing time, not a status label.
+    expect(find.text('Available'), findsNothing);
   });
 }

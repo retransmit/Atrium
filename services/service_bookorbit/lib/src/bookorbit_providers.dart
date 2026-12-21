@@ -130,3 +130,22 @@ final bookorbitRecentActivityProvider =
       await ref.watch(bookorbitApiProvider(instance).future);
   return api.requests(sortBy: 'createdAt', sortDir: 'desc');
 });
+
+/// Recently landed downloads for the dashboard widget, as its own query:
+/// filtering the newest filings cannot see a download that completed behind
+/// newer pending requests. The server caps a page at [BookOrbitApi.maxPageSize]
+/// and has no completion-order sort, so the widget re-sorts the available
+/// rows by their landing stamp.
+final bookorbitRecentDownloadsProvider =
+    FutureProvider.autoDispose.family<BookOrbitRequestPage, Instance>((
+  Ref ref,
+  Instance instance,
+) async {
+  final BookOrbitApi api =
+      await ref.watch(bookorbitApiProvider(instance).future);
+  return api.requests(
+    status: 'available',
+    sortBy: 'createdAt',
+    sortDir: 'desc',
+  );
+});
