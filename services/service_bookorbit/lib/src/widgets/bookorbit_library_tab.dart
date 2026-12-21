@@ -419,6 +419,16 @@ class _BookCard extends StatelessWidget {
   final VoidCallback onTap;
   final VoidCallback onLongPress;
 
+  TextStyle _titleStyle(ThemeData theme) =>
+      theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600) ??
+      const TextStyle();
+
+  /// One line of the title style, for reserving its two-line height.
+  double _titleLineHeight(ThemeData theme) {
+    final TextStyle style = _titleStyle(theme);
+    return (style.fontSize ?? 14) * (style.height ?? 1.4);
+  }
+
   @override
   Widget build(BuildContext context) {
     final ColorScheme cs = theme.colorScheme;
@@ -445,12 +455,18 @@ class _BookCard extends StatelessWidget {
             ),
           ),
           const SizedBox(height: Insets.xs),
-          Text(
-            book.title,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: theme.textTheme.bodyMedium?.copyWith(
-              fontWeight: FontWeight.w600,
+          // The title block always reserves two lines: a title that wraps
+          // must not steal height from the cover, or the covers beside it
+          // come out different heights.
+          ConstrainedBox(
+            constraints: BoxConstraints(
+              minHeight: _titleLineHeight(theme) * 2,
+            ),
+            child: Text(
+              book.title,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: _titleStyle(theme),
             ),
           ),
           if (book.authors.isNotEmpty)

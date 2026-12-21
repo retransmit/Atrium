@@ -24,6 +24,7 @@ Future<void> showBookOrbitHandoffs(
 }) async {
   final String? choice = await showModalBottomSheet<String>(
     context: context,
+    useRootNavigator: true,
     builder: (BuildContext sheetContext) => SafeArea(
       child: Column(
         mainAxisSize: MainAxisSize.min,
