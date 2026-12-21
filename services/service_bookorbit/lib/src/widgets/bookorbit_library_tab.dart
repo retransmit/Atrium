@@ -79,7 +79,16 @@ class _BookOrbitLibraryTabState extends ConsumerState<BookOrbitLibraryTab> {
   Future<void> _refresh() => _load(reset: true);
 
   Future<IndicatorResult> _loadMore() async {
+    final int generation = _generation;
     await _load(reset: false);
+    if (!mounted || _generation != generation + 1) {
+      // The query was replaced under this load (a filter change preempts
+      // it) or it never started: an obsolete callback must not report
+      // noMore for the current query - easy_refresh keeps whatever result
+      // it is handed, and a stale noMore strands the footer until the next
+      // pull-to-refresh.
+      return IndicatorResult.success;
+    }
     return _books.length < _total
         ? IndicatorResult.success
         : IndicatorResult.noMore;

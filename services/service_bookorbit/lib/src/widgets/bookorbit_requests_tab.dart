@@ -77,7 +77,16 @@ class _BookOrbitRequestsTabState extends ConsumerState<BookOrbitRequestsTab> {
                       );
                     },
                     child: ListView.separated(
-                      padding: Insets.page,
+                      padding: EdgeInsets.only(
+                        left: Insets.page.left,
+                        top: Insets.page.top,
+                        right: Insets.page.right,
+                        // Clear the floating action button: it sits
+                        // Insets.md off the bottom and is 56 tall, so the
+                        // last card's menu needs room beneath it at full
+                        // scroll.
+                        bottom: Insets.md + 56 + Insets.sm,
+                      ),
                       itemCount: page.items.length + (truncated ? 1 : 0),
                       separatorBuilder: (_, __) =>
                           const SizedBox(height: Insets.sm),

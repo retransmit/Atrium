@@ -1276,6 +1276,8 @@ class _InstanceFormScreenState extends ConsumerState<InstanceFormScreen> {
             _kind == ServiceKind.jellyfin;
         final Widget passwordField = TextFormField(
           controller: _password,
+          // A stale test result must not survive edited credentials.
+          onChanged: _clearConnectionTest,
           decoration: InputDecoration(
             border: const OutlineInputBorder(),
             labelText: passwordOptional ? 'Password (Optional)' : 'Password',
@@ -1289,6 +1291,7 @@ class _InstanceFormScreenState extends ConsumerState<InstanceFormScreen> {
         final List<Widget> userPass = <Widget>[
           TextFormField(
             controller: _username,
+            onChanged: _clearConnectionTest,
             decoration: InputDecoration(
               border: const OutlineInputBorder(),
               labelText: authOptional ? 'Username (Optional)' : 'Username',
