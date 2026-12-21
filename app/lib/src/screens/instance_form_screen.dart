@@ -1335,8 +1335,12 @@ class _InstanceFormScreenState extends ConsumerState<InstanceFormScreen> {
                 ),
               ],
               selected: <bool>{_bookorbitUseApiKey},
-              onSelectionChanged: (Set<bool> s) =>
-                  setState(() => _bookorbitUseApiKey = s.first),
+              onSelectionChanged: (Set<bool> s) {
+                setState(() => _bookorbitUseApiKey = s.first);
+                // A completed test describes the credentials it tested;
+                // switching the mode invalidates them.
+                _clearConnectionTest('');
+              },
             ),
             const SizedBox(height: Insets.md),
             if (_bookorbitUseApiKey)
@@ -1349,6 +1353,7 @@ class _InstanceFormScreenState extends ConsumerState<InstanceFormScreen> {
                       'sent as Authorization: Bearer',
                 ),
                 autocorrect: false,
+                onChanged: _clearConnectionTest,
                 validator: (String? v) =>
                     (v == null || v.trim().isEmpty) ? 'Required' : null,
               )

@@ -381,6 +381,18 @@ class ConnectionTester {
       return BookOrbitSignIn.fromAuth(forced.auth) == null
           ? connectionResultFromError(e)
           : ConnectionTestResult(ConnectionOutcome.authFailed, e.message);
+    } on DioException catch (e) {
+      // BookOrbit refuses with a DioException, not the shared auth
+      // exception: a wrong password or key is an auth failure carrying the
+      // server's own reason, not an unreachable server.
+      final int? status = e.response?.statusCode;
+      if (status == 401 || status == 403 || status == 429) {
+        return ConnectionTestResult(
+          ConnectionOutcome.authFailed,
+          bookorbitErrorReason(e),
+        );
+      }
+      return connectionResultFromError(e);
     } on Object catch (error) {
       return connectionResultFromError(error);
     } finally {
