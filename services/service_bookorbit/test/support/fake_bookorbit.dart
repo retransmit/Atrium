@@ -147,7 +147,9 @@ class FakeBookOrbit implements HttpClientAdapter {
   }
 
   ResponseBody _json(int status, Object body) => ResponseBody.fromString(
-        jsonEncode(body),
+        // A String answer is returned raw: the SSE search stream is
+        // text/event-stream, not a JSON document.
+        body is String ? body : jsonEncode(body),
         status,
         headers: <String, List<String>>{
           Headers.contentTypeHeader: <String>['application/json'],

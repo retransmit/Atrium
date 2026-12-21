@@ -455,3 +455,87 @@ class BookOrbitUser {
     );
   }
 }
+
+/// One metadata provider's record of a work, as the request search streams
+/// it. A filed request carries the chosen record (and its siblings under
+/// the same ISBN) so the engine has a real provider match to search
+/// releases against, instead of a bare title nobody can find.
+class BookOrbitMetadataCandidate {
+  const BookOrbitMetadataCandidate({
+    required this.provider,
+    required this.providerId,
+    this.title,
+    this.displayTitle,
+    this.subtitle,
+    this.authors = const <String>[],
+    this.publishedYear,
+    this.language,
+    this.isbn10,
+    this.isbn13,
+    this.seriesName,
+    this.coverUrl,
+  });
+
+  final String provider;
+  final String providerId;
+  final String? title;
+  final String? displayTitle;
+  final String? subtitle;
+  final List<String> authors;
+  final int? publishedYear;
+  final String? language;
+  final String? isbn10;
+  final String? isbn13;
+  final String? seriesName;
+  final String? coverUrl;
+
+  factory BookOrbitMetadataCandidate.fromJson(Map<String, dynamic> json) {
+    final Object? authors = json['authors'];
+    return BookOrbitMetadataCandidate(
+      provider: _text(json['provider']),
+      providerId: _text(json['providerId']),
+      title: json['title'] is String ? json['title'] as String : null,
+      displayTitle: json['displayTitle'] is String
+          ? json['displayTitle'] as String
+          : null,
+      subtitle: json['subtitle'] is String ? json['subtitle'] as String : null,
+      authors: authors is List
+          ? authors.whereType<String>().toList()
+          : const <String>[],
+      publishedYear: _asInt(json['publishedYear']),
+      language: json['language'] is String ? json['language'] as String : null,
+      isbn10: json['isbn10'] is String ? json['isbn10'] as String : null,
+      isbn13: json['isbn13'] is String ? json['isbn13'] as String : null,
+      seriesName:
+          json['seriesName'] is String ? json['seriesName'] as String : null,
+      coverUrl: json['coverUrl'] is String ? json['coverUrl'] as String : null,
+    );
+  }
+}
+
+/// One provider record riding along with a filed request, as the server's
+/// `metadataSources` carries them. The label is for people; the key and
+/// the id are what the engine searches against.
+class BookOrbitMetadataSource {
+  const BookOrbitMetadataSource({
+    required this.providerKey,
+    required this.providerId,
+    required this.providerLabel,
+    this.isbn10,
+    this.isbn13,
+  });
+
+  final String providerKey;
+  final String providerId;
+  final String providerLabel;
+  final String? isbn10;
+  final String? isbn13;
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+        'providerKey': providerKey,
+        'providerId': providerId,
+        'providerLabel': providerLabel,
+        if (isbn10 != null && isbn10!.isNotEmpty) 'isbn10': isbn10,
+        if (isbn13 != null && isbn13!.isNotEmpty) 'isbn13': isbn13,
+      };
+}

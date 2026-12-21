@@ -1,5 +1,6 @@
 import 'package:core_models/core_models.dart';
 import 'package:core_ui/core_ui.dart';
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -56,9 +57,15 @@ class _BookOrbitRequestsTabState extends ConsumerState<BookOrbitRequestsTab> {
                   title: 'No requests',
                   message: 'Nothing in "$_view" right now.',
                   action: FloatingActionButton.extended(
+                    heroTag: 'bookorbit_requests_empty_add_book_fab',
+                    shape: const StadiumBorder(),
+                    backgroundColor:
+                        Theme.of(context).colorScheme.primaryContainer,
+                    foregroundColor:
+                        Theme.of(context).colorScheme.onPrimaryContainer,
                     onPressed: _newRequest,
                     icon: const Icon(Icons.add),
-                    label: const Text('New request'),
+                    label: const Text('Add book'),
                   ),
                 );
               }
@@ -112,10 +119,16 @@ class _BookOrbitRequestsTabState extends ConsumerState<BookOrbitRequestsTab> {
                   Positioned(
                     right: Insets.md,
                     bottom: Insets.md,
-                    child: FloatingActionButton(
+                    child: FloatingActionButton.extended(
+                      heroTag: 'bookorbit_requests_add_book_fab',
+                      shape: const StadiumBorder(),
+                      backgroundColor:
+                          Theme.of(context).colorScheme.primaryContainer,
+                      foregroundColor:
+                          Theme.of(context).colorScheme.onPrimaryContainer,
                       onPressed: _newRequest,
-                      tooltip: 'New request',
-                      child: const Icon(Icons.add),
+                      icon: const Icon(Icons.add),
+                      label: const Text('Add book'),
                     ),
                   ),
                 ],
@@ -138,20 +151,10 @@ class _BookOrbitRequestsTabState extends ConsumerState<BookOrbitRequestsTab> {
 
   Future<void> _newRequest() async {
     final List<BookOrbitRequest>? created =
-        await showModalBottomSheet<List<BookOrbitRequest>>(
-      context: context,
-      isScrollControlled: true,
-      useRootNavigator: true,
-      builder: (BuildContext context) =>
-          _NewRequestSheet(instance: widget.instance),
-    );
+        await showBookOrbitNewRequestSheet(context, instance: widget.instance);
     if (created == null || created.isEmpty || !mounted) return;
-    final String what = created.length > 1
-        ? '"${created.first.title}" as '
-            '${created.map((BookOrbitRequest r) => r.mediaKindLabel.toLowerCase()).join(' + ')}'
-        : '"${created.first.title}"';
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('Requested $what.')),
+      SnackBar(content: Text(bookOrbitRequestedWhat(created))),
     );
     ref.invalidate(
       bookorbitRequestsProvider((instance: widget.instance, view: _view)),
@@ -483,17 +486,47 @@ class _RequestCard extends StatelessWidget {
   }
 }
 
+/// Opens the new-request sheet. Both panes of the BookOrbit home carry
+/// the add action, so the sheet opens from one place.
+Future<List<BookOrbitRequest>?> showBookOrbitNewRequestSheet(
+  BuildContext context, {
+  required Instance instance,
+}) {
+  return showModalBottomSheet<List<BookOrbitRequest>>(
+    context: context,
+    isScrollControlled: true,
+    useRootNavigator: true,
+    builder: (BuildContext context) =>
+        BookOrbitNewRequestSheet(instance: instance),
+  );
+}
+
+/// The confirmation a filed request earns: one title, or both media of
+/// a pair.
+String bookOrbitRequestedWhat(List<BookOrbitRequest> created) {
+  return created.length > 1
+      ? 'Requested "${created.first.title}" as '
+          '${created.map((BookOrbitRequest r) => r.mediaKindLabel.toLowerCase()).join(' + ')}.'
+      : 'Requested "${created.first.title}".';
+}
+
+/// The request sheet's two stages: the search stage finds a provider
+/// record for the title; the form stage files the request with it.
+enum _SheetStage { search, form }
+
 /// Bottom sheet that files a new book request.
-class _NewRequestSheet extends ConsumerStatefulWidget {
-  const _NewRequestSheet({required this.instance});
+class BookOrbitNewRequestSheet extends ConsumerStatefulWidget {
+  const BookOrbitNewRequestSheet({required this.instance, super.key});
 
   final Instance instance;
 
   @override
-  ConsumerState<_NewRequestSheet> createState() => _NewRequestSheetState();
+  ConsumerState<BookOrbitNewRequestSheet> createState() =>
+      BookOrbitNewRequestSheetState();
 }
 
-class _NewRequestSheetState extends ConsumerState<_NewRequestSheet> {
+class BookOrbitNewRequestSheetState
+    extends ConsumerState<BookOrbitNewRequestSheet> {
   final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
   final TextEditingController _title = TextEditingController();
   final TextEditingController _authors = TextEditingController();
@@ -502,6 +535,19 @@ class _NewRequestSheetState extends ConsumerState<_NewRequestSheet> {
   String _mediaKind = 'ebook';
   bool _submitting = false;
   String? _error;
+
+  /// The sheet opens on the search stage: the web's request path finds a
+  /// provider record for the title first, so the filed request gives the
+  /// engine something real to search releases against.
+  _SheetStage _stage = _SheetStage.search;
+  final List<BookOrbitMetadataCandidate> _candidates =
+      <BookOrbitMetadataCandidate>[];
+  BookOrbitMetadataCandidate? _match;
+  bool _searching = false;
+  bool _searched = false;
+  String? _searchError;
+  CancelToken? _searchCancel;
+  Map<String, String> _providerLabels = const <String, String>{};
 
   /// Libraries the account can file into, and the server's default
   /// destination per media kind. Loaded when the account's requests are
@@ -573,6 +619,7 @@ class _NewRequestSheetState extends ConsumerState<_NewRequestSheet> {
 
   @override
   void dispose() {
+    _searchCancel?.cancel();
     _title.dispose();
     _authors.dispose();
     _series.dispose();
@@ -605,6 +652,9 @@ class _NewRequestSheetState extends ConsumerState<_NewRequestSheet> {
           .where((String s) => s.isNotEmpty)
           .toList();
       final List<BookOrbitRequest> created;
+      // The match the search stage chose, if any, rides into the create
+      // call so the engine has a real provider record to search against.
+      final BookOrbitMetadataCandidate? match = _match;
       if (_mediaKind == 'both') {
         created = await api.createRequestPair(
           title: _title.text.trim(),
@@ -612,6 +662,14 @@ class _NewRequestSheetState extends ConsumerState<_NewRequestSheet> {
           seriesName: _series.text.trim().isEmpty ? null : _series.text.trim(),
           note: _note.text.trim().isEmpty ? null : _note.text.trim(),
           targetLibraryId: _targetLibraryId,
+          isbn10: match?.isbn10,
+          isbn13: match?.isbn13,
+          publishedYear: match?.publishedYear,
+          language: match?.language,
+          coverUrl: match?.coverUrl,
+          providerKey: match?.provider,
+          providerId: match?.providerId,
+          metadataSources: match == null ? null : _sourcesFor(match),
         );
       } else {
         created = <BookOrbitRequest>[
@@ -623,6 +681,14 @@ class _NewRequestSheetState extends ConsumerState<_NewRequestSheet> {
                 _series.text.trim().isEmpty ? null : _series.text.trim(),
             note: _note.text.trim().isEmpty ? null : _note.text.trim(),
             targetLibraryId: _targetLibraryId,
+            isbn10: match?.isbn10,
+            isbn13: match?.isbn13,
+            publishedYear: match?.publishedYear,
+            language: match?.language,
+            coverUrl: match?.coverUrl,
+            providerKey: match?.provider,
+            providerId: match?.providerId,
+            metadataSources: match == null ? null : _sourcesFor(match),
           ),
         ];
       }
@@ -644,6 +710,255 @@ class _NewRequestSheetState extends ConsumerState<_NewRequestSheet> {
         });
       }
     }
+  }
+
+  /// Searches the instance's metadata providers for the typed title, the
+  /// way the web request search does: one SSE stream, candidates landing
+  /// as each provider answers.
+  Future<void> _search() async {
+    final String title = _title.text.trim();
+    if (title.isEmpty) {
+      setState(() => _searchError = 'Give the book a title to search for.');
+      return;
+    }
+    _searchCancel?.cancel();
+    final CancelToken cancel = CancelToken();
+    _searchCancel = cancel;
+    setState(() {
+      _searching = true;
+      _searched = true;
+      _searchError = null;
+      _candidates.clear();
+    });
+    try {
+      final BookOrbitApi api =
+          await ref.read(bookorbitApiProvider(widget.instance).future);
+      if (_providerLabels.isEmpty) {
+        _providerLabels = await api.metadataProviderLabels();
+      }
+      final String author = _authors.text.trim();
+      await api.searchMetadataCandidates(
+        title: title,
+        author: author.isEmpty ? null : author,
+        mediaKind: _mediaKind == 'both' ? null : _mediaKind,
+        mediaKinds:
+            _mediaKind == 'both' ? const <String>['ebook', 'audiobook'] : null,
+        cancelToken: cancel,
+        onCandidate: (BookOrbitMetadataCandidate candidate) {
+          if (!mounted) {
+            return;
+          }
+          setState(() => _candidates.add(candidate));
+        },
+      );
+      if (mounted) {
+        setState(() => _searching = false);
+      }
+    } on Object catch (error) {
+      if (error is DioException && CancelToken.isCancel(error)) {
+        // The sheet closed mid-search; there is nothing to report.
+        return;
+      }
+      if (mounted) {
+        setState(() {
+          _searching = false;
+          _searchError = bookorbitErrorReason(error);
+        });
+      }
+    }
+  }
+
+  /// Takes the chosen record into the form: the typed fields adopt its
+  /// details, and the match rides into the create call.
+  void _choose(BookOrbitMetadataCandidate candidate) {
+    setState(() {
+      _match = candidate;
+      _stage = _SheetStage.form;
+      final String? display = candidate.displayTitle ?? candidate.title;
+      if (display != null && display.trim().isNotEmpty) {
+        _title.text = display;
+      }
+      if (candidate.authors.isNotEmpty) {
+        _authors.text = candidate.authors.join(', ');
+      }
+      if (candidate.seriesName != null && candidate.seriesName!.isNotEmpty) {
+        _series.text = candidate.seriesName!;
+      }
+    });
+  }
+
+  String _providerLabel(String key) => _providerLabels[key] ?? key;
+
+  /// The sources a filed request carries: the chosen record first, then
+  /// the other providers' records of the same ISBN - the web's grouping,
+  /// without its gallery - capped where the server caps it.
+  List<BookOrbitMetadataSource> _sourcesFor(BookOrbitMetadataCandidate match) {
+    final List<BookOrbitMetadataSource> sources = <BookOrbitMetadataSource>[];
+    void add(BookOrbitMetadataCandidate candidate) {
+      if (sources.length >= 20) {
+        return;
+      }
+      sources.add(
+        BookOrbitMetadataSource(
+          providerKey: candidate.provider,
+          providerId: candidate.providerId,
+          providerLabel: _providerLabel(candidate.provider),
+          isbn10: candidate.isbn10,
+          isbn13: candidate.isbn13,
+        ),
+      );
+    }
+
+    add(match);
+    final String? isbn = match.isbn13;
+    if (isbn != null && isbn.isNotEmpty) {
+      for (final BookOrbitMetadataCandidate candidate in _candidates) {
+        if (candidate.providerId != match.providerId &&
+            candidate.isbn13 == isbn) {
+          add(candidate);
+        }
+      }
+    }
+    return sources;
+  }
+
+  /// The chosen provider record, shown so the requester can see what they
+  /// are filing against and drop it if the match is wrong.
+  Widget _matchBanner(BuildContext context) {
+    final BookOrbitMetadataCandidate match = _match!;
+    final String title =
+        (match.displayTitle ?? match.title ?? 'Untitled').toString();
+    final List<String> facts = <String>[
+      if (match.isbn13 != null && match.isbn13!.isNotEmpty) match.isbn13!,
+      if (match.publishedYear != null) '${match.publishedYear}',
+      'via ${_providerLabel(match.provider)}',
+    ];
+    return Container(
+      padding: const EdgeInsets.all(Insets.sm),
+      decoration: BoxDecoration(
+        color: Theme.of(context).colorScheme.secondaryContainer,
+        borderRadius: BorderRadius.circular(Insets.sm),
+      ),
+      child: Row(
+        children: <Widget>[
+          if (match.coverUrl != null && match.coverUrl!.isNotEmpty) ...<Widget>[
+            ClipRRect(
+              borderRadius: BorderRadius.circular(4),
+              child: Image.network(
+                match.coverUrl!,
+                width: 40,
+                height: 40,
+                fit: BoxFit.cover,
+                errorBuilder: (
+                  BuildContext context,
+                  Object error,
+                  StackTrace? stackTrace,
+                ) =>
+                    const SizedBox(width: 40, height: 40),
+              ),
+            ),
+            const SizedBox(width: Insets.sm),
+          ],
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                Text(
+                  'Matched: $title',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.bodyMedium,
+                ),
+                Text(
+                  facts.join(' · '),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      ),
+                ),
+              ],
+            ),
+          ),
+          IconButton(
+            icon: const Icon(Icons.close),
+            tooltip: 'Remove the match',
+            onPressed: () => setState(() => _match = null),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// One provider's record in the search results.
+  Widget _candidateRow(
+    BuildContext context,
+    BookOrbitMetadataCandidate candidate,
+  ) {
+    final String title =
+        (candidate.displayTitle ?? candidate.title ?? 'Untitled').toString();
+    final String authors = candidate.authors.join(', ');
+    final List<String> facts = <String>[
+      if (authors.isNotEmpty) authors,
+      if (candidate.publishedYear != null) '${candidate.publishedYear}',
+      if (candidate.isbn13 != null && candidate.isbn13!.isNotEmpty)
+        candidate.isbn13!,
+      'via ${_providerLabel(candidate.provider)}',
+    ];
+    return InkWell(
+      onTap: () => _choose(candidate),
+      borderRadius: BorderRadius.circular(Insets.sm),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: Insets.xs),
+        child: Row(
+          children: <Widget>[
+            if (candidate.coverUrl != null &&
+                candidate.coverUrl!.isNotEmpty) ...<Widget>[
+              ClipRRect(
+                borderRadius: BorderRadius.circular(4),
+                child: Image.network(
+                  candidate.coverUrl!,
+                  width: 40,
+                  height: 56,
+                  fit: BoxFit.cover,
+                  errorBuilder: (
+                    BuildContext context,
+                    Object error,
+                    StackTrace? stackTrace,
+                  ) =>
+                      const SizedBox(width: 40, height: 56),
+                ),
+              ),
+              const SizedBox(width: Insets.sm),
+            ],
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  Text(
+                    title,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.bodyMedium,
+                  ),
+                  Text(
+                    facts.join(' · '),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
+                        ),
+                  ),
+                ],
+              ),
+            ),
+            const Icon(Icons.chevron_right),
+          ],
+        ),
+      ),
+    );
   }
 
   @override
@@ -678,6 +993,23 @@ class _NewRequestSheetState extends ConsumerState<_NewRequestSheet> {
                   style: Theme.of(context).textTheme.titleLarge,
                 ),
                 const SizedBox(height: Insets.md),
+                if (_match != null) ...<Widget>[
+                  _matchBanner(context),
+                  const SizedBox(height: Insets.md),
+                ],
+                if (_stage == _SheetStage.search)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: Insets.md),
+                    child: Text(
+                      'Find the book in the metadata providers first, so the '
+                      'request carries a real record for the engine to search '
+                      'releases against.',
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                            color:
+                                Theme.of(context).colorScheme.onSurfaceVariant,
+                          ),
+                    ),
+                  ),
                 SegmentedButton<String>(
                   segments: const <ButtonSegment<String>>[
                     ButtonSegment<String>(
@@ -700,32 +1032,6 @@ class _NewRequestSheetState extends ConsumerState<_NewRequestSheet> {
                   onSelectionChanged: (Set<String> selection) =>
                       setState(() => _mediaKind = selection.first),
                 ),
-                if (_destinationRequired) ...<Widget>[
-                  const SizedBox(height: Insets.md),
-                  if (_destinationsLoading)
-                    const Padding(
-                      padding: EdgeInsets.symmetric(vertical: Insets.xs),
-                      child: LinearProgressIndicator(),
-                    )
-                  else if (_libraries.isNotEmpty)
-                    DropdownButtonFormField<int>(
-                      initialValue: _targetLibraryId,
-                      decoration: const InputDecoration(
-                        labelText: 'Destination library *',
-                        border: OutlineInputBorder(),
-                      ),
-                      hint: const Text('Pick a destination library'),
-                      items: <DropdownMenuItem<int>>[
-                        for (final BookOrbitLibrary library in _libraries)
-                          DropdownMenuItem<int>(
-                            value: library.id,
-                            child: Text(library.name),
-                          ),
-                      ],
-                      onChanged: (int? value) =>
-                          setState(() => _targetLibraryId = value),
-                    ),
-                ],
                 if (_mediaKind == 'both')
                   Padding(
                     padding: const EdgeInsets.only(top: Insets.sm),
@@ -758,42 +1064,124 @@ class _NewRequestSheetState extends ConsumerState<_NewRequestSheet> {
                     border: OutlineInputBorder(),
                   ),
                 ),
-                const SizedBox(height: Insets.sm),
-                TextFormField(
-                  controller: _series,
-                  decoration: const InputDecoration(
-                    labelText: 'Series (optional)',
-                    border: OutlineInputBorder(),
+                if (_stage == _SheetStage.search) ...<Widget>[
+                  const SizedBox(height: Insets.md),
+                  FilledButton.tonalIcon(
+                    onPressed: _searching ? null : _search,
+                    icon: const Icon(Icons.search),
+                    label: Text(
+                      _searching
+                          ? 'Searching the providers…'
+                          : 'Search providers',
+                    ),
                   ),
-                ),
-                const SizedBox(height: Insets.sm),
-                TextFormField(
-                  controller: _note,
-                  maxLines: 3,
-                  decoration: const InputDecoration(
-                    labelText: 'Note (optional)',
-                    border: OutlineInputBorder(),
+                  if (_searchError != null) ...<Widget>[
+                    const SizedBox(height: Insets.sm),
+                    Text(
+                      _searchError!,
+                      style:
+                          TextStyle(color: Theme.of(context).colorScheme.error),
+                    ),
+                  ],
+                  if (_searched &&
+                      !_searching &&
+                      _searchError == null &&
+                      _candidates.isEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(top: Insets.sm),
+                      child: Text(
+                        'No provider has a record for this title. Refine the '
+                        'title and search again, or file without a match.',
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                              color: Theme.of(context)
+                                  .colorScheme
+                                  .onSurfaceVariant,
+                            ),
+                      ),
+                    ),
+                  for (final BookOrbitMetadataCandidate candidate
+                      in _candidates)
+                    _candidateRow(context, candidate),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: TextButton(
+                      onPressed: () =>
+                          setState(() => _stage = _SheetStage.form),
+                      child: const Text('File without a match'),
+                    ),
                   ),
-                ),
-                if (_error != null) ...<Widget>[
+                ] else ...<Widget>[
+                  if (_destinationRequired) ...<Widget>[
+                    const SizedBox(height: Insets.md),
+                    if (_destinationsLoading)
+                      const Padding(
+                        padding: EdgeInsets.symmetric(vertical: Insets.xs),
+                        child: LinearProgressIndicator(),
+                      )
+                    else if (_libraries.isNotEmpty)
+                      DropdownButtonFormField<int>(
+                        initialValue: _targetLibraryId,
+                        decoration: const InputDecoration(
+                          labelText: 'Destination library *',
+                          border: OutlineInputBorder(),
+                        ),
+                        hint: const Text('Pick a destination library'),
+                        items: <DropdownMenuItem<int>>[
+                          for (final BookOrbitLibrary library in _libraries)
+                            DropdownMenuItem<int>(
+                              value: library.id,
+                              child: Text(library.name),
+                            ),
+                        ],
+                        onChanged: (int? value) =>
+                            setState(() => _targetLibraryId = value),
+                      ),
+                  ],
                   const SizedBox(height: Insets.sm),
-                  Text(
-                    _error!,
-                    style:
-                        TextStyle(color: Theme.of(context).colorScheme.error),
+                  TextFormField(
+                    controller: _series,
+                    decoration: const InputDecoration(
+                      labelText: 'Series (optional)',
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+                  const SizedBox(height: Insets.sm),
+                  TextFormField(
+                    controller: _note,
+                    decoration: const InputDecoration(
+                      labelText: 'Note (optional)',
+                      border: OutlineInputBorder(),
+                    ),
+                  ),
+                  if (_match == null)
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: TextButton(
+                        onPressed: () =>
+                            setState(() => _stage = _SheetStage.search),
+                        child: const Text('Search for a match instead'),
+                      ),
+                    ),
+                  if (_error != null) ...<Widget>[
+                    const SizedBox(height: Insets.sm),
+                    Text(
+                      _error!,
+                      style:
+                          TextStyle(color: Theme.of(context).colorScheme.error),
+                    ),
+                  ],
+                  const SizedBox(height: Insets.md),
+                  FilledButton(
+                    onPressed: _submitting ? null : _submit,
+                    child: _submitting
+                        ? const SizedBox(
+                            height: 18,
+                            width: 18,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Text('Request'),
                   ),
                 ],
-                const SizedBox(height: Insets.md),
-                FilledButton(
-                  onPressed: _submitting ? null : _submit,
-                  child: _submitting
-                      ? const SizedBox(
-                          height: 18,
-                          width: 18,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : const Text('Request'),
-                ),
               ],
             ),
           ),

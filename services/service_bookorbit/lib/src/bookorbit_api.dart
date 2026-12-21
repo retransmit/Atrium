@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:dio/dio.dart';
 
 import 'bookorbit_session.dart';
@@ -155,6 +157,104 @@ class BookOrbitApi {
     return result;
   }
 
+  /// The instance's configured metadata providers, keyed by provider key
+  /// for the labels a filed request's sources carry. An instance that
+  /// refuses the route (or one that cannot be read) yields an empty map;
+  /// callers fall back to the provider key itself.
+  Future<Map<String, String>> metadataProviderLabels() async {
+    try {
+      final Response<dynamic> response =
+          await _dio.get<dynamic>('api/v1/metadata-fetch/providers');
+      final Object? data = response.data;
+      final Map<String, String> labels = <String, String>{};
+      if (data is List) {
+        for (final Object? entry in data) {
+          if (entry is Map && entry['key'] != null) {
+            final String key = '${entry['key']}';
+            final Object? label = entry['label'];
+            labels[key] = label is String && label.isNotEmpty ? label : key;
+          }
+        }
+      }
+      return labels;
+    } on DioException {
+      return const <String, String>{};
+    }
+  }
+
+  /// Streams the metadata providers' records for a title, the way the web
+  /// request search does: every enabled provider answers with its own
+  /// candidates over one SSE stream, and the stream ends when they are
+  /// all done. `provider-status` events say a provider stopped early;
+  /// they carry no record and are dropped, as is a malformed event. The
+  /// optional `cache` marker on a candidate describes the answer, not the
+  /// record, and never travels with it.
+  Future<List<BookOrbitMetadataCandidate>> searchMetadataCandidates({
+    required String title,
+    String? author,
+    String? mediaKind,
+    List<String>? mediaKinds,
+    CancelToken? cancelToken,
+    void Function(BookOrbitMetadataCandidate candidate)? onCandidate,
+  }) async {
+    final Response<ResponseBody> response = await _dio.get<ResponseBody>(
+      'api/v1/metadata-fetch/stream',
+      queryParameters: <String, dynamic>{
+        'title': title,
+        if (author != null && author.isNotEmpty) 'author': author,
+        if (mediaKind != null && mediaKind.isNotEmpty) 'mediaKind': mediaKind,
+        if (mediaKinds != null && mediaKinds.isNotEmpty)
+          'mediaKinds': mediaKinds.join(','),
+      },
+      cancelToken: cancelToken,
+      options: Options(responseType: ResponseType.stream),
+    );
+    final ResponseBody? body = response.data;
+    if (body == null) {
+      return const <BookOrbitMetadataCandidate>[];
+    }
+    final List<BookOrbitMetadataCandidate> found =
+        <BookOrbitMetadataCandidate>[];
+    String? eventName;
+    // The stream may deliver the whole body as one chunk, so the decoded
+    // text is split into lines before the events are read.
+    await for (final String line
+        in utf8.decoder.bind(body.stream).transform(const LineSplitter())) {
+      if (line.startsWith('event:')) {
+        eventName = line.substring('event:'.length).trim();
+        continue;
+      }
+      if (!line.startsWith('data:')) {
+        continue;
+      }
+      final String? data = eventName == 'provider-status'
+          ? null
+          : line.substring('data:'.length).trim();
+      eventName = null;
+      if (data == null || data.isEmpty) {
+        continue;
+      }
+      try {
+        final Object? payload = jsonDecode(data);
+        if (payload is! Map) {
+          continue;
+        }
+        final Object? row =
+            payload['candidate'] is Map ? payload['candidate'] : payload;
+        if (row is! Map || row['providerId'] == null) {
+          continue;
+        }
+        final BookOrbitMetadataCandidate candidate =
+            BookOrbitMetadataCandidate.fromJson(_map(row));
+        found.add(candidate);
+        onCandidate?.call(candidate);
+      } on FormatException {
+        // A malformed event is dropped, as the web client drops it.
+      }
+    }
+    return found;
+  }
+
   // ----------------------------------------------------------------- books
 
   /// One page of the book query.
@@ -260,9 +360,14 @@ class BookOrbitApi {
     List<String>? authors,
     String? seriesName,
     int? seriesIndex,
+    String? isbn10,
     String? isbn13,
     int? publishedYear,
     String? language,
+    String? coverUrl,
+    String? providerKey,
+    String? providerId,
+    List<BookOrbitMetadataSource>? metadataSources,
     List<String>? preferredFormats,
     int? targetLibraryId,
     String? note,
@@ -277,9 +382,19 @@ class BookOrbitApi {
         if (seriesName != null && seriesName.isNotEmpty)
           'seriesName': seriesName,
         if (seriesIndex != null) 'seriesIndex': seriesIndex,
+        if (isbn10 != null && isbn10.isNotEmpty) 'isbn10': isbn10,
         if (isbn13 != null && isbn13.isNotEmpty) 'isbn13': isbn13,
         if (publishedYear != null) 'publishedYear': publishedYear,
         if (language != null && language.isNotEmpty) 'language': language,
+        if (coverUrl != null && coverUrl.isNotEmpty) 'coverUrl': coverUrl,
+        if (providerKey != null && providerKey.isNotEmpty)
+          'providerKey': providerKey,
+        if (providerId != null && providerId.isNotEmpty)
+          'providerId': providerId,
+        if (metadataSources != null && metadataSources.isNotEmpty)
+          'metadataSources': metadataSources
+              .map((BookOrbitMetadataSource source) => source.toJson())
+              .toList(),
         if (preferredFormats != null && preferredFormats.isNotEmpty)
           'preferredFormats': preferredFormats,
         if (targetLibraryId != null) 'targetLibraryId': targetLibraryId,
@@ -308,9 +423,14 @@ class BookOrbitApi {
     List<String>? authors,
     String? seriesName,
     int? seriesIndex,
+    String? isbn10,
     String? isbn13,
     int? publishedYear,
     String? language,
+    String? coverUrl,
+    String? providerKey,
+    String? providerId,
+    List<BookOrbitMetadataSource>? metadataSources,
     String? note,
     List<String>? ebookFormats,
     List<String>? audiobookFormats,
@@ -325,9 +445,19 @@ class BookOrbitApi {
         if (seriesName != null && seriesName.isNotEmpty)
           'seriesName': seriesName,
         if (seriesIndex != null) 'seriesIndex': seriesIndex,
+        if (isbn10 != null && isbn10.isNotEmpty) 'isbn10': isbn10,
         if (isbn13 != null && isbn13.isNotEmpty) 'isbn13': isbn13,
         if (publishedYear != null) 'publishedYear': publishedYear,
         if (language != null && language.isNotEmpty) 'language': language,
+        if (coverUrl != null && coverUrl.isNotEmpty) 'coverUrl': coverUrl,
+        if (providerKey != null && providerKey.isNotEmpty)
+          'providerKey': providerKey,
+        if (providerId != null && providerId.isNotEmpty)
+          'providerId': providerId,
+        if (metadataSources != null && metadataSources.isNotEmpty)
+          'metadataSources': metadataSources
+              .map((BookOrbitMetadataSource source) => source.toJson())
+              .toList(),
         if (note != null && note.isNotEmpty) 'note': note,
         'ebook': <String, dynamic>{
           if (ebookFormats != null && ebookFormats.isNotEmpty)
