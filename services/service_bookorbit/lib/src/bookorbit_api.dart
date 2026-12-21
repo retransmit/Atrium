@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:dio/dio.dart';
@@ -217,40 +218,55 @@ class BookOrbitApi {
         <BookOrbitMetadataCandidate>[];
     String? eventName;
     // The stream may deliver the whole body as one chunk, so the decoded
-    // text is split into lines before the events are read.
-    await for (final String line
-        in utf8.decoder.bind(body.stream).transform(const LineSplitter())) {
-      if (line.startsWith('event:')) {
-        eventName = line.substring('event:'.length).trim();
-        continue;
-      }
-      if (!line.startsWith('data:')) {
-        continue;
-      }
-      final String? data = eventName == 'provider-status'
-          ? null
-          : line.substring('data:'.length).trim();
-      eventName = null;
-      if (data == null || data.isEmpty) {
-        continue;
-      }
-      try {
-        final Object? payload = jsonDecode(data);
-        if (payload is! Map) {
+    // text is split into lines before the events are read. The idle
+    // timeout bounds the wait: Dio's receive timeout only starts once a
+    // chunk arrives, so a server that answers with headers but never
+    // sends a body would otherwise hang the sheet's search state.
+    try {
+      await for (final String line in utf8.decoder
+          .bind(body.stream)
+          .transform(const LineSplitter())
+          .timeout(const Duration(seconds: 20))) {
+        if (line.startsWith('event:')) {
+          eventName = line.substring('event:'.length).trim();
           continue;
         }
-        final Object? row =
-            payload['candidate'] is Map ? payload['candidate'] : payload;
-        if (row is! Map || row['providerId'] == null) {
+        if (!line.startsWith('data:')) {
           continue;
         }
-        final BookOrbitMetadataCandidate candidate =
-            BookOrbitMetadataCandidate.fromJson(_map(row));
-        found.add(candidate);
-        onCandidate?.call(candidate);
-      } on FormatException {
-        // A malformed event is dropped, as the web client drops it.
+        final String? data = eventName == 'provider-status'
+            ? null
+            : line.substring('data:'.length).trim();
+        eventName = null;
+        if (data == null || data.isEmpty) {
+          continue;
+        }
+        try {
+          final Object? payload = jsonDecode(data);
+          if (payload is! Map) {
+            continue;
+          }
+          final Object? row =
+              payload['candidate'] is Map ? payload['candidate'] : payload;
+          if (row is! Map || row['providerId'] == null) {
+            continue;
+          }
+          final BookOrbitMetadataCandidate candidate =
+              BookOrbitMetadataCandidate.fromJson(_map(row));
+          found.add(candidate);
+          onCandidate?.call(candidate);
+        } on FormatException {
+          // A malformed event is dropped, as the web client drops it.
+        }
       }
+    } on TimeoutException {
+      // Headers arrived but the body never did: stop waiting and let
+      // the caller surface the stall. Closing the sheet still cancels
+      // the request through its CancelToken.
+      throw DioException(
+        requestOptions: response.requestOptions,
+        type: DioExceptionType.connectionTimeout,
+      );
     }
     return found;
   }
