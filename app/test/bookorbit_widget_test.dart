@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:atrium/src/dashboard/widgets/bookorbit_widget.dart';
 import 'package:core_models/core_models.dart';
 import 'package:core_ui/core_ui.dart';
@@ -232,5 +234,66 @@ void main() {
     expect(find.text('Nothing downloaded yet'), findsNothing);
     expect(find.text('Chromebook 2'), findsOneWidget);
     expect(find.text('Recent downloads'), findsOneWidget);
+  });
+
+  testWidgets('an empty collection beside a failed one shows both states', (
+    WidgetTester tester,
+  ) async {
+    final ProviderContainer container = ProviderContainer(
+      // No retry: the error is the state under test, and riverpod's default
+      // retry timer would outlive the test.
+      retry: (int retryCount, Object error) => null,
+      overrides: <Override>[
+        bookorbitRecentActivityProvider(_instance).overrideWith(
+          (_) async => BookOrbitRequestPage(
+            items: const <BookOrbitRequest>[],
+            total: 0,
+          ),
+        ),
+        bookorbitRecentDownloadsProvider(_instance).overrideWith(
+          (_) async => throw Exception('boom'),
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+    await _pump(tester, container);
+
+    // Both lists are empty, but the states differ: the requests collection
+    // settled empty and says so on its own line, while the failed downloads
+    // collection shows its error and retry. One global error must not stand
+    // in for both, and the empty collection must not masquerade as failed.
+    expect(find.text('No book requests yet'), findsOneWidget);
+    expect(find.text('Could not load'), findsOneWidget);
+    expect(find.text('Retry'), findsOneWidget);
+    expect(find.text('Nothing downloaded yet'), findsNothing);
+    expect(find.text('Recent requests'), findsOneWidget);
+    expect(find.text('Recent downloads'), findsOneWidget);
+  });
+
+  testWidgets('a loading collection does not hide the other collection', (
+    WidgetTester tester,
+  ) async {
+    final ProviderContainer container = ProviderContainer(
+      // No retry: the error is the state under test, and riverpod's default
+      // retry timer would outlive the test.
+      retry: (int retryCount, Object error) => null,
+      overrides: <Override>[
+        // Never settles: the requests collection stays in its loading state.
+        bookorbitRecentActivityProvider(_instance).overrideWith(
+          (_) => Completer<BookOrbitRequestPage>().future,
+        ),
+        bookorbitRecentDownloadsProvider(_instance).overrideWith(
+          (_) async => throw Exception('boom'),
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+    await _pump(tester, container);
+
+    // The spinner and the failure render side by side instead of one global
+    // spinner hiding the error until the sibling settles.
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    expect(find.text('Could not load'), findsOneWidget);
+    expect(find.text('Retry'), findsOneWidget);
   });
 }

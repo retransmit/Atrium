@@ -121,33 +121,24 @@ class _DashboardBookOrbitWidgetState
       ..sort((_Entry a, _Entry b) => _filedAt(b).compareTo(_filedAt(a)));
     landed.sort((_Entry a, _Entry b) => _landedAt(b).compareTo(_landedAt(a)));
     final bool nothing = entries.isEmpty && landed.isEmpty;
+    // Collapse to the single idle row only when BOTH collections settled
+    // empty. A spinner or an error belongs to one collection, so whenever
+    // either one is still loading or failed — even with both lists empty —
+    // the per-collection column renders instead: one collection never
+    // masks the other's state, and every retry stays targeted at the
+    // collection that actually failed.
+    final bool bothSettledEmpty = nothing &&
+        !requestsLoading &&
+        !downloadsLoading &&
+        !requestsError &&
+        !downloadsError;
 
     if (requestsLoading || downloadsLoading) {
       _needsReset = true;
     }
 
     Widget body;
-    if (nothing && (requestsLoading || downloadsLoading)) {
-      body = const Center(
-        child: Padding(
-          padding: EdgeInsets.all(Insets.sm),
-          child: SizedBox(
-            width: 22,
-            height: 22,
-            child: CircularProgressIndicator(strokeWidth: 2.5),
-          ),
-        ),
-      );
-    } else if (nothing && (requestsError || downloadsError)) {
-      body = DashboardErrorRow(
-        onRetry: () {
-          for (final Instance i in widget.instances) {
-            ref.invalidate(bookorbitRecentActivityProvider(i));
-            ref.invalidate(bookorbitRecentDownloadsProvider(i));
-          }
-        },
-      );
-    } else if (nothing) {
+    if (bothSettledEmpty) {
       body = const DashboardIdleRow(text: 'No book requests yet');
     } else {
       if (_needsReset) {
