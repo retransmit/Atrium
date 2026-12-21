@@ -180,21 +180,6 @@ class BookOrbitApi {
     return result;
   }
 
-  /// The signed-in user's reading history, newest first.
-  Future<BookOrbitHistory> readingHistory({
-    int limit = maxPageSize,
-    int offset = 0,
-  }) async {
-    final Response<dynamic> response = await _dio.get<dynamic>(
-      'api/v1/reading-history',
-      queryParameters: <String, dynamic>{
-        'limit': limit.clamp(1, maxPageSize),
-        'offset': offset,
-      },
-    );
-    return BookOrbitHistory.fromJson(_map(response.data));
-  }
-
   // ------------------------------------------------------------- requests
 
   /// Book requests, filtered by [view] (`needs_action`, `in_progress`,

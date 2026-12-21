@@ -1,6 +1,6 @@
 /// BookOrbit book & audiobook server integration: a REST client with a JWT
 /// session keeper, hand-written models, Riverpod providers, and the
-/// per-instance [BookOrbitHome] UI (library, requests, reading history).
+/// per-instance [BookOrbitHome] UI (library, requests).
 library;
 
 export 'src/bookorbit_api.dart';

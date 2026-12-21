@@ -5,12 +5,11 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import 'screens/bookorbit_search_screen.dart';
-import 'widgets/bookorbit_history_tab.dart';
 import 'widgets/bookorbit_library_tab.dart';
 import 'widgets/bookorbit_requests_tab.dart';
 
-/// The per-instance BookOrbit home: a library browser, the request queue,
-/// and the reading history under one bottom bar.
+/// The per-instance BookOrbit home: a library browser and the request
+/// queue under one bottom bar.
 ///
 /// Owns its [Scaffold] like the Navidrome home does, so the app's detail
 /// screen hands it the whole body and the service drawer hangs off this app
@@ -80,7 +79,6 @@ class _BookOrbitHomeState extends State<BookOrbitHome> {
           children: <Widget>[
             BookOrbitLibraryTab(instance: widget.instance),
             BookOrbitRequestsTab(instance: widget.instance),
-            BookOrbitHistoryTab(instance: widget.instance),
           ],
         ),
         bottomNavigationBar: AtriumBottomNav(
@@ -98,11 +96,6 @@ class _BookOrbitHomeState extends State<BookOrbitHome> {
               icon: Icon(Icons.playlist_add_check_outlined),
               selectedIcon: Icon(Icons.playlist_add_check),
               label: 'Requests',
-            ),
-            NavigationDestination(
-              icon: Icon(Icons.auto_stories_outlined),
-              selectedIcon: Icon(Icons.auto_stories),
-              label: 'Reading',
             ),
           ],
         ),

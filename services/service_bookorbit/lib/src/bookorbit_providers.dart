@@ -86,16 +86,6 @@ final bookorbitSearchProvider = FutureProvider.autoDispose
   return api.search(args.query);
 });
 
-/// The signed-in user's reading history, one page.
-final bookorbitHistoryProvider = FutureProvider.autoDispose
-    .family<BookOrbitHistory, (Instance, int)>((
-  Ref ref,
-  (Instance, int) args,
-) async {
-  final BookOrbitApi api = await ref.watch(bookorbitApiProvider(args.$1).future);
-  return api.readingHistory(offset: args.$2);
-});
-
 /// Arguments for [bookorbitRequestsProvider]: one instance plus the view.
 typedef BookOrbitRequestsArgs = ({Instance instance, String view});
 
