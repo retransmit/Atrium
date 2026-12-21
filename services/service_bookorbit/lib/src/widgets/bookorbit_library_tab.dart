@@ -20,6 +20,10 @@ class BookOrbitLibraryTab extends ConsumerStatefulWidget {
 
 class _BookOrbitLibraryTabState extends ConsumerState<BookOrbitLibraryTab> {
   final List<BookOrbitBookSummary> _books = <BookOrbitBookSummary>[];
+  // Resets the footer's stored indicator result when the query changes:
+  // easy_refresh keeps a previous query's noMore until told to forget it,
+  // which would strand the new query's pagination until a manual refresh.
+  final EasyRefreshController _refreshController = EasyRefreshController();
   String? _libraryName;
   int _page = 0;
   int _total = 0;
@@ -35,6 +39,12 @@ class _BookOrbitLibraryTabState extends ConsumerState<BookOrbitLibraryTab> {
   void initState() {
     super.initState();
     _load(reset: true);
+  }
+
+  @override
+  void dispose() {
+    _refreshController.dispose();
+    super.dispose();
   }
 
   Future<void> _load({required bool reset}) async {
@@ -116,6 +126,7 @@ class _BookOrbitLibraryTabState extends ConsumerState<BookOrbitLibraryTab> {
               _page = 0;
               _total = 0;
             });
+            _refreshController.resetFooter();
             _load(reset: true);
           },
           onSort: (String field, String dir) {
@@ -126,30 +137,28 @@ class _BookOrbitLibraryTabState extends ConsumerState<BookOrbitLibraryTab> {
               _page = 0;
               _total = 0;
             });
+            _refreshController.resetFooter();
             _load(reset: true);
           },
         ),
         Expanded(
           child: EasyRefresh(
             header: const ClassicHeader(),
-            footer: _books.length < _total
-                ? const ClassicFooter()
-                : null,
+            controller: _refreshController,
+            footer: _books.length < _total ? const ClassicFooter() : null,
             onRefresh: _refresh,
             onLoad: _books.length < _total ? _loadMore : null,
             child: _BookGrid(
               books: _books,
               loading: _loading && _books.isEmpty,
               error: _books.isEmpty && !_loading
-                  ? const EmptyView(
-                      icon: Icons.local_library_outlined,
+                  ? ErrorView(
                       title: 'No books loaded',
-                      message:
-                          'Pull down to load the library, or check the '
+                      message: 'Pull down to load the library, or check the '
                           'instance connection.',
+                      onRetry: _refresh,
                     )
                   : null,
-              onRetry: _refresh,
               theme: theme,
               // The list response carries no trustworthy has-cover flag
               // (its items ship no such field), so every book gets its
@@ -158,9 +167,9 @@ class _BookOrbitLibraryTabState extends ConsumerState<BookOrbitLibraryTab> {
               coverUrlFor: api == null
                   ? null
                   : (BookOrbitBookSummary book) => api.coverUrl(
-                      book.id,
-                      coverVersion: book.coverVersion,
-                    ),
+                        book.id,
+                        coverVersion: book.coverVersion,
+                      ),
               onTap: (BookOrbitBookSummary book) => showBookOrbitHandoffs(
                 context,
                 ref: ref,
@@ -168,14 +177,13 @@ class _BookOrbitLibraryTabState extends ConsumerState<BookOrbitLibraryTab> {
                 bookId: book.id,
                 title: book.title,
               ),
-              onLongPress: (BookOrbitBookSummary book) =>
-                  showBookOrbitHandoffs(
-                    context,
-                    ref: ref,
-                    instance: widget.instance,
-                    bookId: book.id,
-                    title: book.title,
-                  ),
+              onLongPress: (BookOrbitBookSummary book) => showBookOrbitHandoffs(
+                context,
+                ref: ref,
+                instance: widget.instance,
+                bookId: book.id,
+                title: book.title,
+              ),
             ),
           ),
         ),
@@ -280,7 +288,6 @@ class _BookGrid extends StatelessWidget {
     required this.books,
     required this.loading,
     required this.error,
-    required this.onRetry,
     required this.theme,
     required this.coverUrlFor,
     required this.onTap,
@@ -290,7 +297,6 @@ class _BookGrid extends StatelessWidget {
   final List<BookOrbitBookSummary> books;
   final bool loading;
   final Widget? error;
-  final VoidCallback onRetry;
   final ThemeData theme;
 
   /// Null until the API client has signed in; covers need the Bearer header,
@@ -307,13 +313,15 @@ class _BookGrid extends StatelessWidget {
       return const Center(child: CircularProgressIndicator());
     }
     if (error != null && books.isEmpty) {
-      return error!;
+      return _ScrollableCentered(child: error!);
     }
     if (books.isEmpty) {
-      return const EmptyView(
-        icon: Icons.import_contacts_outlined,
-        title: 'Nothing here',
-        message: 'This library has no books yet.',
+      return const _ScrollableCentered(
+        child: EmptyView(
+          icon: Icons.import_contacts_outlined,
+          title: 'Nothing here',
+          message: 'This library has no books yet.',
+        ),
       );
     }
     return GridView.builder(
@@ -398,6 +406,28 @@ class _BookCard extends StatelessWidget {
               ),
             ),
         ],
+      ),
+    );
+  }
+}
+
+/// A non-scrollable state view wrapped in a scrollable so EasyRefresh still
+/// finds one to attach to: pull-to-refresh works in the empty and error
+/// states too, and the view stays centred when it fits.
+class _ScrollableCentered extends StatelessWidget {
+  const _ScrollableCentered({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (BuildContext context, BoxConstraints constraints) =>
+          SingleChildScrollView(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(minHeight: constraints.maxHeight),
+          child: Center(child: child),
+        ),
       ),
     );
   }
