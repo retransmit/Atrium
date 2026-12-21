@@ -15,10 +15,12 @@ class BookOrbitLibraryTab extends ConsumerStatefulWidget {
 
   @override
   ConsumerState<BookOrbitLibraryTab> createState() =>
-      _BookOrbitLibraryTabState();
+      BookOrbitLibraryTabState();
 }
 
-class _BookOrbitLibraryTabState extends ConsumerState<BookOrbitLibraryTab> {
+/// Public (not `_`) so widget tests can drive the load-more entry point
+/// via `tester.state<BookOrbitLibraryTabState>()`.
+class BookOrbitLibraryTabState extends ConsumerState<BookOrbitLibraryTab> {
   final List<BookOrbitBookSummary> _books = <BookOrbitBookSummary>[];
   // Resets the footer's stored indicator result when the query changes:
   // easy_refresh keeps a previous query's noMore until told to forget it,
@@ -32,6 +34,10 @@ class _BookOrbitLibraryTabState extends ConsumerState<BookOrbitLibraryTab> {
   // a successful empty result must reach the grid's empty state, not its
   // error view.
   bool _queryFailed = false;
+  // A refresh (reset) failed while books were already on screen: the grid
+  // keeps showing them and a banner reports the failure, instead of the
+  // refresh failing silently. The next successful load clears it.
+  bool _refreshFailed = false;
   // Bumped by every load: a completion whose generation no longer matches
   // belongs to a superseded query and must not touch the grid.
   int _generation = 0;
@@ -80,6 +86,7 @@ class _BookOrbitLibraryTabState extends ConsumerState<BookOrbitLibraryTab> {
         _page = page;
         _total = result.total;
         _queryFailed = false;
+        _refreshFailed = false;
       });
       return true;
     } on Object {
@@ -87,7 +94,15 @@ class _BookOrbitLibraryTabState extends ConsumerState<BookOrbitLibraryTab> {
       // can retry; record the failure so the grid shows it instead of
       // passing a failed query off as an empty library.
       if (mounted && generation == _generation) {
-        setState(() => _queryFailed = true);
+        setState(() {
+          _queryFailed = true;
+          if (reset) {
+            // A failed refresh is the one failure the grid can show beside
+            // books it already holds; a failed page is reported by the
+            // footer through _loadMore's result.
+            _refreshFailed = true;
+          }
+        });
       }
       return false;
     } finally {
@@ -98,6 +113,10 @@ class _BookOrbitLibraryTabState extends ConsumerState<BookOrbitLibraryTab> {
   }
 
   Future<void> _refresh() => _load(reset: true);
+
+  /// The footer's load-more entry point; public so widget tests can drive
+  /// it (the test-mode EasyRefresh wrapper has no footer to pull).
+  Future<IndicatorResult> loadMore() => _loadMore();
 
   Future<IndicatorResult> _loadMore() async {
     final int generation = _generation;
@@ -174,6 +193,9 @@ class _BookOrbitLibraryTabState extends ConsumerState<BookOrbitLibraryTab> {
                           'instance connection.',
                       onRetry: _refresh,
                     )
+                  : null,
+              failureBanner: _refreshFailed
+                  ? _RefreshFailureBanner(onRetry: _refresh)
                   : null,
               theme: theme,
               // The list response carries no trustworthy has-cover flag
@@ -304,6 +326,7 @@ class _BookGrid extends StatelessWidget {
     required this.books,
     required this.loading,
     required this.error,
+    required this.failureBanner,
     required this.theme,
     required this.coverUrlFor,
     required this.onTap,
@@ -313,6 +336,10 @@ class _BookGrid extends StatelessWidget {
   final List<BookOrbitBookSummary> books;
   final bool loading;
   final Widget? error;
+
+  /// Shown above the grid when a refresh failed while books were already
+  /// loaded: the books stay, the failure is reported beside them.
+  final Widget? failureBanner;
   final ThemeData theme;
 
   /// Null until the API client has signed in; covers need the Bearer header,
@@ -340,7 +367,7 @@ class _BookGrid extends StatelessWidget {
         ),
       );
     }
-    return GridView.builder(
+    final Widget grid = GridView.builder(
       padding: Insets.page,
       gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
         maxCrossAxisExtent: 170,
@@ -360,6 +387,17 @@ class _BookGrid extends StatelessWidget {
         );
       },
     );
+    if (failureBanner != null) {
+      // Books are on screen and a refresh failed: keep the books and put
+      // the report of the failure above them.
+      return Column(
+        children: <Widget>[
+          failureBanner!,
+          Expanded(child: grid),
+        ],
+      );
+    }
+    return grid;
   }
 }
 
@@ -443,6 +481,50 @@ class _ScrollableCentered extends StatelessWidget {
         child: ConstrainedBox(
           constraints: BoxConstraints(minHeight: constraints.maxHeight),
           child: Center(child: child),
+        ),
+      ),
+    );
+  }
+}
+
+/// A compact strip above the grid: a refresh failed while books were
+/// already loaded. The books stay on screen; the strip says the refresh
+/// failed and offers the retry, instead of the failure passing silently.
+class _RefreshFailureBanner extends StatelessWidget {
+  const _RefreshFailureBanner({required this.onRetry});
+
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    final ColorScheme cs = theme.colorScheme;
+    return Material(
+      color: cs.errorContainer,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(
+          Insets.lg,
+          Insets.sm,
+          Insets.sm,
+          Insets.sm,
+        ),
+        child: Row(
+          children: <Widget>[
+            Icon(Icons.error_outline, size: 20, color: cs.onErrorContainer),
+            const SizedBox(width: Insets.sm),
+            Expanded(
+              child: Text(
+                'Refresh failed. Showing the books already loaded.',
+                style: theme.textTheme.bodySmall
+                    ?.copyWith(color: cs.onErrorContainer),
+              ),
+            ),
+            TextButton(
+              onPressed: onRetry,
+              style: TextButton.styleFrom(foregroundColor: cs.onErrorContainer),
+              child: const Text('Retry'),
+            ),
+          ],
         ),
       ),
     );

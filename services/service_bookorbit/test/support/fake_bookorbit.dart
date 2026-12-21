@@ -27,6 +27,10 @@ class FakeBookOrbit implements HttpClientAdapter {
   /// Set to make the login endpoint answer 429, as its limiter would.
   bool loginRateLimited = false;
 
+  /// Keys ('METHOD path') that answer 500 whatever their registered body
+  /// says: a server outage mid-test, for the failure paths.
+  final Set<String> failing = <String>{};
+
   /// Requests in the order they arrived, as 'METHOD path'.
   final List<String> calls = <String>[];
 
@@ -58,8 +62,7 @@ class FakeBookOrbit implements HttpClientAdapter {
       }
       if (bytes.isNotEmpty) {
         try {
-          final Object? decoded =
-              jsonDecode(utf8.decode(bytes));
+          final Object? decoded = jsonDecode(utf8.decode(bytes));
           if (decoded is Map<String, dynamic>) {
             lastBody[key] = decoded;
           }
@@ -93,6 +96,13 @@ class FakeBookOrbit implements HttpClientAdapter {
       });
     }
 
+    if (failing.contains(key)) {
+      return _json(500, <String, dynamic>{
+        'statusCode': 500,
+        'message': 'Internal Server Error',
+      });
+    }
+
     final Object? answer = _answers[key];
     if (answer == null) {
       return _json(404, <String, dynamic>{
@@ -103,8 +113,7 @@ class FakeBookOrbit implements HttpClientAdapter {
     return _json(200, answer);
   }
 
-  ResponseBody _json(int status, Object body) =>
-      ResponseBody.fromString(
+  ResponseBody _json(int status, Object body) => ResponseBody.fromString(
         jsonEncode(body),
         status,
         headers: <String, List<String>>{
@@ -185,17 +194,18 @@ Map<String, dynamic> requestJson({
   String mediaKind = 'ebook',
   String status = 'approved',
   Map<String, dynamic> extra = const <String, dynamic>{},
-}) => <String, dynamic>{
-  'id': id,
-  'title': title,
-  'mediaKind': mediaKind,
-  'status': status,
-  'authors': <String>['Zephyr Teachout'],
-  'targetLibraryId': 6,
-  'targetLibraryName': 'Audio and Books',
-  'createdAt': '2026-12-01T10:00:00.000Z',
-  ...extra,
-};
+}) =>
+    <String, dynamic>{
+      'id': id,
+      'title': title,
+      'mediaKind': mediaKind,
+      'status': status,
+      'authors': <String>['Zephyr Teachout'],
+      'targetLibraryId': 6,
+      'targetLibraryName': 'Audio and Books',
+      'createdAt': '2026-12-01T10:00:00.000Z',
+      ...extra,
+    };
 
 Map<String, dynamic> requestSummaryJson() => <String, dynamic>{
       'pending': 0,

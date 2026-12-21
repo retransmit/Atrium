@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:core_ui/core_ui.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -32,6 +35,29 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+  }
+
+  /// Runs one load-more call to completion under the fake-async zone: the
+  /// load chain advances on timers that only [WidgetTester.pump] fires, so
+  /// a bare await in the test body would wait forever. Pumps until the
+  /// future resolves and returns its outcome.
+  Future<IndicatorResult> runLoadMore(
+    WidgetTester tester,
+    BookOrbitLibraryTabState state,
+  ) async {
+    IndicatorResult? outcome;
+    unawaited(
+      state.loadMore().then((IndicatorResult value) => outcome = value),
+    );
+    for (int i = 0; i < 100 && outcome == null; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    expect(
+      outcome,
+      isNotNull,
+      reason: 'load-more did not complete within 100 pumps',
+    );
+    return outcome!;
   }
 
   testWidgets('a failed query shows its error, not the empty state', (
@@ -86,5 +112,81 @@ void main() {
 
     expect(find.text('No books loaded'), findsNothing);
     expect(find.text('11/22/63'), findsOneWidget);
+  });
+
+  testWidgets('a failed refresh keeps the books and says so', (
+    WidgetTester tester,
+  ) async {
+    final FakeBookOrbit fake = FakeBookOrbit()
+      ..on('GET', 'api/v1/libraries', librariesJson())
+      ..on(
+        'POST',
+        'api/v1/books/query',
+        booksQueryJson(items: <Map<String, dynamic>>[bookJson()]),
+      );
+    await pumpTab(tester, fake);
+    expect(find.text('11/22/63'), findsOneWidget);
+
+    // The server starts refusing; a pull-to-refresh then fails.
+    fake.failing.add('POST api/v1/books/query');
+    await tester.fling(find.byType(GridView), const Offset(0, 400), 900);
+    await tester.pumpAndSettle();
+
+    // The books stay on screen and the failure is reported beside them,
+    // instead of passing silently.
+    expect(find.text('11/22/63'), findsOneWidget);
+    expect(
+      find.text('Refresh failed. Showing the books already loaded.'),
+      findsOneWidget,
+    );
+    expect(find.text('No books loaded'), findsNothing);
+
+    // Fixing the server and retrying reloads and clears the banner.
+    fake.failing.remove('POST api/v1/books/query');
+    await tester.tap(find.text('Retry'));
+    await tester.pumpAndSettle();
+    expect(find.text('11/22/63'), findsOneWidget);
+    expect(
+      find.text('Refresh failed. Showing the books already loaded.'),
+      findsNothing,
+    );
+  });
+
+  testWidgets(
+      'a failed load-more reports the page and keeps books and '
+      'cursor', (WidgetTester tester) async {
+    final FakeBookOrbit fake = FakeBookOrbit()
+      ..on('GET', 'api/v1/libraries', librariesJson())
+      ..on(
+        'POST',
+        'api/v1/books/query',
+        booksQueryJson(
+          items: <Map<String, dynamic>>[bookJson()],
+          total: 3,
+        ),
+      );
+    await pumpTab(tester, fake);
+    expect(find.text('11/22/63'), findsOneWidget);
+
+    final BookOrbitLibraryTabState state =
+        tester.state<BookOrbitLibraryTabState>(
+      find.byType(BookOrbitLibraryTab),
+    );
+
+    // The next page fails: the outcome is reported to the footer, and the
+    // books and the page cursor survive so the page can be retried.
+    fake.failing.add('POST api/v1/books/query');
+    expect(await runLoadMore(tester, state), IndicatorResult.fail);
+    await tester.pumpAndSettle();
+    expect(find.text('11/22/63'), findsOneWidget);
+
+    // Fixing the server: the retry asks for the same page again (the
+    // cursor did not advance on the failure) and appends what it gets.
+    fake.failing.remove('POST api/v1/books/query');
+    expect(await runLoadMore(tester, state), IndicatorResult.success);
+    await tester.pumpAndSettle();
+    final Map<String, dynamic> body = fake.lastBody['POST api/v1/books/query']!;
+    expect((body['pagination'] as Map<String, dynamic>)['page'], 1);
+    expect(find.text('11/22/63'), findsNWidgets(2));
   });
 }
