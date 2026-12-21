@@ -296,4 +296,108 @@ void main() {
     expect(find.text('Could not load'), findsOneWidget);
     expect(find.text('Retry'), findsOneWidget);
   });
+
+  testWidgets('posters from a healthy instance survive a failed sibling', (
+    WidgetTester tester,
+  ) async {
+    const Instance second = Instance(
+      id: 'bookorbit-2',
+      name: 'BookOrbit B',
+      kind: ServiceKind.bookorbit,
+      localUrl: 'https://books.example.test',
+      externalUrl: '',
+      urlMode: UrlMode.forceLocal,
+      auth: InstanceAuth.userPass(username: 'other', password: 'other'),
+    );
+    final ProviderContainer container = ProviderContainer(
+      // No retry: the error is the state under test, and riverpod's default
+      // retry timer would outlive the test.
+      retry: (int retryCount, Object error) => null,
+      overrides: <Override>[
+        // Instance A answers both collections; instance B fails both.
+        bookorbitRecentActivityProvider(_instance)
+            .overrideWith((_) async => _page),
+        bookorbitRecentDownloadsProvider(_instance)
+            .overrideWith((_) async => _downloadsPage),
+        bookorbitRecentActivityProvider(second)
+            .overrideWith((_) async => throw Exception('boom')),
+        bookorbitRecentDownloadsProvider(second)
+            .overrideWith((_) async => throw Exception('boom')),
+      ],
+    );
+    addTearDown(container.dispose);
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp(
+          home: Scaffold(
+            // The board nests cards in a scrollable, so a card gets its
+            // content height there; mirror that here - two collections
+            // side by side with their indicators are taller than a bare
+            // Scaffold viewport.
+            body: ListView(
+              children: <Widget>[
+                DashboardBookOrbitWidget(
+                  instances: const <Instance>[_instance, second],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    // Both collections keep A's posters beside the error row B earned -
+    // the failure narrows the view instead of replacing healthy content.
+    expect(find.text('Chromebook 2'), findsOneWidget);
+    // Pathfinder Box is an activity row AND the download: it shows under
+    // both collections, exactly as the first test pins.
+    expect(find.text('Pathfinder Box'), findsNWidgets(2));
+    expect(find.text('Could not load'), findsNWidgets(2));
+    expect(find.text('Retry'), findsNWidgets(2));
+  });
+
+  testWidgets(
+      'retrying a failed collection shows the spinner, not the stale error', (
+    WidgetTester tester,
+  ) async {
+    final Completer<BookOrbitRequestPage> gate =
+        Completer<BookOrbitRequestPage>();
+    bool firstAttempt = true;
+    final ProviderContainer container = ProviderContainer(
+      // No retry: the error is the state under test, and riverpod's default
+      // retry timer would outlive the test.
+      retry: (int retryCount, Object error) => null,
+      overrides: <Override>[
+        bookorbitRecentActivityProvider(_instance).overrideWith(
+          (_) {
+            if (firstAttempt) {
+              firstAttempt = false;
+              throw Exception('boom');
+            }
+            return gate.future;
+          },
+        ),
+        bookorbitRecentDownloadsProvider(_instance)
+            .overrideWith((_) async => _downloadsPage),
+      ],
+    );
+    addTearDown(container.dispose);
+    await _pump(tester, container);
+    expect(find.text('Could not load'), findsOneWidget);
+
+    // Tap Retry: the reload hangs behind the gate, so the collection shows
+    // its spinner even while riverpod still carries the prior error.
+    await tester.tap(find.text('Retry').first);
+    await tester.pump();
+    await tester.pump();
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    expect(find.text('Could not load'), findsNothing);
+
+    gate.completeError(Exception('still down'));
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('Could not load'), findsOneWidget);
+  });
 }

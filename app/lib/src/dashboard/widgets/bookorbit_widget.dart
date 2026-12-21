@@ -162,6 +162,7 @@ class _DashboardBookOrbitWidgetState
           _CollectionState(
             loading: requestsLoading,
             error: requestsError,
+            hasEntries: recent.isNotEmpty,
             onRetry: () {
               for (final Instance i in widget.instances) {
                 ref.invalidate(bookorbitRecentActivityProvider(i));
@@ -180,6 +181,7 @@ class _DashboardBookOrbitWidgetState
           _CollectionState(
             loading: downloadsLoading,
             error: downloadsError,
+            hasEntries: landed.isNotEmpty,
             onRetry: () {
               for (final Instance i in widget.instances) {
                 ref.invalidate(bookorbitRecentDownloadsProvider(i));
@@ -230,27 +232,33 @@ class _SectionLabel extends StatelessWidget {
   }
 }
 
-/// One collection's own loading and error state. A failed collection shows
-/// its retry instead of masquerading as empty, and the sibling collection
-/// that loaded fine stays visible beside it.
+/// One collection's own loading and error state. Loading is checked before
+/// error because riverpod carries the prior error onto a reload state: an
+/// error-first check would show the stale error row through the whole
+/// retry instead of the spinner. The indicator replaces the posters only
+/// when the collection has no usable entries - posters fetched by another
+/// instance stay visible beside it, and the retry stays scoped to this
+/// collection's providers.
 class _CollectionState extends StatelessWidget {
   const _CollectionState({
     required this.loading,
     required this.error,
+    required this.hasEntries,
     required this.onRetry,
     required this.child,
   });
 
   final bool loading;
   final bool error;
+  final bool hasEntries;
   final VoidCallback onRetry;
   final Widget child;
 
   @override
   Widget build(BuildContext context) {
-    if (error) return DashboardErrorRow(onRetry: onRetry);
+    Widget? indicator;
     if (loading) {
-      return const Padding(
+      indicator = const Padding(
         padding: EdgeInsets.all(Insets.sm),
         child: SizedBox(
           width: 22,
@@ -258,8 +266,15 @@ class _CollectionState extends StatelessWidget {
           child: CircularProgressIndicator(strokeWidth: 2.5),
         ),
       );
+    } else if (error) {
+      indicator = DashboardErrorRow(onRetry: onRetry);
     }
-    return child;
+    if (indicator == null) return child;
+    if (!hasEntries) return indicator;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: <Widget>[child, indicator],
+    );
   }
 }
 
