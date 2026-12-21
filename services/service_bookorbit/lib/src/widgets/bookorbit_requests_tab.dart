@@ -558,6 +558,11 @@ class BookOrbitNewRequestSheetState
   bool _destinationRequired = false;
   bool _destinationsLoading = false;
 
+  /// Why destination discovery failed, if it did. A failure is not proof
+  /// that the account needs no destination, so filing stays closed until
+  /// a retry succeeds.
+  String? _destinationError;
+
   @override
   void initState() {
     super.initState();
@@ -568,7 +573,16 @@ class BookOrbitNewRequestSheetState
   /// standing decides whether a destination is mandatory, and the server's
   /// default destinations pre-select it.
   Future<void> _loadDestinations() async {
-    setState(() => _destinationsLoading = true);
+    setState(() {
+      _destinationsLoading = true;
+      _destinationError = null;
+    });
+    // Discovery reads fresh every time: a cached answer - a failed one
+    // from an earlier open of this sheet, or a library list older than
+    // the server's current defaults - would feed the picker stale data,
+    // and a retry has to be able to answer differently.
+    ref.invalidate(bookorbitMeProvider(widget.instance));
+    ref.invalidate(bookorbitLibrariesProvider(widget.instance));
     try {
       final BookOrbitUser me =
           await ref.read(bookorbitMeProvider(widget.instance).future);
@@ -609,11 +623,17 @@ class BookOrbitNewRequestSheetState
         _targetLibraryId ??= destinations['ebook'] ??
             (libraries.length == 1 ? libraries.first.id : null);
       });
-    } on Object {
+    } on Object catch (error) {
       if (!mounted) {
         return;
       }
-      setState(() => _destinationsLoading = false);
+      // A failed discovery is not proof that the account needs no
+      // destination: say what failed and offer the retry, and leave
+      // filing closed until discovery succeeds.
+      setState(() {
+        _destinationsLoading = false;
+        _destinationError = bookorbitErrorReason(error);
+      });
     }
   }
 
@@ -629,6 +649,10 @@ class BookOrbitNewRequestSheetState
 
   Future<void> _submit() async {
     if (!(_formKey.currentState?.validate() ?? false)) return;
+    // Discovery has not settled: the server's answer to "does this
+    // account need a destination?" is not known yet, and filing before
+    // it is would only draw the server's refusal.
+    if (_destinationsLoading || _destinationError != null) return;
     if (_destinationRequired &&
         _libraries.isNotEmpty &&
         _targetLibraryId == null) {
@@ -1111,12 +1135,36 @@ class BookOrbitNewRequestSheetState
                     ),
                   ),
                 ] else ...<Widget>[
-                  if (_destinationRequired) ...<Widget>[
+                  if (_destinationRequired ||
+                      _destinationsLoading ||
+                      _destinationError != null) ...<Widget>[
                     const SizedBox(height: Insets.md),
                     if (_destinationsLoading)
                       const Padding(
                         padding: EdgeInsets.symmetric(vertical: Insets.xs),
                         child: LinearProgressIndicator(),
+                      )
+                    else if (_destinationError != null)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(
+                          vertical: Insets.xs,
+                        ),
+                        child: Row(
+                          children: <Widget>[
+                            Expanded(
+                              child: Text(
+                                _destinationError!,
+                                style: TextStyle(
+                                  color: Theme.of(context).colorScheme.error,
+                                ),
+                              ),
+                            ),
+                            TextButton(
+                              onPressed: _loadDestinations,
+                              child: const Text('Retry'),
+                            ),
+                          ],
+                        ),
                       )
                     else if (_libraries.isNotEmpty)
                       DropdownButtonFormField<int>(
@@ -1172,7 +1220,11 @@ class BookOrbitNewRequestSheetState
                   ],
                   const SizedBox(height: Insets.md),
                   FilledButton(
-                    onPressed: _submitting ? null : _submit,
+                    onPressed: _submitting ||
+                            _destinationsLoading ||
+                            _destinationError != null
+                        ? null
+                        : _submit,
                     child: _submitting
                         ? const SizedBox(
                             height: 18,
