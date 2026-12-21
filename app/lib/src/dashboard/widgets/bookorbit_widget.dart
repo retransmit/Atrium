@@ -9,12 +9,24 @@ import 'package:service_bookorbit/service_bookorbit.dart';
 import '../dashboard_widget_card.dart';
 import '../dashboard_widget_kind.dart';
 
-/// One request on the widget, paired with the instance it came from.
+/// One request on the widget, paired with the instance it came from and the
+/// cover resolved for it.
 class _Entry {
-  const _Entry(this.instance, this.request);
+  const _Entry(this.instance, this.request, this.coverUrl);
 
   final Instance instance;
   final BookOrbitRequest request;
+  final String? coverUrl;
+}
+
+/// The cover to show for one request: the URL the submission carried, else
+/// the cover of the book it matched. Null means "no cover exists" and the
+/// poster shows its format icon instead — the honest answer.
+String? _coverFor(BookOrbitRequest request, BookOrbitApi? api) {
+  if (request.coverUrl.isNotEmpty) return request.coverUrl;
+  final int? bookId = request.matchedBookId;
+  if (bookId != null && api != null) return api.coverUrl(bookId);
+  return null;
 }
 
 /// When the request was filed. The schema stamps every row, but a malformed
@@ -44,26 +56,49 @@ String _relativeTime(DateTime at) {
 }
 
 /// Recent book requests and recently landed downloads across every
-/// BookOrbit instance: what was asked for lately, and what arrived lately.
-class DashboardBookOrbitWidget extends ConsumerWidget {
+/// BookOrbit instance, each a horizontally scrollable poster row in the
+/// same shape as the other dashboard widgets: cover art when the server
+/// has one, title and one line of context underneath.
+class DashboardBookOrbitWidget extends ConsumerStatefulWidget {
   const DashboardBookOrbitWidget({required this.instances, super.key});
 
   final List<Instance> instances;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<DashboardBookOrbitWidget> createState() =>
+      _DashboardBookOrbitWidgetState();
+}
+
+class _DashboardBookOrbitWidgetState
+    extends ConsumerState<DashboardBookOrbitWidget> {
+  final ScrollController _requestsScroll = ScrollController();
+  final ScrollController _downloadsScroll = ScrollController();
+  bool _needsReset = false;
+
+  @override
+  void dispose() {
+    _requestsScroll.dispose();
+    _downloadsScroll.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final List<_Entry> entries = <_Entry>[];
     bool anyLoading = false;
     bool anyError = false;
 
-    for (final Instance i in instances) {
+    for (final Instance i in widget.instances) {
+      // Watching the api keeps the artwork session registered and gives the
+      // cover builder its base url; a null api means covers stay placeholders.
+      final BookOrbitApi? api = ref.watch(bookorbitApiProvider(i)).value;
       final AsyncValue<BookOrbitRequestPage> page =
           ref.watch(bookorbitRecentActivityProvider(i));
       anyLoading |= page.isLoading && !page.hasValue;
       anyError |= page.hasError;
       for (final BookOrbitRequest r
           in page.value?.items ?? const <BookOrbitRequest>[]) {
-        entries.add(_Entry(i, r));
+        entries.add(_Entry(i, r, _coverFor(r, api)));
       }
     }
 
@@ -73,6 +108,10 @@ class DashboardBookOrbitWidget extends ConsumerWidget {
       for (final _Entry e in entries)
         if (e.request.status == 'available') e,
     ]..sort((_Entry a, _Entry b) => _landedAt(b).compareTo(_landedAt(a)));
+
+    if (anyLoading) {
+      _needsReset = true;
+    }
 
     Widget body;
     if (entries.isEmpty && anyLoading) {
@@ -89,7 +128,7 @@ class DashboardBookOrbitWidget extends ConsumerWidget {
     } else if (entries.isEmpty && anyError) {
       body = DashboardErrorRow(
         onRetry: () {
-          for (final Instance i in instances) {
+          for (final Instance i in widget.instances) {
             ref.invalidate(bookorbitRecentActivityProvider(i));
           }
         },
@@ -97,23 +136,38 @@ class DashboardBookOrbitWidget extends ConsumerWidget {
     } else if (entries.isEmpty) {
       body = const DashboardIdleRow(text: 'No book requests yet');
     } else {
+      if (_needsReset) {
+        _needsReset = false;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          for (final ScrollController c in <ScrollController>[
+            _requestsScroll,
+            _downloadsScroll,
+          ]) {
+            if (c.hasClients && c.position.hasContentDimensions) {
+              c.jumpTo(0.0);
+            }
+          }
+        });
+      }
       body = Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
           const _SectionLabel(text: 'Recent requests'),
           const SizedBox(height: Insets.sm),
-          _EntryRows(
-            entries: recent.take(3).toList(),
-            total: recent.length,
+          _PosterRow(
+            entries: recent.take(15).toList(),
+            controller: _requestsScroll,
             emptyText: 'No book requests yet',
+            subtitleOf: (_Entry e) => bookorbitStatusLabel(e.request.status),
           ),
           const Divider(height: Insets.lg),
           const _SectionLabel(text: 'Recent downloads'),
           const SizedBox(height: Insets.sm),
-          _EntryRows(
-            entries: landed.take(3).toList(),
-            total: landed.length,
+          _PosterRow(
+            entries: landed.take(15).toList(),
+            controller: _downloadsScroll,
             emptyText: 'Nothing downloaded yet',
+            subtitleOf: (_Entry e) => _relativeTime(_landedAt(e)),
           ),
         ],
       );
@@ -122,11 +176,11 @@ class DashboardBookOrbitWidget extends ConsumerWidget {
     return DashboardWidgetCard(
       kind: DashboardWidgetKind.bookorbit,
       accent: ServiceVisuals.accent(ServiceKind.bookorbit),
-      onTap: instances.length == 1
+      onTap: widget.instances.length == 1
           ? () => context.go(
                 AtriumRoutes.servicePath(
-                  instances.first.kind.name,
-                  instances.first.id,
+                  widget.instances.first.kind.name,
+                  widget.instances.first.id,
                 ),
               )
           : null,
@@ -153,115 +207,95 @@ class _SectionLabel extends StatelessWidget {
   }
 }
 
-/// Up to three rows, then a "+N more" hint the way the requests widget does.
-class _EntryRows extends StatelessWidget {
-  const _EntryRows({
+/// One horizontally scrollable row of posters: cover art (or the format
+/// icon when there is none), the title, and one line of context — the
+/// exact shape the recently-downloaded widget uses.
+class _PosterRow extends StatelessWidget {
+  const _PosterRow({
     required this.entries,
-    required this.total,
+    required this.controller,
     required this.emptyText,
+    required this.subtitleOf,
   });
 
   final List<_Entry> entries;
-  final int total;
+  final ScrollController controller;
   final String emptyText;
+  final String Function(_Entry) subtitleOf;
 
   @override
   Widget build(BuildContext context) {
     if (entries.isEmpty) {
       return DashboardIdleRow(text: emptyText);
     }
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: <Widget>[
-        for (int j = 0; j < entries.length; j++) ...<Widget>[
-          if (j > 0) const SizedBox(height: Insets.sm),
-          _EntryRow(entry: entries[j]),
-        ],
-        if (total > entries.length)
-          Padding(
-            padding: const EdgeInsets.only(top: Insets.sm),
-            child: DashboardIdleRow(text: '+${total - entries.length} more'),
-          ),
-      ],
-    );
-  }
-}
-
-/// One request row: its format icon, the title, and where it stands with
-/// how long ago. Tapping it opens the instance.
-class _EntryRow extends StatelessWidget {
-  const _EntryRow({required this.entry});
-
-  final _Entry entry;
-
-  @override
-  Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
     final ColorScheme cs = theme.colorScheme;
-    final BookOrbitRequest request = entry.request;
-    final (Color color, IconData icon) = bookorbitStatusStyle(request.status);
-    final DateTime at =
-        request.status == 'available' ? _landedAt(entry) : _filedAt(entry);
-
-    return InkWell(
-      borderRadius: BorderRadius.circular(12),
-      onTap: () => context.go(
-        AtriumRoutes.servicePath(entry.instance.kind.name, entry.instance.id),
-      ),
-      child: Row(
-        children: <Widget>[
-          Container(
-            width: 32,
-            height: 32,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: color.withValues(alpha: 0.15),
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: Icon(
-              request.isAudiobook ? Icons.headphones : Icons.menu_book,
-              size: 16,
-              color: color,
-            ),
-          ),
-          const SizedBox(width: Insets.md),
-          Expanded(
+    return SizedBox(
+      height: 184,
+      child: ListView.separated(
+        controller: controller,
+        scrollDirection: Axis.horizontal,
+        padding: EdgeInsets.zero,
+        itemCount: entries.length,
+        separatorBuilder: (_, __) => const SizedBox(width: Insets.sm),
+        itemBuilder: (BuildContext context, int index) {
+          final _Entry entry = entries[index];
+          final BookOrbitRequest request = entry.request;
+          final (Color color, IconData icon) =
+              bookorbitStatusStyle(request.status);
+          final IconData formatIcon = request.isAudiobook
+              ? Icons.headphones
+              : Icons.menu_book;
+          return SizedBox(
+            width: 104,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: <Widget>[
+                Expanded(
+                  child: AspectRatio(
+                    aspectRatio: 2 / 3,
+                    child: Material(
+                      color: cs.surfaceContainerHigh,
+                      clipBehavior: Clip.antiAlias,
+                      borderRadius: BorderRadius.circular(Insets.sm),
+                      child: InkWell(
+                        onTap: () => context.go(
+                          AtriumRoutes.servicePath(
+                            entry.instance.kind.name,
+                            entry.instance.id,
+                          ),
+                        ),
+                        child: entry.coverUrl != null
+                            ? AtriumNetworkImage(
+                                imageUrl: entry.coverUrl!,
+                                fit: BoxFit.cover,
+                                errorWidget: (_, __, ___) => Center(
+                                  child: Icon(formatIcon, color: color),
+                                ),
+                              )
+                            : Center(child: Icon(formatIcon, color: color)),
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: Insets.xs),
                 Text(
                   request.title,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.bodyMedium
-                      ?.copyWith(fontWeight: FontWeight.w600),
+                  style: theme.textTheme.bodySmall,
                 ),
-                const SizedBox(height: 2),
-                Row(
-                  children: <Widget>[
-                    Flexible(
-                      child: Text(
-                        bookorbitStatusLabel(request.status),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.labelSmall?.copyWith(
-                          color: color,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: Insets.sm),
-                    Text(
-                      _relativeTime(at),
-                      style: theme.textTheme.labelSmall
-                          ?.copyWith(color: cs.onSurfaceVariant),
-                    ),
-                  ],
+                Text(
+                  subtitleOf(entry),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.labelSmall
+                      ?.copyWith(color: cs.onSurfaceVariant),
                 ),
               ],
             ),
-          ),
-        ],
+          );
+        },
       ),
     );
   }

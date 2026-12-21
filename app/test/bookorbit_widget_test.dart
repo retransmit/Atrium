@@ -22,6 +22,8 @@ BookOrbitRequest _request({
   required String title,
   required String status,
   String mediaKind = 'ebook',
+  String coverUrl = '',
+  int? matchedBookId,
   DateTime? createdAt,
   DateTime? completedAt,
 }) => BookOrbitRequest(
@@ -29,6 +31,8 @@ BookOrbitRequest _request({
   title: title,
   status: status,
   mediaKind: mediaKind,
+  coverUrl: coverUrl,
+  matchedBookId: matchedBookId,
   createdAt: createdAt,
   completedAt: completedAt,
 );
@@ -47,6 +51,7 @@ final BookOrbitRequestPage _page = BookOrbitRequestPage(
       id: '2',
       title: 'Chromebook 2',
       status: 'downloading',
+      coverUrl: 'https://books.local/api/v1/books/9/cover',
       createdAt: _base.subtract(const Duration(hours: 3)),
     ),
     _request(
@@ -54,6 +59,7 @@ final BookOrbitRequestPage _page = BookOrbitRequestPage(
       title: 'Pathfinder Box',
       status: 'available',
       mediaKind: 'audiobook',
+      matchedBookId: 42,
       createdAt: _base.subtract(const Duration(days: 4)),
       completedAt: _base.subtract(const Duration(hours: 5)),
     ),
@@ -92,14 +98,19 @@ void main() {
 
     expect(find.text('Recent requests'), findsOneWidget);
     expect(find.text('Recent downloads'), findsOneWidget);
-    // Every request shows under Recent requests, newest first.
+    // Every request shows under Recent requests.
     expect(find.text('Chromebook 2'), findsOneWidget);
     expect(find.text('Break em Up'), findsOneWidget);
+    // The poster line carries the status under Recent requests.
     expect(find.text('Downloading'), findsOneWidget);
     expect(find.text('Awaiting approval'), findsOneWidget);
-    // The available one also lands under Recent downloads, chip and all.
+    // The available one also lands under Recent downloads.
     expect(find.text('Pathfinder Box'), findsNWidgets(2));
-    expect(find.text('Available'), findsNWidgets(2));
+    expect(find.text('Available'), findsOneWidget);
+    // A request carrying its own cover URL renders artwork (a matched book
+    // may add a second once the api resolves); the rest fall back to the
+    // format icon.
+    expect(find.byType(AtriumNetworkImage), findsWidgets);
   });
 
   testWidgets('says so when there are no requests', (
