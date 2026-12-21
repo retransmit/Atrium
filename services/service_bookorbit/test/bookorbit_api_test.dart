@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:typed_data';
+
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:service_bookorbit/service_bookorbit.dart';
@@ -60,7 +63,11 @@ void main() {
     });
 
     test('the page size never exceeds the server cap', () async {
-      fake.on('POST', 'api/v1/books/query', booksQueryJson(items: <Map<String, dynamic>>[]));
+      fake.on(
+        'POST',
+        'api/v1/books/query',
+        booksQueryJson(items: <Map<String, dynamic>>[]),
+      );
 
       await api.queryBooks(size: 500);
 
@@ -91,8 +98,7 @@ void main() {
     test('the list carries view and limit, not page/size', () async {
       fake.on('GET', 'api/v1/book-requests', requestsJson());
 
-      final BookOrbitRequestPage page =
-          await api.requests(view: 'finished');
+      final BookOrbitRequestPage page = await api.requests(view: 'finished');
 
       expect(fake.calls, contains('GET api/v1/book-requests'));
       expect(page.items.single.id, '424');
@@ -192,8 +198,7 @@ void main() {
         'total': 1,
       });
 
-      final BookOrbitRequestPage page =
-          await api.requests(view: 'in_progress');
+      final BookOrbitRequestPage page = await api.requests(view: 'in_progress');
 
       final BookOrbitRequest request = page.items.single;
       expect(request.progressPercent, 42);
@@ -242,7 +247,7 @@ void main() {
     expect(
       api.coverUrl(10085, coverVersion: 'audio:2026-07-16'),
       'http://bookorbit.test/api/v1/books/10085/cover'
-          '?t=audio%3A2026-07-16',
+      '?t=audio%3A2026-07-16',
     );
     expect(
       api.coverUrl(10085),
@@ -271,8 +276,7 @@ void main() {
     expect(api.webBookUrl(10085), 'http://bookorbit.test/book/10085');
   });
 
-  test('a 200 that is not a user record fails instead of signing in',
-      () async {
+  test('a 200 that is not a user record fails instead of signing in', () async {
     // A forward-auth portal answers 200 with its own page; that must not
     // pass for a signed-in account, and the connection test rides on it.
     fake.on('GET', 'api/v1/auth/me', <String, dynamic>{'page': 'login'});
@@ -280,8 +284,7 @@ void main() {
     await expectLater(api.me(), throwsA(isA<DioException>()));
   });
 
-  test('a 200 that is not a request record fails instead of filing',
-      () async {
+  test('a 200 that is not a request record fails instead of filing', () async {
     fake.on('POST', 'api/v1/book-requests', <String, dynamic>{'html': true});
 
     await expectLater(
@@ -297,5 +300,31 @@ void main() {
       api.createRequestPair(title: 'Snow Crash'),
       throwsA(isA<DioException>()),
     );
+  });
+
+  test('a silent metadata stream times out and cancels the request', () async {
+    final StreamController<Uint8List> silence = StreamController<Uint8List>();
+    addTearDown(silence.close);
+    fake.onStream('GET', 'api/v1/metadata-fetch/stream', silence.stream);
+
+    final Future<List<BookOrbitMetadataCandidate>> search =
+        api.searchMetadataCandidates(
+      title: 'Dune',
+      idleTimeout: const Duration(milliseconds: 50),
+    );
+
+    await expectLater(
+      search,
+      throwsA(
+        isA<DioException>().having(
+          (DioException e) => e.type,
+          'type',
+          DioExceptionType.connectionTimeout,
+        ),
+      ),
+    );
+    // The scoped token reached the adapter, so the underlying response
+    // is closed rather than left silent.
+    await fake.cancelled.future.timeout(const Duration(seconds: 1));
   });
 }

@@ -196,8 +196,22 @@ class BookOrbitApi {
     String? mediaKind,
     List<String>? mediaKinds,
     CancelToken? cancelToken,
+    Duration? idleTimeout,
     void Function(BookOrbitMetadataCandidate candidate)? onCandidate,
   }) async {
+    // The request rides a request-scoped token: cancelling the stream
+    // subscription alone does not abort the underlying HTTP request -
+    // the adapter only aborts on the token's future - so the idle
+    // timeout cancels this token, and the caller's cancellation is
+    // forwarded to it.
+    final CancelToken scoped = CancelToken();
+    unawaited(
+      cancelToken?.whenCancel.then((_) {
+        if (!scoped.isCancelled) {
+          scoped.cancel();
+        }
+      }),
+    );
     final Response<ResponseBody> response = await _dio.get<ResponseBody>(
       'api/v1/metadata-fetch/stream',
       queryParameters: <String, dynamic>{
@@ -207,7 +221,7 @@ class BookOrbitApi {
         if (mediaKinds != null && mediaKinds.isNotEmpty)
           'mediaKinds': mediaKinds.join(','),
       },
-      cancelToken: cancelToken,
+      cancelToken: scoped,
       options: Options(responseType: ResponseType.stream),
     );
     final ResponseBody? body = response.data;
@@ -226,7 +240,7 @@ class BookOrbitApi {
       await for (final String line in utf8.decoder
           .bind(body.stream)
           .transform(const LineSplitter())
-          .timeout(const Duration(seconds: 20))) {
+          .timeout(idleTimeout ?? const Duration(seconds: 20))) {
         if (line.startsWith('event:')) {
           eventName = line.substring('event:'.length).trim();
           continue;
@@ -260,9 +274,10 @@ class BookOrbitApi {
         }
       }
     } on TimeoutException {
-      // Headers arrived but the body never did: stop waiting and let
-      // the caller surface the stall. Closing the sheet still cancels
-      // the request through its CancelToken.
+      // Headers arrived but the body never did: cancel the scoped token
+      // so the adapter closes the response, then surface the stall.
+      // Closing the sheet still cancels through the caller's token.
+      scoped.cancel();
       throw DioException(
         requestOptions: response.requestOptions,
         type: DioExceptionType.connectionTimeout,

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -37,6 +38,14 @@ class FakeBookOrbit implements HttpClientAdapter {
   /// Set to make the refresh endpoint refuse, as a revoked credential would.
   bool refuseRefresh = false;
 
+  /// Routes that answer with a raw stream instead of a registered body -
+  /// a silent endpoint, for the timeout paths.
+  final Map<String, Stream<Uint8List>> _streams = <String, Stream<Uint8List>>{};
+
+  /// Completes when the framework cancels a request, as the adapter's
+  /// cancel future fires.
+  final Completer<void> cancelled = Completer<void>();
+
   /// Keys ('METHOD path') that answer 500 whatever their registered body
   /// says: a server outage mid-test, for the failure paths.
   final Set<String> failing = <String>{};
@@ -53,6 +62,9 @@ class FakeBookOrbit implements HttpClientAdapter {
   void on(String method, String path, Object body) =>
       _answers['$method $path'] = body;
 
+  void onStream(String method, String path, Stream<Uint8List> stream) =>
+      _streams['$method $path'] = stream;
+
   @override
   Future<ResponseBody> fetch(
     RequestOptions options,
@@ -65,6 +77,13 @@ class FakeBookOrbit implements HttpClientAdapter {
         rawPath.startsWith('/') ? rawPath.substring(1) : rawPath;
     final String key = '${options.method} $path';
     calls.add(key);
+    unawaited(
+      cancelFuture?.then((_) {
+        if (!cancelled.isCompleted) {
+          cancelled.complete();
+        }
+      }),
+    );
     if (requestStream != null) {
       final List<int> bytes = <int>[];
       await for (final Uint8List chunk in requestStream) {
@@ -134,6 +153,17 @@ class FakeBookOrbit implements HttpClientAdapter {
         'statusCode': 500,
         'message': 'Internal Server Error',
       });
+    }
+
+    final Stream<Uint8List>? stream = _streams[key];
+    if (stream != null) {
+      return ResponseBody(
+        stream,
+        200,
+        headers: <String, List<String>>{
+          Headers.contentTypeHeader: <String>['text/event-stream'],
+        },
+      );
     }
 
     final Object? answer = _answers[key];
