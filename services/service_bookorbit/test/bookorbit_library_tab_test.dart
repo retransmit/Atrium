@@ -152,6 +152,46 @@ void main() {
     );
   });
 
+  testWidgets('a successful load-more keeps the refresh banner', (
+    WidgetTester tester,
+  ) async {
+    final FakeBookOrbit fake = FakeBookOrbit()
+      ..on('GET', 'api/v1/libraries', librariesJson())
+      ..on(
+        'POST',
+        'api/v1/books/query',
+        booksQueryJson(
+          items: <Map<String, dynamic>>[bookJson()],
+          total: 3,
+        ),
+      );
+    await pumpTab(tester, fake);
+    expect(find.text('11/22/63'), findsOneWidget);
+
+    // A failed refresh raises the banner ...
+    fake.failing.add('POST api/v1/books/query');
+    await tester.fling(find.byType(GridView), const Offset(0, 400), 900);
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Refresh failed. Showing the books already loaded.'),
+      findsOneWidget,
+    );
+
+    // ... and a successful load-more must not retire it: it never
+    // reloaded page 0, so the refresh is still failed.
+    fake.failing.remove('POST api/v1/books/query');
+    final BookOrbitLibraryTabState state =
+        tester.state<BookOrbitLibraryTabState>(
+      find.byType(BookOrbitLibraryTab),
+    );
+    expect(await runLoadMore(tester, state), IndicatorResult.success);
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Refresh failed. Showing the books already loaded.'),
+      findsOneWidget,
+    );
+  });
+
   testWidgets(
       'a failed load-more reports the page and keeps books and '
       'cursor', (WidgetTester tester) async {

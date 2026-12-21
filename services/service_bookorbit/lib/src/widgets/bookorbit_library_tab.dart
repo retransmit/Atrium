@@ -36,7 +36,9 @@ class BookOrbitLibraryTabState extends ConsumerState<BookOrbitLibraryTab> {
   bool _queryFailed = false;
   // A refresh (reset) failed while books were already on screen: the grid
   // keeps showing them and a banner reports the failure, instead of the
-  // refresh failing silently. The next successful load clears it.
+  // refresh failing silently. The next successful refresh clears it - a
+  // successful load-more never reloaded page 0, so it must not retire the
+  // warning.
   bool _refreshFailed = false;
   // Bumped by every load: a completion whose generation no longer matches
   // belongs to a superseded query and must not touch the grid.
@@ -86,7 +88,11 @@ class BookOrbitLibraryTabState extends ConsumerState<BookOrbitLibraryTab> {
         _page = page;
         _total = result.total;
         _queryFailed = false;
-        _refreshFailed = false;
+        if (reset) {
+          // Only a refresh (page 0) retires the banner: a successful
+          // load-more never reloaded it, so the warning must stay.
+          _refreshFailed = false;
+        }
       });
       return true;
     } on Object {
@@ -387,17 +393,14 @@ class _BookGrid extends StatelessWidget {
         );
       },
     );
-    if (failureBanner != null) {
-      // Books are on screen and a refresh failed: keep the books and put
-      // the report of the failure above them.
-      return Column(
-        children: <Widget>[
-          failureBanner!,
-          Expanded(child: grid),
-        ],
-      );
-    }
-    return grid;
+    // Keep the grid at the same slot whether or not the banner is shown,
+    // so its scroll state survives the banner toggling.
+    return Column(
+      children: <Widget>[
+        failureBanner ?? const SizedBox.shrink(),
+        Expanded(child: grid),
+      ],
+    );
   }
 }
 
