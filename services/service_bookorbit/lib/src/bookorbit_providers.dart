@@ -134,8 +134,11 @@ final bookorbitRecentActivityProvider =
 /// Recently landed downloads for the dashboard widget, as its own query:
 /// filtering the newest filings cannot see a download that completed behind
 /// newer pending requests. The server caps a page at [BookOrbitApi.maxPageSize]
-/// and has no completion-order sort, so the widget re-sorts the available
-/// rows by their landing stamp.
+/// and the request list sorts only by createdAt, title, mediaKind, requester,
+/// and status — no completion-order sort, so the widget re-sorts the
+/// available rows by their landing stamp. Residual limit: when more requests
+/// are available than one page holds, an older completion behind newer ones
+/// can be missing — there is no way to query recent completions directly.
 final bookorbitRecentDownloadsProvider =
     FutureProvider.autoDispose.family<BookOrbitRequestPage, Instance>((
   Ref ref,
