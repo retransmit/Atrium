@@ -27,17 +27,18 @@ BookOrbitRequest _request({
   int? targetBookId,
   DateTime? createdAt,
   DateTime? completedAt,
-}) => BookOrbitRequest(
-  id: id,
-  title: title,
-  status: status,
-  mediaKind: mediaKind,
-  coverUrl: coverUrl,
-  matchedBookId: matchedBookId,
-  targetBookId: targetBookId,
-  createdAt: createdAt,
-  completedAt: completedAt,
-);
+}) =>
+    BookOrbitRequest(
+      id: id,
+      title: title,
+      status: status,
+      mediaKind: mediaKind,
+      coverUrl: coverUrl,
+      matchedBookId: matchedBookId,
+      targetBookId: targetBookId,
+      createdAt: createdAt,
+      completedAt: completedAt,
+    );
 
 final DateTime _base = DateTime(2026, 12, 21, 12);
 
@@ -139,20 +140,18 @@ void main() {
   ) async {
     final ProviderContainer container = ProviderContainer(
       overrides: <Override>[
-        bookorbitRecentActivityProvider(_instance)
-            .overrideWith(
-              (_) async => BookOrbitRequestPage(
-                items: const <BookOrbitRequest>[],
-                total: 0,
-              ),
-            ),
-        bookorbitRecentDownloadsProvider(_instance)
-            .overrideWith(
-              (_) async => BookOrbitRequestPage(
-                items: const <BookOrbitRequest>[],
-                total: 0,
-              ),
-            ),
+        bookorbitRecentActivityProvider(_instance).overrideWith(
+          (_) async => BookOrbitRequestPage(
+            items: const <BookOrbitRequest>[],
+            total: 0,
+          ),
+        ),
+        bookorbitRecentDownloadsProvider(_instance).overrideWith(
+          (_) async => BookOrbitRequestPage(
+            items: const <BookOrbitRequest>[],
+            total: 0,
+          ),
+        ),
       ],
     );
     addTearDown(container.dispose);
@@ -167,35 +166,33 @@ void main() {
   ) async {
     final ProviderContainer container = ProviderContainer(
       overrides: <Override>[
-        bookorbitRecentActivityProvider(_instance)
-            .overrideWith(
-              (_) async => BookOrbitRequestPage(
-                items: <BookOrbitRequest>[
-                  _request(
-                    id: '10',
-                    title: 'Fresh Pending',
-                    status: 'pending',
-                    createdAt: _base,
-                  ),
-                ],
-                total: 1,
+        bookorbitRecentActivityProvider(_instance).overrideWith(
+          (_) async => BookOrbitRequestPage(
+            items: <BookOrbitRequest>[
+              _request(
+                id: '10',
+                title: 'Fresh Pending',
+                status: 'pending',
+                createdAt: _base,
               ),
-            ),
-        bookorbitRecentDownloadsProvider(_instance)
-            .overrideWith(
-              (_) async => BookOrbitRequestPage(
-                items: <BookOrbitRequest>[
-                  _request(
-                    id: '11',
-                    title: 'Old Landing',
-                    status: 'available',
-                    createdAt: _base.subtract(const Duration(days: 9)),
-                    completedAt: _base.subtract(const Duration(days: 8)),
-                  ),
-                ],
-                total: 1,
+            ],
+            total: 1,
+          ),
+        ),
+        bookorbitRecentDownloadsProvider(_instance).overrideWith(
+          (_) async => BookOrbitRequestPage(
+            items: <BookOrbitRequest>[
+              _request(
+                id: '11',
+                title: 'Old Landing',
+                status: 'available',
+                createdAt: _base.subtract(const Duration(days: 9)),
+                completedAt: _base.subtract(const Duration(days: 8)),
               ),
-            ),
+            ],
+            total: 1,
+          ),
+        ),
       ],
     );
     addTearDown(container.dispose);
@@ -208,5 +205,32 @@ void main() {
     expect(find.text('Fresh Pending'), findsOneWidget);
     // Its poster line is the landing time, not a status label.
     expect(find.text('Available'), findsNothing);
+  });
+
+  testWidgets('one collection failing does not mask the other', (
+    WidgetTester tester,
+  ) async {
+    final ProviderContainer container = ProviderContainer(
+      // No retry: the error is the state under test, and riverpod's default
+      // retry timer would outlive the test.
+      retry: (int retryCount, Object error) => null,
+      overrides: <Override>[
+        bookorbitRecentActivityProvider(_instance)
+            .overrideWith((_) async => _page),
+        bookorbitRecentDownloadsProvider(_instance)
+            .overrideWith((_) async => throw Exception('boom')),
+      ],
+    );
+    addTearDown(container.dispose);
+    await _pump(tester, container);
+
+    // The downloads collection shows its own error and retry instead of the
+    // misleading "Nothing downloaded yet", and the requests collection that
+    // loaded fine stays visible beside it.
+    expect(find.text('Could not load'), findsOneWidget);
+    expect(find.text('Retry'), findsOneWidget);
+    expect(find.text('Nothing downloaded yet'), findsNothing);
+    expect(find.text('Chromebook 2'), findsOneWidget);
+    expect(find.text('Recent downloads'), findsOneWidget);
   });
 }

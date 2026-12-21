@@ -36,9 +36,7 @@ String? _coverFor(BookOrbitRequest request, BookOrbitApi? api) {
 /// When the request was filed. The schema stamps every row, but a malformed
 /// one must not take the whole board down.
 DateTime _filedAt(_Entry entry) =>
-    entry.request.createdAt ??
-    entry.request.updatedAt ??
-    DateTime(1970);
+    entry.request.createdAt ?? entry.request.updatedAt ?? DateTime(1970);
 
 /// When a download landed: the completion stamp where the server sends
 /// one, falling back to the grab, the last update, then the filing time.
@@ -90,8 +88,12 @@ class _DashboardBookOrbitWidgetState
   Widget build(BuildContext context) {
     final List<_Entry> entries = <_Entry>[];
     final List<_Entry> landed = <_Entry>[];
-    bool anyLoading = false;
-    bool anyError = false;
+    // Each collection reports its own state: one failing must not mask the
+    // other's content, nor disguise its error as emptiness.
+    bool requestsLoading = false;
+    bool requestsError = false;
+    bool downloadsLoading = false;
+    bool downloadsError = false;
 
     for (final Instance i in widget.instances) {
       // Watching the api keeps the artwork session registered and gives the
@@ -101,10 +103,10 @@ class _DashboardBookOrbitWidgetState
           ref.watch(bookorbitRecentActivityProvider(i));
       final AsyncValue<BookOrbitRequestPage> downloads =
           ref.watch(bookorbitRecentDownloadsProvider(i));
-      anyLoading |= page.isLoading && !page.hasValue;
-      anyLoading |= downloads.isLoading && !downloads.hasValue;
-      anyError |= page.hasError;
-      anyError |= downloads.hasError;
+      requestsLoading |= page.isLoading && !page.hasValue;
+      requestsError |= page.hasError;
+      downloadsLoading |= downloads.isLoading && !downloads.hasValue;
+      downloadsError |= downloads.hasError;
       for (final BookOrbitRequest r
           in page.value?.items ?? const <BookOrbitRequest>[]) {
         entries.add(_Entry(i, r, _coverFor(r, api)));
@@ -120,12 +122,12 @@ class _DashboardBookOrbitWidgetState
     landed.sort((_Entry a, _Entry b) => _landedAt(b).compareTo(_landedAt(a)));
     final bool nothing = entries.isEmpty && landed.isEmpty;
 
-    if (anyLoading) {
+    if (requestsLoading || downloadsLoading) {
       _needsReset = true;
     }
 
     Widget body;
-    if (nothing && anyLoading) {
+    if (nothing && (requestsLoading || downloadsLoading)) {
       body = const Center(
         child: Padding(
           padding: EdgeInsets.all(Insets.sm),
@@ -136,7 +138,7 @@ class _DashboardBookOrbitWidgetState
           ),
         ),
       );
-    } else if (nothing && anyError) {
+    } else if (nothing && (requestsError || downloadsError)) {
       body = DashboardErrorRow(
         onRetry: () {
           for (final Instance i in widget.instances) {
@@ -166,20 +168,38 @@ class _DashboardBookOrbitWidgetState
         children: <Widget>[
           const _SectionLabel(text: 'Recent requests'),
           const SizedBox(height: Insets.sm),
-          _PosterRow(
-            entries: recent.take(15).toList(),
-            controller: _requestsScroll,
-            emptyText: 'No book requests yet',
-            subtitleOf: (_Entry e) => bookorbitStatusLabel(e.request.status),
+          _CollectionState(
+            loading: requestsLoading,
+            error: requestsError,
+            onRetry: () {
+              for (final Instance i in widget.instances) {
+                ref.invalidate(bookorbitRecentActivityProvider(i));
+              }
+            },
+            child: _PosterRow(
+              entries: recent.take(15).toList(),
+              controller: _requestsScroll,
+              emptyText: 'No book requests yet',
+              subtitleOf: (_Entry e) => bookorbitStatusLabel(e.request.status),
+            ),
           ),
           const Divider(height: Insets.lg),
           const _SectionLabel(text: 'Recent downloads'),
           const SizedBox(height: Insets.sm),
-          _PosterRow(
-            entries: landed.take(15).toList(),
-            controller: _downloadsScroll,
-            emptyText: 'Nothing downloaded yet',
-            subtitleOf: (_Entry e) => _relativeTime(_landedAt(e)),
+          _CollectionState(
+            loading: downloadsLoading,
+            error: downloadsError,
+            onRetry: () {
+              for (final Instance i in widget.instances) {
+                ref.invalidate(bookorbitRecentDownloadsProvider(i));
+              }
+            },
+            child: _PosterRow(
+              entries: landed.take(15).toList(),
+              controller: _downloadsScroll,
+              emptyText: 'Nothing downloaded yet',
+              subtitleOf: (_Entry e) => _relativeTime(_landedAt(e)),
+            ),
           ),
         ],
       );
@@ -212,10 +232,43 @@ class _SectionLabel extends StatelessWidget {
     return Text(
       text,
       style: Theme.of(context).textTheme.labelMedium?.copyWith(
-        fontWeight: FontWeight.bold,
-        color: cs.onSurfaceVariant,
-      ),
+            fontWeight: FontWeight.bold,
+            color: cs.onSurfaceVariant,
+          ),
     );
+  }
+}
+
+/// One collection's own loading and error state. A failed collection shows
+/// its retry instead of masquerading as empty, and the sibling collection
+/// that loaded fine stays visible beside it.
+class _CollectionState extends StatelessWidget {
+  const _CollectionState({
+    required this.loading,
+    required this.error,
+    required this.onRetry,
+    required this.child,
+  });
+
+  final bool loading;
+  final bool error;
+  final VoidCallback onRetry;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    if (error) return DashboardErrorRow(onRetry: onRetry);
+    if (loading) {
+      return const Padding(
+        padding: EdgeInsets.all(Insets.sm),
+        child: SizedBox(
+          width: 22,
+          height: 22,
+          child: CircularProgressIndicator(strokeWidth: 2.5),
+        ),
+      );
+    }
+    return child;
   }
 }
 
@@ -255,9 +308,8 @@ class _PosterRow extends StatelessWidget {
           final BookOrbitRequest request = entry.request;
           final (Color color, IconData icon) =
               bookorbitStatusStyle(request.status);
-          final IconData formatIcon = request.isAudiobook
-              ? Icons.headphones
-              : Icons.menu_book;
+          final IconData formatIcon =
+              request.isAudiobook ? Icons.headphones : Icons.menu_book;
           return SizedBox(
             width: 104,
             child: Column(
