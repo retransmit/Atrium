@@ -516,4 +516,61 @@ void main() {
     expect(find.text('Could not load'), findsOneWidget);
     expect(find.text('Retry'), findsOneWidget);
   });
+
+  testWidgets(
+      'a reload of a settled-empty collection shows the spinner '
+      'instead of the idle row', (WidgetTester tester) async {
+    final Completer<BookOrbitRequestPage> gate =
+        Completer<BookOrbitRequestPage>();
+    bool firstAttempt = true;
+    final ProviderContainer container = ProviderContainer(
+      // No retry: the error is the state under test, and riverpod's default
+      // retry timer would outlive the test.
+      retry: (int retryCount, Object error) => null,
+      overrides: <Override>[
+        bookorbitRecentActivityProvider(_instance).overrideWith((_) {
+          if (firstAttempt) {
+            firstAttempt = false;
+            return Future<BookOrbitRequestPage>.value(
+              BookOrbitRequestPage(
+                items: const <BookOrbitRequest>[],
+                total: 0,
+              ),
+            );
+          }
+          return gate.future;
+        }),
+        bookorbitRecentDownloadsProvider(_instance).overrideWith(
+          (_) async => BookOrbitRequestPage(
+            items: const <BookOrbitRequest>[],
+            total: 0,
+          ),
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+    await _pump(tester, container);
+    // Both collections settled empty: the single idle row.
+    expect(find.text('No book requests yet'), findsOneWidget);
+    expect(find.text('Nothing downloaded yet'), findsNothing);
+
+    // A board refresh reloads the requests collection: it has not settled,
+    // so the spinner replaces the idle row instead of the row pretending
+    // the reload finished.
+    container.invalidate(bookorbitRecentActivityProvider(_instance));
+    await tester.pump();
+    await tester.pump();
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    expect(find.text('No book requests yet'), findsNothing);
+    expect(find.text('Nothing downloaded yet'), findsOneWidget);
+
+    gate.complete(BookOrbitRequestPage(
+      items: const <BookOrbitRequest>[],
+      total: 0,
+    ));
+    await tester.pump();
+    await tester.pumpAndSettle();
+    expect(find.text('No book requests yet'), findsOneWidget);
+    expect(find.text('Nothing downloaded yet'), findsNothing);
+  });
 }

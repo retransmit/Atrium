@@ -105,12 +105,19 @@ class _DashboardBookOrbitWidgetState
           ref.watch(bookorbitRecentDownloadsProvider(i));
       // riverpod carries the prior value and the prior error onto a reload
       // state, so loading must count a retry that still holds both (the
-      // spinner replaces the stale error row), and the error flag must
-      // exclude instances that are reloading.
-      requestsLoading |= page.isLoading && (!page.hasValue || page.hasError);
+      // spinner replaces the stale error row), and a reload of a collection
+      // that settled empty must count too - the idle row claims a settled
+      // state the reload has not reached. The error flag excludes
+      // instances that are reloading.
+      requestsLoading |= page.isLoading &&
+          (!page.hasValue ||
+              page.hasError ||
+              (page.value?.items.isEmpty ?? true));
       requestsError |= page.hasError && !page.isLoading;
-      downloadsLoading |=
-          downloads.isLoading && (!downloads.hasValue || downloads.hasError);
+      downloadsLoading |= downloads.isLoading &&
+          (!downloads.hasValue ||
+              downloads.hasError ||
+              (downloads.value?.items.isEmpty ?? true));
       downloadsError |= downloads.hasError && !downloads.isLoading;
       for (final BookOrbitRequest r
           in page.value?.items ?? const <BookOrbitRequest>[]) {
