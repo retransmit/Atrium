@@ -27,6 +27,16 @@ class FakeBookOrbit implements HttpClientAdapter {
   /// Set to make the login endpoint answer 429, as its limiter would.
   bool loginRateLimited = false;
 
+  /// The refresh credential the login endpoint hands out; null means the
+  /// server sent none (as an older instance, or a web-kind login, would).
+  String? refreshToken;
+
+  /// How many refreshes the server has seen.
+  int refreshCount = 0;
+
+  /// Set to make the refresh endpoint refuse, as a revoked credential would.
+  bool refuseRefresh = false;
+
   /// Keys ('METHOD path') that answer 500 whatever their registered body
   /// says: a server outage mid-test, for the failure paths.
   final Set<String> failing = <String>{};
@@ -84,7 +94,30 @@ class FakeBookOrbit implements HttpClientAdapter {
         // No message body: the interceptor then supplies its own wording.
         return _json(401, <String, dynamic>{'statusCode': 401});
       }
-      return _json(200, <String, dynamic>{'accessToken': token});
+      return _json(200, <String, dynamic>{
+        'accessToken': token,
+        if (refreshToken != null) 'refreshToken': refreshToken,
+      });
+    }
+
+    // The refresh route is public and carries its credential in the body,
+    // not the header: a rotated access token must not block it.
+    if (path == 'api/v1/auth/refresh') {
+      refreshCount++;
+      final Object? sent = lastBody[key]?['refreshToken'];
+      if (refuseRefresh || refreshToken == null || sent != refreshToken) {
+        return _json(401, <String, dynamic>{
+          'statusCode': 401,
+          'message': 'Unauthorized',
+        });
+      }
+      // The credential rotates, and so does the access token.
+      token = 'jwt-re...ount';
+      refreshToken = '***';
+      return _json(200, <String, dynamic>{
+        'accessToken': token,
+        'refreshToken': refreshToken,
+      });
     }
 
     // Every other route wants the current token.

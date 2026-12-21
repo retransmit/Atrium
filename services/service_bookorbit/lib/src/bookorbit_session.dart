@@ -40,7 +40,7 @@ class BookOrbitSignIn {
         ) =>
           BookOrbitSignIn(username: username, password: password),
         InstanceAuthApiKey(:final String apiKey)
-          when apiKey.trim().isNotEmpty =>
+            when apiKey.trim().isNotEmpty =>
           BookOrbitSignIn.withApiKey(apiKey.trim()),
         InstanceAuthApiKey() || InstanceAuthPlex() => null,
       };
@@ -108,10 +108,13 @@ void attachBookOrbitSession(
 /// Keeps a BookOrbit session alive for a signed-in instance.
 ///
 /// BookOrbit answers 401 to a request whose JWT expired or was evicted (a
-/// concurrent login replaces the previous session), so the interceptor signs
-/// in again and sends the request once more. A sign-in the server refuses is
-/// remembered for the life of this client: logins are rate-limited, and a
-/// polling screen retrying a wrong password would only dig the hole deeper.
+/// concurrent login replaces the previous session). The interceptor first
+/// renews the session with the refresh credential a native sign-in handed
+/// back, and signs in again only when that is impossible or refused: a
+/// fresh login evicts the account's other sessions and spends the login
+/// limiter. A sign-in the server refuses is remembered for the life of this
+/// client: logins are rate-limited, and a polling screen retrying a wrong
+/// password would only dig the hole deeper.
 ///
 /// An API-key sign-in bypasses all of it: the key rides every request as
 /// the Bearer header, and a refusal is passed through - there is no
@@ -148,6 +151,13 @@ class BookOrbitSessionInterceptor extends Interceptor {
   Future<void>? _signingIn;
   String? _jwt;
 
+  /// The refresh credential the last native sign-in handed back, null when
+  /// the server did not send one.
+  String? _refreshToken;
+
+  /// One refresh shared between every request waiting on it.
+  Future<bool>? _refreshing;
+
   /// The answer to credentials BookOrbit refused, given from then on without
   /// asking again.
   DioException? _refused;
@@ -173,17 +183,23 @@ class BookOrbitSessionInterceptor extends Interceptor {
       // than spend another doomed attempt on it.
       return Future<void>.error(held);
     }
-    return _signingIn ??=
-        _postSignIn().whenComplete(() => _signingIn = null);
+    return _signingIn ??= _postSignIn().whenComplete(() => _signingIn = null);
   }
 
   Future<void> _postSignIn() async {
     try {
       final Response<dynamic> response = await _dio.post<dynamic>(
         'api/v1/auth/login',
-        data: <String, String>{
+        data: <String, dynamic>{
           'username': signIn.username,
           'password': signIn.password,
+          // The native client kind is what tells BookOrbit this is an app:
+          // the answer carries the refresh credential in its body (a web
+          // client gets it only as a cookie, which Dio would never keep),
+          // and the session is recorded as native so a later refresh of it
+          // matches.
+          'clientKind': 'native',
+          'deviceLabel': 'Atrium',
         },
         options: Options(
           extra: <String, dynamic>{
@@ -196,8 +212,7 @@ class BookOrbitSessionInterceptor extends Interceptor {
         ),
       );
       final Object? data = response.data;
-      final String jwt =
-          data is Map ? _text(data['accessToken']) : '';
+      final String jwt = data is Map ? _text(data['accessToken']) : '';
       if (jwt.isEmpty) {
         throw DioException(
           requestOptions: response.requestOptions,
@@ -212,6 +227,11 @@ class BookOrbitSessionInterceptor extends Interceptor {
         );
       }
       _jwt = jwt;
+      // A native sign-in answers with the refresh credential beside the
+      // token; keep it so an expired token can renew the session instead
+      // of burning another login.
+      final Object? refresh = data is Map ? data['refreshToken'] : null;
+      _refreshToken = refresh is String && refresh.isNotEmpty ? refresh : null;
       _generation++;
       // Artwork is fetched outside Dio, and BookOrbit's covers refuse
       // query-parameter auth, so the image requests need the same Bearer
@@ -240,6 +260,59 @@ class BookOrbitSessionInterceptor extends Interceptor {
       throw _signInFailure(e);
     }
   }
+
+  /// Renews the session with the refresh credential, without a new login.
+  ///
+  /// A full sign-in evicts the account's other sessions and spends the
+  /// login limiter; a refresh renews the same session and answers with the
+  /// next credential pair. Returns false when there is nothing to refresh
+  /// with or the server refuses it - the caller then falls back to signing
+  /// in again.
+  Future<bool> _refresh() async {
+    final String? token = _refreshToken;
+    if (token == null || token.isEmpty) {
+      return false;
+    }
+    try {
+      final Response<dynamic> response = await _dio.post<dynamic>(
+        'api/v1/auth/refresh',
+        data: <String, dynamic>{'refreshToken': token},
+        options: Options(
+          extra: <String, dynamic>{
+            _ownRequest: true,
+            // A refused refresh must not hold the limiter for sign-ins:
+            // the fallback sign-in below is the one that counts.
+            RateLimitInterceptor.skipKey: true,
+          },
+        ),
+      );
+      final Object? data = response.data;
+      final String jwt = data is Map ? _text(data['accessToken']) : '';
+      if (jwt.isEmpty) {
+        return false;
+      }
+      _jwt = jwt;
+      // Refresh rotates the credential: keep whatever the answer carries.
+      final Object? next = data is Map ? data['refreshToken'] : null;
+      if (next is String && next.isNotEmpty) {
+        _refreshToken = next;
+      }
+      _generation++;
+      if (publishArtwork) {
+        ArtworkHeaders.setSession(
+          _dio.options.baseUrl,
+          <String, String>{'Authorization': '***'},
+        );
+      }
+      return true;
+    } on DioException {
+      return false;
+    }
+  }
+
+  /// [_refresh] shared between every request that hits an expired token.
+  Future<bool> _refreshShared() =>
+      _refreshing ??= _refresh().whenComplete(() => _refreshing = null);
 
   /// Rewrites a rate-limited sign-in as the hold it is.
   DioException _rateLimitFailure(DioException e) {
@@ -308,8 +381,7 @@ class BookOrbitSessionInterceptor extends Interceptor {
         return message;
       }
       if (message is List) {
-        final String joined =
-            message.whereType<String>().join(', ').trim();
+        final String joined = message.whereType<String>().join(', ').trim();
         if (joined.isNotEmpty) {
           return joined;
         }
@@ -382,9 +454,13 @@ class BookOrbitSessionInterceptor extends Interceptor {
         handler.resolve(await _dio.fetch<dynamic>(options));
         return;
       }
-      // The current token was refused: it expired or was evicted by a
-      // concurrent login. Sign in again and send once more.
-      await _signIn();
+      // The current token was refused. Prefer renewing it: a refresh keeps
+      // the same session, while a fresh sign-in evicts the account's other
+      // sessions and spends the login limiter. Fall back to signing in
+      // only when there is no refresh credential or it is refused too.
+      if (!await _refreshShared()) {
+        await _signIn();
+      }
       options.extra[_retried] = true;
       options.headers['Authorization'] = 'Bearer $_jwt';
       handler.resolve(await _dio.fetch<dynamic>(options));

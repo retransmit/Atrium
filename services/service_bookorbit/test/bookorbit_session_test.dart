@@ -24,8 +24,7 @@ void main() {
       'username': 'demo',
     });
 
-    final Response<dynamic> response =
-        await dio.get<dynamic>('api/v1/auth/me');
+    final Response<dynamic> response = await dio.get<dynamic>('api/v1/auth/me');
 
     expect(response.statusCode, 200);
     expect(fake.loginCount, 1);
@@ -35,8 +34,7 @@ void main() {
     ]);
   });
 
-  test('a stale token draws one re-login and the request succeeds',
-      () async {
+  test('a stale token draws one re-login and the request succeeds', () async {
     fake.on('GET', 'api/v1/auth/me', <String, dynamic>{
       'id': 1,
       'username': 'demo',
@@ -47,8 +45,7 @@ void main() {
     expect(fake.loginCount, 1);
     fake.token = 'rotated-token';
 
-    final Response<dynamic> response =
-        await dio.get<dynamic>('api/v1/auth/me');
+    final Response<dynamic> response = await dio.get<dynamic>('api/v1/auth/me');
 
     expect(response.statusCode, 200);
     // One extra sign-in; the refused request went out twice in this call
@@ -142,8 +139,7 @@ void main() {
     expect(keyFake.calls, <String>['GET api/v1/auth/me']);
   });
 
-  test('a rate-limited sign-in holds the next attempt for a minute',
-      () async {
+  test('a rate-limited sign-in holds the next attempt for a minute', () async {
     final FakeBookOrbit limited = FakeBookOrbit(loginRateLimited: true);
     final Dio plain = fakeBookOrbitDio(limited);
     addTearDown(() => plain.close(force: true));
@@ -186,17 +182,21 @@ void main() {
       bookorbitErrorReason(errorWith(<String, String>{'message': 'Nope'}, 400)),
       'Nope',
     );
+    final Map<String, dynamic> multiMessage = <String, dynamic>{
+      'message': <String>['a', 'b'],
+    };
     expect(
-      bookorbitErrorReason(
-        errorWith(<String, dynamic>{'message': <String>['a', 'b']}, 400),
-      ),
+      bookorbitErrorReason(errorWith(multiMessage, 400)),
       'a, b',
     );
     expect(
       bookorbitErrorReason(errorWith(null, 429)),
       contains('rate-limiting'),
     );
-    expect(bookorbitErrorReason(errorWith(null, 418)), 'BookOrbit answered 418.');
+    expect(
+      bookorbitErrorReason(errorWith(null, 418)),
+      'BookOrbit answered 418.',
+    );
     expect(bookorbitErrorReason('plain failure'), 'plain failure');
   });
 
@@ -229,8 +229,7 @@ void main() {
     );
   });
 
-  test('an API key test client keeps its key off the artwork lookup',
-      () async {
+  test('an API key test client keeps its key off the artwork lookup', () async {
     ArtworkHeaders.reset();
     ArtworkHeaders.update(
       instances: const <Instance>[bookorbitTestInstance],
@@ -263,8 +262,7 @@ void main() {
     );
   });
 
-  test('a password test client keeps its JWT off the artwork lookup',
-      () async {
+  test('a password test client keeps its JWT off the artwork lookup', () async {
     ArtworkHeaders.reset();
     ArtworkHeaders.update(
       instances: const <Instance>[bookorbitTestInstance],
@@ -318,5 +316,64 @@ void main() {
         ArtworkHeaders.forUrl('http://bookorbit.test/cover/x.jpg');
     expect(headers, isNotNull);
     expect(headers?['Authorization'], startsWith('Bearer '));
+  });
+
+  test('the sign-in rides the native client kind and keeps the credential',
+      () async {
+    fake.refreshToken = '***';
+    fake.on('GET', 'api/v1/auth/me', <String, dynamic>{
+      'id': 1,
+      'username': 'demo',
+    });
+
+    await dio.get<dynamic>('api/v1/auth/me');
+
+    final Map<String, dynamic>? body = fake.lastBody['POST api/v1/auth/login'];
+    expect(body, isNotNull);
+    expect(body!['clientKind'], 'native');
+    expect(body['deviceLabel'], 'Atrium');
+  });
+
+  test('an expired token refreshes instead of signing in again', () async {
+    fake.refreshToken = '***';
+    fake.on('GET', 'api/v1/auth/me', <String, dynamic>{
+      'id': 1,
+      'username': 'demo',
+    });
+
+    // Sign in once, then the server rotates the access token out from
+    // under the client, as expiry or eviction would.
+    await dio.get<dynamic>('api/v1/auth/me');
+    expect(fake.loginCount, 1);
+    fake.token = 'rotated-token';
+
+    final Response<dynamic> response = await dio.get<dynamic>('api/v1/auth/me');
+
+    expect(response.statusCode, 200);
+    // The credential renewed the session: no second login evicted the
+    // account's sessions or spent the limiter.
+    expect(fake.loginCount, 1);
+    expect(fake.refreshCount, 1);
+  });
+
+  test('a refused refresh falls back to a full sign-in', () async {
+    fake.refreshToken = '***';
+    fake.refuseRefresh = true;
+    fake.on('GET', 'api/v1/auth/me', <String, dynamic>{
+      'id': 1,
+      'username': 'demo',
+    });
+
+    await dio.get<dynamic>('api/v1/auth/me');
+    expect(fake.loginCount, 1);
+    fake.token = 'rotated-token';
+
+    final Response<dynamic> response = await dio.get<dynamic>('api/v1/auth/me');
+
+    expect(response.statusCode, 200);
+    // The refresh was tried and refused; the client fell back to signing
+    // in, and the request went out under the new session.
+    expect(fake.refreshCount, 1);
+    expect(fake.loginCount, 2);
   });
 }
