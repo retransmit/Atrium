@@ -77,7 +77,10 @@ void main() {
       'mineTotal': 0,
       'allTotal': 1,
     });
-    fake.on('POST', 'api/v1/book-requests', requestJson(id: 999));
+    fake.on('POST', 'api/v1/book-requests', <String, dynamic>{
+      'request': requestJson(id: 999),
+      'subscribed': false,
+    });
 
     await pumpTab(tester, fake);
 
@@ -121,7 +124,10 @@ void main() {
       'mineTotal': 0,
       'allTotal': 1,
     });
-    fake.on('POST', 'api/v1/book-requests', requestJson(id: 998));
+    fake.on('POST', 'api/v1/book-requests', <String, dynamic>{
+      'request': requestJson(id: 998),
+      'subscribed': false,
+    });
 
     await pumpTab(tester, fake);
 
@@ -162,7 +168,10 @@ void main() {
       'mineTotal': 0,
       'allTotal': 1,
     });
-    fake.on('POST', 'api/v1/book-requests', requestJson(id: 997));
+    fake.on('POST', 'api/v1/book-requests', <String, dynamic>{
+      'request': requestJson(id: 997),
+      'subscribed': false,
+    });
 
     await pumpTab(tester, fake);
 
@@ -179,5 +188,72 @@ void main() {
         fake.lastBody['POST api/v1/book-requests'];
     expect(body, isNotNull);
     expect(body!.containsKey('targetLibraryId'), isFalse);
+  });
+
+  testWidgets('a pair filing reads the server\'s nested envelope',
+      (WidgetTester tester) async {
+    final FakeBookOrbit fake = FakeBookOrbit();
+    fake.on('GET', 'api/v1/auth/me', <String, dynamic>{
+      'id': 1,
+      'username': 'demo',
+      'isSuperuser': true,
+      'permissions': <String>['book_request_access'],
+    });
+    fake.on('GET', 'api/v1/libraries', librariesJson());
+    fake.on(
+        'GET', 'api/v1/book-requests/default-destinations', <String, dynamic>{
+      'ebook': <String, dynamic>{'libraryId': 6},
+    });
+    fake.on('GET', 'api/v1/book-requests', requestsJson());
+    fake.on('GET', 'api/v1/book-requests/summary', <String, dynamic>{
+      'pending': 1,
+      'allTotal': 1,
+    });
+    // The server nests each filed half - {ebook: {request, subscribed},
+    // audiobook: {...}} - not a list of records. A flat list answer was
+    // how a real pair filing read as "not a BookOrbit record" once.
+    fake.on('POST', 'api/v1/book-requests/pairs', <String, dynamic>{
+      'ebook': <String, dynamic>{
+        'request': requestJson(id: 901),
+        'subscribed': false,
+      },
+      'audiobook': <String, dynamic>{
+        'request': requestJson(id: 902, mediaKind: 'audiobook'),
+        'subscribed': false,
+      },
+    });
+
+    await pumpTab(tester, fake);
+
+    await tester.tap(find.byType(FloatingActionButton));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Both'));
+    await tester.pumpAndSettle();
+    expect(
+      find.textContaining('Files one ebook and one audiobook'),
+      findsOneWidget,
+    );
+
+    await tester.enterText(find.byType(TextFormField).first, 'Dune');
+    // The pair helper text makes the form taller than the test viewport's
+    // capped sheet; scroll the button into view the way a user would.
+    await tester.ensureVisible(find.text('Request'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Request'));
+    await tester.pumpAndSettle();
+
+    final Map<String, dynamic>? body =
+        fake.lastBody['POST api/v1/book-requests/pairs'];
+    expect(body, isNotNull);
+    expect(body!['title'], 'Dune');
+    final Map<String, dynamic> ebook = body['ebook']! as Map<String, dynamic>;
+    final Map<String, dynamic> audio =
+        body['audiobook']! as Map<String, dynamic>;
+    expect(ebook['targetLibraryId'], 6);
+    expect(audio['targetLibraryId'], 6);
+    // The nested envelope parsed: the sheet popped in success, so its
+    // Request button is gone with the sheet.
+    expect(find.text('Request'), findsNothing);
   });
 }

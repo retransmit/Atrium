@@ -287,10 +287,15 @@ class BookOrbitApi {
       },
     );
     final Object? data = response.data;
-    if (data is! Map || data['id'] == null) {
+    // The server answers `{request, subscribed}` - the filed record is
+    // nested one level down. A flat record is tolerated too, so a shape
+    // change on either side cannot strand the sheet that filed it.
+    final Object? record =
+        data is Map && data['request'] is Map ? data['request'] : data;
+    if (record is! Map || record['id'] == null) {
       throw _unexpectedAnswer(response);
     }
-    return BookOrbitRequest.fromJson(_map(data));
+    return BookOrbitRequest.fromJson(_map(record));
   }
 
   /// Files one work as both media kinds at once, through the server's pair
@@ -345,24 +350,35 @@ class BookOrbitApi {
     return created;
   }
 
-  /// The pair endpoint answers with one request per medium. The exact
-  /// envelope (bare list, `{items}`, `{requests}`) is tolerated so a
-  /// server shape change cannot crash the sheet that filed the pair.
+  /// The pair endpoint answers with one request per medium: the server
+  /// nests each half as `{ebook: {request, subscribed}, audiobook: {...}}`.
+  /// Bare lists and `{items}`/`{requests}` envelopes are tolerated too, so
+  /// a server shape change cannot crash the sheet that filed the pair.
   static List<BookOrbitRequest> _parsePairResponse(Object? data) {
-    Object? rows = data;
-    if (rows is Map) {
-      rows = rows['items'] ?? rows['requests'] ?? rows['results'];
-    }
-    if (rows is List) {
-      return <BookOrbitRequest>[
-        for (final Object? row in rows)
-          if (row is Map) BookOrbitRequest.fromJson(_map(row)),
-      ];
-    }
+    final List<Object?> rows = <Object?>[];
     if (data is Map) {
-      return <BookOrbitRequest>[BookOrbitRequest.fromJson(_map(data))];
+      for (final Object? half in <Object?>[data['ebook'], data['audiobook']]) {
+        if (half is Map) {
+          rows.add(half['request'] is Map ? half['request'] : half);
+        }
+      }
+      if (rows.isEmpty) {
+        final Object? listed =
+            data['items'] ?? data['requests'] ?? data['results'];
+        if (listed is List) {
+          rows.addAll(listed);
+        }
+      }
+      if (rows.isEmpty && data['id'] != null) {
+        rows.add(data);
+      }
+    } else if (data is List) {
+      rows.addAll(data);
     }
-    return const <BookOrbitRequest>[];
+    return <BookOrbitRequest>[
+      for (final Object? row in rows)
+        if (row is Map) BookOrbitRequest.fromJson(_map(row)),
+    ];
   }
 
   /// Cancels a request that has not finished yet.
