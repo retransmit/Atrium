@@ -145,19 +145,23 @@ class DashboardBoard extends ConsumerWidget {
 
   static List<Instance> _byKind(List<Instance> instances, ServiceKind kind) {
     final Set<String> seenIds = <String>{};
-    // Two instances at one endpoint are the same server only when they carry
-    // the same credentials: distinct accounts on one BookOrbit server see
-    // distinct queues, so the endpoint alone must not collapse them.
-    final Set<(String, InstanceAuth)> seenEndpoints =
-        <(String, InstanceAuth)>{};
+    // Two instances at one endpoint are the same server for every kind whose
+    // widget shows server-wide content - NZBGet's control and restricted
+    // users read the same queue, so collapsing those on the endpoint is
+    // right. BookOrbit is the exception: its request queue is viewer-scoped,
+    // so distinct accounts on one server see distinct rows and must not
+    // collapse. Only BookOrbit dedupes by credentials.
+    final Set<(String, InstanceAuth?)> seenEndpoints =
+        <(String, InstanceAuth?)>{};
     final List<Instance> out = <Instance>[];
     for (final Instance i in instances) {
       if (i.kind != kind) continue;
       if (!seenIds.add(i.id)) continue;
       final String endpoint =
           i.localUrl.isNotEmpty ? i.localUrl : i.externalUrl;
-      if (endpoint.isNotEmpty &&
-          !seenEndpoints.add((endpoint, i.auth))) {
+      final InstanceAuth? accountKey =
+          kind == ServiceKind.bookorbit ? i.auth : null;
+      if (endpoint.isNotEmpty && !seenEndpoints.add((endpoint, accountKey))) {
         continue;
       }
       out.add(i);
@@ -332,6 +336,7 @@ class DashboardBoard extends ConsumerWidget {
           ref.invalidate(technitiumSettingsProvider(i));
         case ServiceKind.bookorbit:
           ref.invalidate(bookorbitRecentActivityProvider(i));
+          ref.invalidate(bookorbitRecentDownloadsProvider(i));
         default:
           break;
       }
@@ -406,16 +411,15 @@ class _EditBoard extends ConsumerWidget {
                               ? 'Show widget'
                               : 'Needs something that can fill it',
                           icon: const Icon(Icons.add_circle_outline),
-                          onPressed:
-                              DashboardBoard._configured(
+                          onPressed: DashboardBoard._configured(
                             c.kind,
                             instances,
                             wolDeviceCount: wolCount,
                           )
-                                  ? () => ref
-                                      .read(dashboardLayoutProvider.notifier)
-                                      .setEnabled(c.kind, true)
-                                  : null,
+                              ? () => ref
+                                  .read(dashboardLayoutProvider.notifier)
+                                  .setEnabled(c.kind, true)
+                              : null,
                         ),
                       ),
                     ),
