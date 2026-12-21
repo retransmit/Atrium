@@ -5,7 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../bookorbit_api.dart';
 import '../bookorbit_providers.dart';
-import 'bookorbit_book_screen.dart';
+import '../widgets/bookorbit_book_actions.dart';
 
 /// SearchDelegate for BookOrbit, matching the other service search
 /// experiences: results and suggestions are the same list, fed by the
@@ -145,12 +145,13 @@ class _BookOrbitSearchResults extends ConsumerWidget {
                 overflow: TextOverflow.ellipsis,
                 style: theme.textTheme.bodySmall,
               ),
-              onTap: () {
-                pushScreen<void>(
-                  context,
-                  BookOrbitBookScreen(instance: instance, bookId: book.id),
-                );
-              },
+              onTap: () => showBookOrbitHandoffs(
+                context,
+                ref: ref,
+                instance: instance,
+                bookId: book.id,
+                title: book.title,
+              ),
             );
           },
         );

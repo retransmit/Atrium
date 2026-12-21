@@ -72,38 +72,6 @@ final bookorbitBooksProvider = FutureProvider.autoDispose
   );
 });
 
-/// One book's full record.
-final bookorbitBookProvider =
-    FutureProvider.autoDispose.family<BookOrbitBookDetail, (Instance, int)>((
-  Ref ref,
-  (Instance, int) args,
-) async {
-  final BookOrbitApi api = await ref.watch(bookorbitApiProvider(args.$1).future);
-  return api.book(args.$2);
-});
-
-/// Per-file reading progress for one book.
-final bookorbitBookProgressProvider =
-    FutureProvider.autoDispose
-        .family<List<BookOrbitFileProgress>, (Instance, int)>((
-  Ref ref,
-  (Instance, int) args,
-) async {
-  final BookOrbitApi api = await ref.watch(bookorbitApiProvider(args.$1).future);
-  return api.bookProgress(args.$2);
-});
-
-/// Reading sessions for one book.
-final bookorbitSessionsProvider =
-    FutureProvider.autoDispose
-        .family<BookOrbitSessions, (Instance, int)>((
-  Ref ref,
-  (Instance, int) args,
-) async {
-  final BookOrbitApi api = await ref.watch(bookorbitApiProvider(args.$1).future);
-  return api.sessions(args.$2);
-});
-
 /// Arguments for [bookorbitSearchProvider].
 typedef BookOrbitSearchArgs = ({Instance instance, String query});
 

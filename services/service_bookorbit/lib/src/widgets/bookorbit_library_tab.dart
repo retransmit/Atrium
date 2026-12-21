@@ -5,8 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../bookorbit_api.dart';
 import '../bookorbit_providers.dart';
-import '../bookorbit_web.dart';
-import '../screens/bookorbit_book_screen.dart';
+import '../widgets/bookorbit_book_actions.dart';
 
 /// The library tab: a library filter over a paginated book grid.
 class BookOrbitLibraryTab extends ConsumerStatefulWidget {
@@ -77,74 +76,6 @@ class _BookOrbitLibraryTabState extends ConsumerState<BookOrbitLibraryTab> {
         : IndicatorResult.noMore;
   }
 
-  /// Long-press on a book: its details in Atrium, the BookOrbit app
-  /// itself, or the web UI's book page in the external browser.
-  Future<void> _showBookActions(BookOrbitBookSummary book) async {
-    final String? choice = await showModalBottomSheet<String>(
-      context: context,
-      builder: (BuildContext sheetContext) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: <Widget>[
-            Padding(
-              padding: const EdgeInsets.fromLTRB(
-                Insets.lg,
-                Insets.md,
-                Insets.lg,
-                Insets.sm,
-              ),
-              child: Text(
-                book.title,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: Theme.of(sheetContext).textTheme.titleSmall,
-              ),
-            ),
-            ListTile(
-              leading: const Icon(Icons.phone_android_outlined),
-              title: const Text('Book details in Atrium'),
-              onTap: () => Navigator.of(sheetContext).pop('atrium'),
-            ),
-            ListTile(
-              leading: const Icon(Icons.menu_book),
-              title: const Text('Open in BookOrbit app'),
-              onTap: () => Navigator.of(sheetContext).pop('app'),
-            ),
-            ListTile(
-              leading: const Icon(Icons.open_in_new),
-              title: const Text('Open in browser'),
-              onTap: () => Navigator.of(sheetContext).pop('web'),
-            ),
-          ],
-        ),
-      ),
-    );
-    if (choice == null || !mounted) return;
-    if (choice == 'atrium') {
-      await pushScreen<void>(
-        context,
-        BookOrbitBookScreen(instance: widget.instance, bookId: book.id),
-      );
-      return;
-    }
-    try {
-      final BookOrbitApi api =
-          await ref.read(bookorbitApiProvider(widget.instance).future);
-      if (!mounted) return;
-      final String webUrl = api.webBookUrl(book.id);
-      if (choice == 'app') {
-        await openBookOrbitApp(context, fallbackWebUrl: webUrl);
-      } else {
-        await openBookOrbitWeb(context, webUrl);
-      }
-    } on Object catch (error) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(bookorbitErrorReason(error))),
-      );
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final AsyncValue<List<BookOrbitLibrary>> libraries =
@@ -212,11 +143,21 @@ class _BookOrbitLibraryTabState extends ConsumerState<BookOrbitLibraryTab> {
                       book.id,
                       coverVersion: book.coverVersion,
                     ),
-              onTap: (BookOrbitBookSummary book) => pushScreen<void>(
+              onTap: (BookOrbitBookSummary book) => showBookOrbitHandoffs(
                 context,
-                BookOrbitBookScreen(instance: widget.instance, bookId: book.id),
+                ref: ref,
+                instance: widget.instance,
+                bookId: book.id,
+                title: book.title,
               ),
-              onLongPress: _showBookActions,
+              onLongPress: (BookOrbitBookSummary book) =>
+                  showBookOrbitHandoffs(
+                    context,
+                    ref: ref,
+                    instance: widget.instance,
+                    bookId: book.id,
+                    title: book.title,
+                  ),
             ),
           ),
         ),

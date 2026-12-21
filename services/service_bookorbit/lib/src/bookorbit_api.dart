@@ -161,13 +161,6 @@ class BookOrbitApi {
     return BookOrbitBookPage.fromJson(_map(response.data));
   }
 
-  /// The full record for one book, including its file list.
-  Future<BookOrbitBookDetail> book(int bookId) async {
-    final Response<dynamic> response =
-        await _dio.get<dynamic>('api/v1/books/$bookId');
-    return BookOrbitBookDetail.fromJson(_map(response.data));
-  }
-
   /// Free-text search. Returns book summaries; the search endpoint does not
   /// send `seriesIndex`, and caps results around ten.
   Future<List<BookOrbitBookSummary>> search(String query) async {
@@ -185,58 +178,6 @@ class BookOrbitApi {
       }
     }
     return result;
-  }
-
-  // -------------------------------------------------------------- progress
-
-  /// Per-file reading progress for one book.
-  Future<List<BookOrbitFileProgress>> bookProgress(int bookId) async {
-    final Response<dynamic> response =
-        await _dio.get<dynamic>('api/v1/books/$bookId/progress');
-    final Object? data = response.data;
-    final List<BookOrbitFileProgress> result = <BookOrbitFileProgress>[];
-    if (data is List) {
-      for (final Object? entry in data) {
-        if (entry is Map) {
-          result.add(BookOrbitFileProgress.fromJson(_map(entry)));
-        }
-      }
-    }
-    return result;
-  }
-
-  /// Writes file-level reading progress. [percentage] is required (0-100);
-  /// the rest is optional and only sent when provided.
-  Future<void> setFileProgress(
-    int fileId, {
-    required double percentage,
-    int? pageNumber,
-    int? positionSeconds,
-  }) async {
-    await _dio.post<dynamic>(
-      'api/v1/books/files/$fileId/progress',
-      data: <String, dynamic>{
-        'percentage': percentage,
-        if (pageNumber != null) 'pageNumber': pageNumber,
-        if (positionSeconds != null) 'positionSeconds': positionSeconds,
-      },
-    );
-  }
-
-  /// Reading sessions for one book, newest first, with aggregate stats.
-  Future<BookOrbitSessions> sessions(
-    int bookId, {
-    int page = 1,
-    int pageSize = maxPageSize,
-  }) async {
-    final Response<dynamic> response = await _dio.get<dynamic>(
-      'api/v1/books/$bookId/sessions',
-      queryParameters: <String, dynamic>{
-        'page': page,
-        'pageSize': pageSize.clamp(1, maxPageSize),
-      },
-    );
-    return BookOrbitSessions.fromJson(_map(response.data));
   }
 
   /// The signed-in user's reading history, newest first.

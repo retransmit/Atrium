@@ -5,7 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../bookorbit_api.dart';
 import '../bookorbit_providers.dart';
-import '../screens/bookorbit_book_screen.dart';
+import '../widgets/bookorbit_book_actions.dart';
 
 /// The reading tab: what the signed-in user has read, newest first.
 class BookOrbitHistoryTab extends ConsumerStatefulWidget {
@@ -91,12 +91,12 @@ class _BookOrbitHistoryTabState extends ConsumerState<BookOrbitHistoryTab> {
             theme: theme,
             onTap: item.bookId == null
                 ? null
-                : () => pushScreen<void>(
+                : () => showBookOrbitHandoffs(
                       context,
-                      BookOrbitBookScreen(
-                        instance: widget.instance,
-                        bookId: item.bookId!,
-                      ),
+                      ref: ref,
+                      instance: widget.instance,
+                      bookId: item.bookId!,
+                      title: item.title,
                     ),
           );
         },

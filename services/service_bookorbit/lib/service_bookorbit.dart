@@ -8,5 +8,4 @@ export 'src/bookorbit_home.dart';
 export 'src/bookorbit_providers.dart';
 export 'src/bookorbit_session.dart';
 export 'src/models/bookorbit_models.dart';
-export 'src/screens/bookorbit_book_screen.dart';
 export 'src/screens/bookorbit_search_screen.dart';
