@@ -229,7 +229,7 @@ void main() {
     // The downloads collection shows its own error and retry instead of the
     // misleading "Nothing downloaded yet", and the requests collection that
     // loaded fine stays visible beside it.
-    expect(find.text('Could not load'), findsOneWidget);
+    expect(find.text('Exception: boom'), findsOneWidget);
     expect(find.text('Retry'), findsOneWidget);
     expect(find.text('Nothing downloaded yet'), findsNothing);
     expect(find.text('Chromebook 2'), findsOneWidget);
@@ -263,7 +263,7 @@ void main() {
     // collection shows its error and retry. One global error must not stand
     // in for both, and the empty collection must not masquerade as failed.
     expect(find.text('No book requests yet'), findsOneWidget);
-    expect(find.text('Could not load'), findsOneWidget);
+    expect(find.text('Exception: boom'), findsOneWidget);
     expect(find.text('Retry'), findsOneWidget);
     expect(find.text('Nothing downloaded yet'), findsNothing);
     expect(find.text('Recent requests'), findsOneWidget);
@@ -293,7 +293,7 @@ void main() {
     // The spinner and the failure render side by side instead of one global
     // spinner hiding the error until the sibling settles.
     expect(find.byType(CircularProgressIndicator), findsOneWidget);
-    expect(find.text('Could not load'), findsOneWidget);
+    expect(find.text('Exception: boom'), findsOneWidget);
     expect(find.text('Retry'), findsOneWidget);
   });
 
@@ -354,7 +354,7 @@ void main() {
     // Pathfinder Box is an activity row AND the download: it shows under
     // both collections, exactly as the first test pins.
     expect(find.text('Pathfinder Box'), findsNWidgets(2));
-    expect(find.text('Could not load'), findsNWidgets(2));
+    expect(find.text('Exception: boom'), findsNWidgets(2));
     expect(find.text('Retry'), findsNWidgets(2));
   });
 
@@ -385,7 +385,7 @@ void main() {
     );
     addTearDown(container.dispose);
     await _pump(tester, container);
-    expect(find.text('Could not load'), findsOneWidget);
+    expect(find.text('Exception: boom'), findsOneWidget);
 
     // Tap Retry: the reload hangs behind the gate, so the collection shows
     // its spinner even while riverpod still carries the prior error.
@@ -398,7 +398,7 @@ void main() {
     gate.completeError(Exception('still down'));
     await tester.pump();
     await tester.pump();
-    expect(find.text('Could not load'), findsOneWidget);
+    expect(find.text('Exception: still down'), findsOneWidget);
   });
 
   testWidgets(
@@ -438,7 +438,7 @@ void main() {
     gates[0].completeError(Exception('down'));
     await tester.pump();
     await tester.pumpAndSettle();
-    expect(find.text('Could not load'), findsOneWidget);
+    expect(find.text('Exception: down'), findsOneWidget);
 
     // Tapping Retry starts the reload: riverpod carries the prior value
     // and the prior error onto the reload state, so the loading flag has
@@ -454,7 +454,7 @@ void main() {
     gates[1].completeError(Exception('still down'));
     await tester.pump();
     await tester.pumpAndSettle();
-    expect(find.text('Could not load'), findsOneWidget);
+    expect(find.text('Exception: still down'), findsOneWidget);
   });
 
   testWidgets(
@@ -513,7 +513,7 @@ void main() {
     // to instance B's settled failure: both render together instead of
     // the loading sibling masking the failure until it settles.
     expect(find.byType(CircularProgressIndicator), findsOneWidget);
-    expect(find.text('Could not load'), findsOneWidget);
+    expect(find.text('Exception: boom'), findsOneWidget);
     expect(find.text('Retry'), findsOneWidget);
   });
 

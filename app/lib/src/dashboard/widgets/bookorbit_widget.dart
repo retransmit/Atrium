@@ -94,6 +94,10 @@ class _DashboardBookOrbitWidgetState
     bool requestsError = false;
     bool downloadsLoading = false;
     bool downloadsError = false;
+    // The first refusal each collection saw, for the error row's message:
+    // a 403 names the missing permission, and the card should say so.
+    Object? requestsErrorReason;
+    Object? downloadsErrorReason;
 
     for (final Instance i in widget.instances) {
       // Watching the api keeps the artwork session registered and gives the
@@ -113,12 +117,18 @@ class _DashboardBookOrbitWidgetState
           (!page.hasValue ||
               page.hasError ||
               (page.value?.items.isEmpty ?? true));
-      requestsError |= page.hasError && !page.isLoading;
+      if (page.hasError && !page.isLoading) {
+        requestsError = true;
+        requestsErrorReason ??= page.error;
+      }
       downloadsLoading |= downloads.isLoading &&
           (!downloads.hasValue ||
               downloads.hasError ||
               (downloads.value?.items.isEmpty ?? true));
-      downloadsError |= downloads.hasError && !downloads.isLoading;
+      if (downloads.hasError && !downloads.isLoading) {
+        downloadsError = true;
+        downloadsErrorReason ??= downloads.error;
+      }
       for (final BookOrbitRequest r
           in page.value?.items ?? const <BookOrbitRequest>[]) {
         entries.add(_Entry(i, r, _coverFor(r, api)));
@@ -174,6 +184,9 @@ class _DashboardBookOrbitWidgetState
           _CollectionState(
             loading: requestsLoading,
             error: requestsError,
+            errorMessage: requestsErrorReason == null
+                ? null
+                : bookorbitErrorReason(requestsErrorReason),
             hasEntries: recent.isNotEmpty,
             onRetry: () {
               for (final Instance i in widget.instances) {
@@ -193,6 +206,9 @@ class _DashboardBookOrbitWidgetState
           _CollectionState(
             loading: downloadsLoading,
             error: downloadsError,
+            errorMessage: downloadsErrorReason == null
+                ? null
+                : bookorbitErrorReason(downloadsErrorReason),
             hasEntries: landed.isNotEmpty,
             onRetry: () {
               for (final Instance i in widget.instances) {
@@ -254,6 +270,7 @@ class _CollectionState extends StatelessWidget {
   const _CollectionState({
     required this.loading,
     required this.error,
+    this.errorMessage,
     required this.hasEntries,
     required this.onRetry,
     required this.child,
@@ -261,6 +278,10 @@ class _CollectionState extends StatelessWidget {
 
   final bool loading;
   final bool error;
+
+  /// The refusal to show beside the retry, when the error says more than
+  /// "could not load".
+  final String? errorMessage;
   final bool hasEntries;
   final VoidCallback onRetry;
   final Widget child;
@@ -277,7 +298,7 @@ class _CollectionState extends StatelessWidget {
             child: CircularProgressIndicator(strokeWidth: 2.5),
           ),
         ),
-      if (error) DashboardErrorRow(onRetry: onRetry),
+      if (error) DashboardErrorRow(onRetry: onRetry, message: errorMessage),
     ];
     if (indicators.isEmpty) return child;
     if (!hasEntries) {
