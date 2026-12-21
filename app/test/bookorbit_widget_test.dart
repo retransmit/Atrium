@@ -393,7 +393,7 @@ void main() {
     await tester.pump();
     await tester.pump();
     expect(find.byType(CircularProgressIndicator), findsOneWidget);
-    expect(find.text('Could not load'), findsNothing);
+    expect(find.text('Exception: boom'), findsNothing);
 
     gate.completeError(Exception('still down'));
     await tester.pump();
