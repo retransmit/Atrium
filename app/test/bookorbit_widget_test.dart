@@ -24,6 +24,7 @@ BookOrbitRequest _request({
   String mediaKind = 'ebook',
   String coverUrl = '',
   int? matchedBookId,
+  int? targetBookId,
   DateTime? createdAt,
   DateTime? completedAt,
 }) => BookOrbitRequest(
@@ -33,6 +34,7 @@ BookOrbitRequest _request({
   mediaKind: mediaKind,
   coverUrl: coverUrl,
   matchedBookId: matchedBookId,
+  targetBookId: targetBookId,
   createdAt: createdAt,
   completedAt: completedAt,
 );
@@ -45,6 +47,7 @@ final BookOrbitRequestPage _page = BookOrbitRequestPage(
       id: '1',
       title: 'Break em Up',
       status: 'pending',
+      targetBookId: 7,
       createdAt: _base.subtract(const Duration(days: 1)),
     ),
     _request(

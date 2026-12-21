@@ -222,6 +222,7 @@ class BookOrbitRequest {
     this.coverUrl = '',
     this.dismissed = false,
     this.matchedBookId,
+    this.targetBookId,
     this.errorMessage = '',
     this.progressPercent,
     this.downloadedBytes,
@@ -264,6 +265,10 @@ class BookOrbitRequest {
   final String coverUrl;
   final bool dismissed;
   final int? matchedBookId;
+
+  /// The book a format request joins when it is filed against an existing
+  /// one; the cover fallback when nothing has matched yet.
+  final int? targetBookId;
 
   /// Why the request sits where it does: the server's own words, when it
   /// has them (a stalled search, an approval hold, an import failure).
@@ -326,6 +331,7 @@ class BookOrbitRequest {
     final Object? updatedAt = json['updatedAt'];
     final Object? decidedAt = json['decidedAt'];
     final Object? matched = json['matchedBookId'];
+    final Object? target = json['targetBookId'];
     return BookOrbitRequest(
       id: _text(json['id']),
       title: _text(json['title']),
@@ -354,6 +360,7 @@ class BookOrbitRequest {
       coverUrl: _text(json['coverUrl']),
       dismissed: _asBool(json['dismissed']),
       matchedBookId: matched is num ? matched.toInt() : _asInt(matched),
+      targetBookId: target is num ? target.toInt() : _asInt(target),
       errorMessage: _text(json['errorMessage']),
       progressPercent: _asInt(json['progressPercent']),
       downloadedBytes: _asInt(json['downloadedBytes']),

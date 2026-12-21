@@ -19,14 +19,18 @@ class _Entry {
   final String? coverUrl;
 }
 
-/// The cover to show for one request: the URL the submission carried, else
-/// the cover of the book it matched. Null means "no cover exists" and the
-/// poster shows its format icon instead — the honest answer.
+/// The cover to show for one request, resolved the way BookOrbit's own web
+/// client resolves it: the URL the submission carried, else the matched
+/// book's medium-preferred thumbnail, else the book the request joins. Null
+/// means "no cover exists" and the poster shows its format icon instead —
+/// the honest answer.
 String? _coverFor(BookOrbitRequest request, BookOrbitApi? api) {
   if (request.coverUrl.isNotEmpty) return request.coverUrl;
-  final int? bookId = request.matchedBookId;
-  if (bookId != null && api != null) return api.coverUrl(bookId);
-  return null;
+  if (api == null) return null;
+  final int? bookId = request.matchedBookId ?? request.targetBookId;
+  if (bookId == null) return null;
+  final String medium = request.isAudiobook ? 'audio' : 'ebook';
+  return api.thumbnailUrl(bookId, medium: medium);
 }
 
 /// When the request was filed. The schema stamps every row, but a malformed

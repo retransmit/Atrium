@@ -219,6 +219,25 @@ void main() {
     });
   });
 
+  test('request items carry the cover-fallback ids', () async {
+    fake.on('GET', 'api/v1/book-requests', <String, dynamic>{
+      'items': <Map<String, dynamic>>[
+        <String, dynamic>{
+          'id': '424',
+          'title': 'Dune',
+          'matchedBookId': null,
+          'targetBookId': 434,
+        },
+      ],
+      'total': 1,
+    });
+
+    final BookOrbitRequestPage page = await api.requests();
+
+    expect(page.items.single.matchedBookId, isNull);
+    expect(page.items.single.targetBookId, 434);
+  });
+
   test('the cover URL is absolute and cache-busted', () {
     expect(
       api.coverUrl(10085, coverVersion: 'audio:2026-07-16'),
@@ -228,6 +247,17 @@ void main() {
     expect(
       api.coverUrl(10085),
       'http://bookorbit.test/api/v1/books/10085/cover',
+    );
+  });
+
+  test('the thumbnail URL carries the medium preference', () {
+    expect(
+      api.thumbnailUrl(434, medium: 'audio'),
+      'http://bookorbit.test/api/v1/books/434/thumbnail?medium=audio',
+    );
+    expect(
+      api.thumbnailUrl(434),
+      'http://bookorbit.test/api/v1/books/434/thumbnail',
     );
   });
 

@@ -369,6 +369,20 @@ class BookOrbitApi {
     return '$normalized/api/v1/books/$bookId/cover$version';
   }
 
+  /// The book's row thumbnail — the shape BookOrbit's own web client uses
+  /// for request rows. [medium] ('ebook' or 'audio') is a preference: the
+  /// server serves the best cover it has when the preferred medium is
+  /// missing. Same auth as the cover route.
+  String thumbnailUrl(int bookId, {String? medium}) {
+    final String base = _dio.options.baseUrl;
+    final String normalized =
+        base.endsWith('/') ? base.substring(0, base.length - 1) : base;
+    final String query = (medium == null || medium.isEmpty)
+        ? ''
+        : '?medium=${Uri.encodeComponent(medium)}';
+    return '$normalized/api/v1/books/$bookId/thumbnail$query';
+  }
+
   static Map<String, dynamic> _map(Object? data) {
     if (data is Map<String, dynamic>) return data;
     if (data is Map) return data.cast<String, dynamic>();
