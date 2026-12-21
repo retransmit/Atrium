@@ -125,6 +125,36 @@ class BookOrbitApi {
     return result;
   }
 
+  /// The instance's default request destinations, per media kind.
+  ///
+  /// An account whose requests are approved without review (superuser or
+  /// `book_request_auto_approve`) must name a destination library when it
+  /// files: nobody decides on the request afterwards, so there is no later
+  /// point to pick one. The server resolves the defaults from its
+  /// automation settings; the request sheet offers them as the
+  /// pre-selection. An instance may refuse the route to a plain key - the
+  /// caller treats a refusal as "no pre-selection", not as an error.
+  Future<Map<String, int>> defaultDestinations() async {
+    final Response<dynamic> response =
+        await _dio.get<dynamic>('api/v1/book-requests/default-destinations');
+    final Object? data = response.data;
+    final Map<String, int> result = <String, int>{};
+    if (data is Map) {
+      for (final MapEntry<Object?, Object?> entry in data.entries) {
+        final Object? destination = entry.value;
+        if (destination is Map) {
+          final Object? rawId = destination['libraryId'];
+          final int? libraryId =
+              rawId is int ? rawId : int.tryParse('${rawId ?? ''}');
+          if (libraryId != null) {
+            result['${entry.key}'] = libraryId;
+          }
+        }
+      }
+    }
+    return result;
+  }
+
   // ----------------------------------------------------------------- books
 
   /// One page of the book query.
@@ -147,8 +177,7 @@ class BookOrbitApi {
       'sort': <Map<String, String>>[
         <String, String>{'field': sortField, 'dir': sortDir},
       ],
-      if (query != null && query.trim().isNotEmpty)
-        'q': query.trim(),
+      if (query != null && query.trim().isNotEmpty) 'q': query.trim(),
       if (libraryName != null && libraryName.isNotEmpty)
         'filter': <String, dynamic>{
           'type': 'group',
@@ -280,6 +309,7 @@ class BookOrbitApi {
     String? note,
     List<String>? ebookFormats,
     List<String>? audiobookFormats,
+    int? targetLibraryId,
   }) async {
     final Response<dynamic> response = await _dio.post<dynamic>(
       'api/v1/book-requests/pairs',
@@ -297,18 +327,19 @@ class BookOrbitApi {
         'ebook': <String, dynamic>{
           if (ebookFormats != null && ebookFormats.isNotEmpty)
             'preferredFormats': ebookFormats,
+          if (targetLibraryId != null) 'targetLibraryId': targetLibraryId,
         },
         'audiobook': <String, dynamic>{
           if (audiobookFormats != null && audiobookFormats.isNotEmpty)
             'preferredFormats': audiobookFormats,
+          if (targetLibraryId != null) 'targetLibraryId': targetLibraryId,
         },
       },
     );
     final List<BookOrbitRequest> created = _parsePairResponse(response.data);
     // The sheet reports success from this list, so an empty or shapeless
     // answer is a portal page, not a filed request.
-    if (created.isEmpty ||
-        created.any((BookOrbitRequest r) => r.id.isEmpty)) {
+    if (created.isEmpty || created.any((BookOrbitRequest r) => r.id.isEmpty)) {
       throw _unexpectedAnswer(response);
     }
     return created;
@@ -347,8 +378,7 @@ class BookOrbitApi {
 
   /// One request's page in the web UI - where an admin approves it and
   /// where the engine's own status reasons are explained.
-  String webRequestUrl(String requestId) =>
-      '${_webBase()}/requests/$requestId';
+  String webRequestUrl(String requestId) => '${_webBase()}/requests/$requestId';
 
   /// The release picker for one request. Atrium deliberately does not
   /// rebuild it: the web client owns release selection.

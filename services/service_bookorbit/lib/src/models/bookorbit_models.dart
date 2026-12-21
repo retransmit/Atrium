@@ -310,9 +310,12 @@ class BookOrbitRequest {
 
   bool get isFailed => status == 'failed';
 
-  bool get isSettled =>
-      const <String>{'rejected', 'cancelled', 'available', 'failed'}
-          .contains(status);
+  bool get isSettled => const <String>{
+        'rejected',
+        'cancelled',
+        'available',
+        'failed',
+      }.contains(status);
 
   String get mediaKindLabel =>
       const <String, String>{
@@ -420,6 +423,8 @@ class BookOrbitUser {
     this.username = '',
     this.email = '',
     this.displayName = '',
+    this.permissions = const <String>[],
+    this.isSuperuser = false,
   });
 
   final int? id;
@@ -427,13 +432,26 @@ class BookOrbitUser {
   final String email;
   final String displayName;
 
+  /// The wire permissions the account carries; the request form checks it
+  /// for the auto-approve grant that makes a destination library mandatory.
+  final List<String> permissions;
+
+  /// Whether the account is the instance's superuser: such requests are
+  /// approved without review, so they must name a destination.
+  final bool isSuperuser;
+
   factory BookOrbitUser.fromJson(Map<String, dynamic> json) {
     final Object? display = json['displayName'] ?? json['name'];
+    final Object? permissions = json['permissions'];
     return BookOrbitUser(
       id: _asInt(json['id']),
       username: _text(json['username']),
       email: _text(json['email']),
       displayName: display is String ? display : '',
+      permissions: permissions is List
+          ? permissions.whereType<String>().toList()
+          : const <String>[],
+      isSuperuser: json['isSuperuser'] == true,
     );
   }
 }

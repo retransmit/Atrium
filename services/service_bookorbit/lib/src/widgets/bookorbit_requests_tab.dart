@@ -121,8 +121,7 @@ class _BookOrbitRequestsTabState extends ConsumerState<BookOrbitRequestsTab> {
                 ],
               );
             },
-            loading: () =>
-                const Center(child: CircularProgressIndicator()),
+            loading: () => const Center(child: CircularProgressIndicator()),
             error: (Object error, StackTrace _) => ErrorView(
               message: bookorbitErrorReason(error),
               onRetry: () => ref.invalidate(
@@ -142,13 +141,14 @@ class _BookOrbitRequestsTabState extends ConsumerState<BookOrbitRequestsTab> {
         await showModalBottomSheet<List<BookOrbitRequest>>(
       context: context,
       isScrollControlled: true,
+      useRootNavigator: true,
       builder: (BuildContext context) =>
           _NewRequestSheet(instance: widget.instance),
     );
     if (created == null || created.isEmpty || !mounted) return;
     final String what = created.length > 1
         ? '"${created.first.title}" as '
-              '${created.map((BookOrbitRequest r) => r.mediaKindLabel.toLowerCase()).join(' + ')}'
+            '${created.map((BookOrbitRequest r) => r.mediaKindLabel.toLowerCase()).join(' + ')}'
         : '"${created.first.title}"';
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text('Requested $what.')),
@@ -194,7 +194,9 @@ class _BookOrbitRequestsTabState extends ConsumerState<BookOrbitRequestsTab> {
     } on Object catch (error) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Cancel failed: ${bookorbitErrorReason(error)}')),
+        SnackBar(
+          content: Text('Cancel failed: ${bookorbitErrorReason(error)}'),
+        ),
       );
     }
   }
@@ -369,7 +371,7 @@ class _RequestCard extends StatelessWidget {
 
   /// Hands the request (or its release picker) to the external browser.
   final void Function(BookOrbitRequest request, {required bool releases})
-  onOpenWeb;
+      onOpenWeb;
 
   @override
   Widget build(BuildContext context) {
@@ -464,15 +466,15 @@ class _RequestCard extends StatelessWidget {
               },
               itemBuilder: (BuildContext context) =>
                   const <PopupMenuEntry<String>>[
-                    PopupMenuItem<String>(
-                      value: 'open',
-                      child: Text('Open request in browser'),
-                    ),
-                    PopupMenuItem<String>(
-                      value: 'releases',
-                      child: Text('Release selection in browser'),
-                    ),
-                  ],
+                PopupMenuItem<String>(
+                  value: 'open',
+                  child: Text('Open request in browser'),
+                ),
+                PopupMenuItem<String>(
+                  value: 'releases',
+                  child: Text('Release selection in browser'),
+                ),
+              ],
             ),
           ],
         ),
@@ -501,6 +503,74 @@ class _NewRequestSheetState extends ConsumerState<_NewRequestSheet> {
   bool _submitting = false;
   String? _error;
 
+  /// Libraries the account can file into, and the server's default
+  /// destination per media kind. Loaded when the account's requests are
+  /// approved without review: such a request has no later decision point,
+  /// so the destination must be named at filing time.
+  List<BookOrbitLibrary> _libraries = <BookOrbitLibrary>[];
+  int? _targetLibraryId;
+  bool _destinationRequired = false;
+  bool _destinationsLoading = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadDestinations();
+  }
+
+  /// Loads the destination picker's data: the account's auto-approve
+  /// standing decides whether a destination is mandatory, and the server's
+  /// default destinations pre-select it.
+  Future<void> _loadDestinations() async {
+    setState(() => _destinationsLoading = true);
+    try {
+      final BookOrbitUser me =
+          await ref.read(bookorbitMeProvider(widget.instance).future);
+      // The server auto-approves a superuser's or an auto-approve
+      // permission holder's requests, and such a request needs a
+      // destination library at filing time.
+      final bool autoApproves = me.isSuperuser ||
+          me.permissions.contains('book_request_auto_approve');
+      if (!autoApproves) {
+        if (!mounted) {
+          return;
+        }
+        setState(() {
+          _destinationRequired = false;
+          _destinationsLoading = false;
+        });
+        return;
+      }
+      final BookOrbitApi api =
+          await ref.read(bookorbitApiProvider(widget.instance).future);
+      final List<BookOrbitLibrary> libraries =
+          await ref.read(bookorbitLibrariesProvider(widget.instance).future);
+      Map<String, int> destinations = <String, int>{};
+      try {
+        destinations = await api.defaultDestinations();
+      } on Object {
+        // The defaults are a pre-selection only; the picker still works
+        // without them (an instance may refuse the route to a plain key).
+        destinations = <String, int>{};
+      }
+      if (!mounted) {
+        return;
+      }
+      setState(() {
+        _libraries = libraries;
+        _destinationRequired = true;
+        _destinationsLoading = false;
+        _targetLibraryId ??= destinations['ebook'] ??
+            (libraries.length == 1 ? libraries.first.id : null);
+      });
+    } on Object {
+      if (!mounted) {
+        return;
+      }
+      setState(() => _destinationsLoading = false);
+    }
+  }
+
   @override
   void dispose() {
     _title.dispose();
@@ -512,6 +582,16 @@ class _NewRequestSheetState extends ConsumerState<_NewRequestSheet> {
 
   Future<void> _submit() async {
     if (!(_formKey.currentState?.validate() ?? false)) return;
+    if (_destinationRequired &&
+        _libraries.isNotEmpty &&
+        _targetLibraryId == null) {
+      // The server would refuse it the same way; say it here first.
+      setState(() {
+        _error = 'Pick a destination library: your own requests are '
+            'approved without a second pair of eyes.';
+      });
+      return;
+    }
     setState(() {
       _submitting = true;
       _error = null;
@@ -531,6 +611,7 @@ class _NewRequestSheetState extends ConsumerState<_NewRequestSheet> {
           authors: authors,
           seriesName: _series.text.trim().isEmpty ? null : _series.text.trim(),
           note: _note.text.trim().isEmpty ? null : _note.text.trim(),
+          targetLibraryId: _targetLibraryId,
         );
       } else {
         created = <BookOrbitRequest>[
@@ -538,8 +619,10 @@ class _NewRequestSheetState extends ConsumerState<_NewRequestSheet> {
             mediaKind: _mediaKind,
             title: _title.text.trim(),
             authors: authors,
-            seriesName: _series.text.trim().isEmpty ? null : _series.text.trim(),
+            seriesName:
+                _series.text.trim().isEmpty ? null : _series.text.trim(),
             note: _note.text.trim().isEmpty ? null : _note.text.trim(),
+            targetLibraryId: _targetLibraryId,
           ),
         ];
       }
@@ -566,6 +649,9 @@ class _NewRequestSheetState extends ConsumerState<_NewRequestSheet> {
   @override
   Widget build(BuildContext context) => Padding(
         padding: EdgeInsets.only(
+          // The sheet grows under the keyboard; the top inset keeps its
+          // title clear of the status bar.
+          top: MediaQuery.viewPaddingOf(context).top,
           bottom: MediaQuery.viewInsetsOf(context).bottom,
         ),
         child: SingleChildScrollView(
@@ -603,6 +689,32 @@ class _NewRequestSheetState extends ConsumerState<_NewRequestSheet> {
                   onSelectionChanged: (Set<String> selection) =>
                       setState(() => _mediaKind = selection.first),
                 ),
+                if (_destinationRequired) ...<Widget>[
+                  const SizedBox(height: Insets.md),
+                  if (_destinationsLoading)
+                    const Padding(
+                      padding: EdgeInsets.symmetric(vertical: Insets.xs),
+                      child: LinearProgressIndicator(),
+                    )
+                  else if (_libraries.isNotEmpty)
+                    DropdownButtonFormField<int>(
+                      initialValue: _targetLibraryId,
+                      decoration: const InputDecoration(
+                        labelText: 'Destination library *',
+                        border: OutlineInputBorder(),
+                      ),
+                      hint: const Text('Pick a destination library'),
+                      items: <DropdownMenuItem<int>>[
+                        for (final BookOrbitLibrary library in _libraries)
+                          DropdownMenuItem<int>(
+                            value: library.id,
+                            child: Text(library.name),
+                          ),
+                      ],
+                      onChanged: (int? value) =>
+                          setState(() => _targetLibraryId = value),
+                    ),
+                ],
                 if (_mediaKind == 'both')
                   Padding(
                     padding: const EdgeInsets.only(top: Insets.sm),
@@ -610,8 +722,9 @@ class _NewRequestSheetState extends ConsumerState<_NewRequestSheet> {
                       'Files one ebook and one audiobook request, so a book '
                       'that exists in only one format still gets filed.',
                       style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: Theme.of(context).colorScheme.onSurfaceVariant,
-                      ),
+                            color:
+                                Theme.of(context).colorScheme.onSurfaceVariant,
+                          ),
                     ),
                   ),
                 const SizedBox(height: Insets.md),
@@ -655,7 +768,8 @@ class _NewRequestSheetState extends ConsumerState<_NewRequestSheet> {
                   const SizedBox(height: Insets.sm),
                   Text(
                     _error!,
-                    style: TextStyle(color: Theme.of(context).colorScheme.error),
+                    style:
+                        TextStyle(color: Theme.of(context).colorScheme.error),
                   ),
                 ],
                 const SizedBox(height: Insets.md),
