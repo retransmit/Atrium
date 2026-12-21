@@ -361,7 +361,15 @@ class ConnectionTester {
   Future<ConnectionTestResult> _testBookOrbit(Instance forced) async {
     Dio? dio;
     try {
-      dio = await createBookOrbitDio(_ref.read(dioFactoryProvider), forced);
+      // A candidate's credentials must not publish for artwork: the test
+      // may never be saved, and the artwork lookup is keyed by base URL, so
+      // a published token would ride cover fetches for whatever instance
+      // already lives at that base.
+      dio = await createBookOrbitDio(
+        _ref.read(dioFactoryProvider),
+        forced,
+        publishArtwork: false,
+      );
       final BookOrbitUser me = await BookOrbitApi(dio).me();
       if (BookOrbitSignIn.fromAuth(forced.auth) == null) {
         return const ConnectionTestResult(

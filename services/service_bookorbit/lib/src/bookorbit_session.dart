@@ -50,10 +50,20 @@ class BookOrbitSignIn {
 ///
 /// The factory's client carries the base URL, profile headers, TLS and the
 /// rate limiter; the session interceptor below adds the sign-in and the
-/// Bearer header.
-Future<Dio> createBookOrbitDio(DioFactory factory, Instance instance) async {
+/// Bearer header. [publishArtwork] false keeps the credentials out of the
+/// shared artwork lookup: a connection test verifies a candidate without
+/// publishing credentials for an instance that may never be saved.
+Future<Dio> createBookOrbitDio(
+  DioFactory factory,
+  Instance instance, {
+  bool publishArtwork = true,
+}) async {
   final Dio dio = await factory.create(instance);
-  attachBookOrbitSession(dio, instance.auth);
+  attachBookOrbitSession(
+    dio,
+    instance.auth,
+    publishArtwork: publishArtwork,
+  );
   return dio;
 }
 
@@ -62,12 +72,21 @@ Future<Dio> createBookOrbitDio(DioFactory factory, Instance instance) async {
 const String bookorbitNoSession = 'bookorbit.session.own';
 
 /// Gives [dio] a BookOrbit session when [auth] carries credentials.
-void attachBookOrbitSession(Dio dio, InstanceAuth auth) {
+///
+/// [publishArtwork] false keeps the credentials out of the shared artwork
+/// lookup ([ArtworkHeaders]), which is keyed by base URL: a token published
+/// by a client that is only probing (a connection test) would outlive it and
+/// ride cover fetches for whatever instance already lives at that base.
+void attachBookOrbitSession(
+  Dio dio,
+  InstanceAuth auth, {
+  bool publishArtwork = true,
+}) {
   final BookOrbitSignIn? signIn = BookOrbitSignIn.fromAuth(auth);
   if (signIn == null) {
     return;
   }
-  if (signIn.usesApiKey) {
+  if (signIn.usesApiKey && publishArtwork) {
     // Artwork is fetched outside Dio and BookOrbit's covers refuse
     // query-parameter auth, so the image requests need the same Bearer
     // header the API calls carry. A key needs no sign-in first, so it is
@@ -77,7 +96,13 @@ void attachBookOrbitSession(Dio dio, InstanceAuth auth) {
       <String, String>{'Authorization': 'Bearer ${signIn.apiKey}'},
     );
   }
-  dio.interceptors.add(BookOrbitSessionInterceptor(dio: dio, signIn: signIn));
+  dio.interceptors.add(
+    BookOrbitSessionInterceptor(
+      dio: dio,
+      signIn: signIn,
+      publishArtwork: publishArtwork,
+    ),
+  );
 }
 
 /// Keeps a BookOrbit session alive for a signed-in instance.
@@ -92,11 +117,22 @@ void attachBookOrbitSession(Dio dio, InstanceAuth auth) {
 /// the Bearer header, and a refusal is passed through - there is no
 /// sign-in to fall back on.
 class BookOrbitSessionInterceptor extends Interceptor {
-  BookOrbitSessionInterceptor({required Dio dio, required this.signIn})
-      : _dio = dio;
+  BookOrbitSessionInterceptor({
+    required Dio dio,
+    required this.signIn,
+    this.publishArtwork = true,
+  }) : _dio = dio;
 
   final Dio _dio;
   final BookOrbitSignIn signIn;
+
+  /// Whether a successful sign-in may publish its token for artwork.
+  ///
+  /// A client that only probes (a connection test) keeps false: the
+  /// credentials belong to a candidate that may never be saved, and the
+  /// artwork lookup is keyed by base URL, so a published token would outlive
+  /// the probe and ride cover fetches for the instance already at that base.
+  final bool publishArtwork;
 
   /// Marks the interceptor's own requests, which must not wait on a sign-in.
   static const String _ownRequest = bookorbitNoSession;
@@ -180,10 +216,12 @@ class BookOrbitSessionInterceptor extends Interceptor {
       // Artwork is fetched outside Dio, and BookOrbit's covers refuse
       // query-parameter auth, so the image requests need the same Bearer
       // header the API calls carry.
-      ArtworkHeaders.setSession(
-        _dio.options.baseUrl,
-        <String, String>{'Authorization': 'Bearer $_jwt'},
-      );
+      if (publishArtwork) {
+        ArtworkHeaders.setSession(
+          _dio.options.baseUrl,
+          <String, String>{'Authorization': 'Bearer $_jwt'},
+        );
+      }
     } on DioException catch (e) {
       final int? status = e.response?.statusCode;
       // A rate limit (429) is held for a minute: the limiter clears on its

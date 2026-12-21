@@ -1,4 +1,5 @@
 import 'package:core_models/core_models.dart';
+import 'package:core_ui/core_ui.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:service_bookorbit/service_bookorbit.dart';
@@ -226,5 +227,96 @@ void main() {
       BookOrbitSignIn.fromAuth(const InstanceAuthPlex(token: 't')),
       isNull,
     );
+  });
+
+  test('an API key test client keeps its key off the artwork lookup',
+      () async {
+    ArtworkHeaders.reset();
+    ArtworkHeaders.update(
+      instances: const <Instance>[bookorbitTestInstance],
+      global: const <String, String>{},
+    );
+    addTearDown(ArtworkHeaders.reset);
+
+    final FakeBookOrbit keyFake = FakeBookOrbit(token: 'bok_testkey123');
+    final Dio plain = fakeBookOrbitDio(keyFake);
+    addTearDown(() => plain.close(force: true));
+    keyFake.on('GET', 'api/v1/auth/me', <String, dynamic>{
+      'id': 1,
+      'username': 'demo',
+    });
+    attachBookOrbitSession(
+      plain,
+      const InstanceAuthApiKey(apiKey: 'bok_testkey123'),
+      publishArtwork: false,
+    );
+
+    await plain.get<dynamic>('api/v1/auth/me');
+
+    // The key still rode the API call; the artwork lookup stayed clean, so
+    // a rejected candidate cannot steal cover auth from a saved instance.
+    expect(keyFake.loginCount, 0);
+    expect(keyFake.calls, <String>['GET api/v1/auth/me']);
+    expect(
+      ArtworkHeaders.forUrl('http://bookorbit.test/cover/x.jpg'),
+      isNull,
+    );
+  });
+
+  test('a password test client keeps its JWT off the artwork lookup',
+      () async {
+    ArtworkHeaders.reset();
+    ArtworkHeaders.update(
+      instances: const <Instance>[bookorbitTestInstance],
+      global: const <String, String>{},
+    );
+    addTearDown(ArtworkHeaders.reset);
+
+    final FakeBookOrbit quiet = FakeBookOrbit();
+    final Dio plain = fakeBookOrbitDio(quiet);
+    addTearDown(() => plain.close(force: true));
+    quiet.on('GET', 'api/v1/auth/me', <String, dynamic>{
+      'id': 1,
+      'username': 'demo',
+    });
+    attachBookOrbitSession(
+      plain,
+      bookorbitTestInstance.auth,
+      publishArtwork: false,
+    );
+
+    await plain.get<dynamic>('api/v1/auth/me');
+
+    expect(quiet.loginCount, 1);
+    expect(
+      ArtworkHeaders.forUrl('http://bookorbit.test/cover/x.jpg'),
+      isNull,
+    );
+  });
+
+  test('a published client registers its sign-in for artwork', () async {
+    ArtworkHeaders.reset();
+    ArtworkHeaders.update(
+      instances: const <Instance>[bookorbitTestInstance],
+      global: const <String, String>{},
+    );
+    addTearDown(ArtworkHeaders.reset);
+
+    final FakeBookOrbit published = FakeBookOrbit();
+    final Dio plain = fakeBookOrbitDio(published);
+    addTearDown(() => plain.close(force: true));
+    published.on('GET', 'api/v1/auth/me', <String, dynamic>{
+      'id': 1,
+      'username': 'demo',
+    });
+    attachBookOrbitSession(plain, bookorbitTestInstance.auth);
+
+    await plain.get<dynamic>('api/v1/auth/me');
+
+    expect(published.loginCount, 1);
+    final Map<String, String>? headers =
+        ArtworkHeaders.forUrl('http://bookorbit.test/cover/x.jpg');
+    expect(headers, isNotNull);
+    expect(headers?['Authorization'], startsWith('Bearer '));
   });
 }
