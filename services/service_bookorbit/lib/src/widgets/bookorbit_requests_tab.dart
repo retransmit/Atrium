@@ -572,13 +572,19 @@ class BookOrbitNewRequestSheetState
   @override
   void initState() {
     super.initState();
-    _loadDestinations();
+    // Discovery invalidates providers, which marks the scope dirty -
+    // that must not happen during this sheet's build, so it starts
+    // after the first frame.
+    WidgetsBinding.instance.addPostFrameCallback((_) => _loadDestinations());
   }
 
   /// Loads the destination picker's data: the account's auto-approve
   /// standing decides whether a destination is mandatory, and the server's
   /// default destinations pre-select it.
   Future<void> _loadDestinations() async {
+    if (!mounted) {
+      return;
+    }
     setState(() {
       _destinationsLoading = true;
       _destinationError = null;
