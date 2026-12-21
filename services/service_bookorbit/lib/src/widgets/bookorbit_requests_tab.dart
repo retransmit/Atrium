@@ -995,6 +995,10 @@ class BookOrbitNewRequestSheetState
   @override
   Widget build(BuildContext context) {
     final double keyboard = MediaQuery.viewInsetsOf(context).bottom;
+    // A tall keyboard can eat more than the cap's share of a short
+    // viewport; the cap must never go negative or the constraints
+    // reject the sheet outright.
+    final double sheetCap = MediaQuery.sizeOf(context).height * 0.88 - keyboard;
     return Padding(
       padding: EdgeInsets.only(
         // The sheet grows under the keyboard; the top inset keeps its
@@ -1009,7 +1013,7 @@ class BookOrbitNewRequestSheetState
       // grows; the form scrolls inside the cap.
       child: ConstrainedBox(
         constraints: BoxConstraints(
-          maxHeight: MediaQuery.sizeOf(context).height * 0.88 - keyboard,
+          maxHeight: sheetCap > 0 ? sheetCap : 0.0,
         ),
         child: SingleChildScrollView(
           padding: Insets.page,

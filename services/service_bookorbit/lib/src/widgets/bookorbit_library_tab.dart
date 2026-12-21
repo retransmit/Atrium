@@ -411,7 +411,15 @@ class _BookGrid extends StatelessWidget {
       );
     }
     final Widget grid = GridView.builder(
-      padding: Insets.page,
+      padding: EdgeInsets.only(
+        left: Insets.page.left,
+        top: Insets.page.top,
+        right: Insets.page.right,
+        // Clear the floating add button: it sits Insets.md off the
+        // bottom and is 56 tall, so the last card can scroll out from
+        // under it at full scroll.
+        bottom: Insets.md + 56 + Insets.sm,
+      ),
       gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
         maxCrossAxisExtent: 170,
         childAspectRatio: 0.55,
