@@ -62,28 +62,54 @@ class _BookOrbitRequestsTabState extends ConsumerState<BookOrbitRequestsTab> {
                   ),
                 );
               }
-              return RefreshIndicator(
-                onRefresh: () async {
-                  ref.invalidate(
-                    bookorbitRequestsProvider(
-                      (instance: widget.instance, view: _view),
+              final bool truncated = page.total > page.items.length;
+              return Stack(
+                children: <Widget>[
+                  RefreshIndicator(
+                    onRefresh: () async {
+                      ref.invalidate(
+                        bookorbitRequestsProvider(
+                          (instance: widget.instance, view: _view),
+                        ),
+                      );
+                      ref.invalidate(
+                        bookorbitRequestSummaryProvider(widget.instance),
+                      );
+                    },
+                    child: ListView.separated(
+                      padding: Insets.page,
+                      itemCount: page.items.length + (truncated ? 1 : 0),
+                      separatorBuilder: (_, __) =>
+                          const SizedBox(height: Insets.sm),
+                      itemBuilder: (BuildContext context, int index) {
+                        if (truncated && index == page.items.length) {
+                          return _MoreInBrowser(
+                            shown: page.items.length,
+                            total: page.total,
+                            onOpen: _openQueueWeb,
+                          );
+                        }
+                        return _RequestCard(
+                          request: page.items[index],
+                          onAction: _action,
+                          onOpenWeb: _openWeb,
+                        );
+                      },
                     ),
-                  );
-                  ref.invalidate(
-                    bookorbitRequestSummaryProvider(widget.instance),
-                  );
-                },
-                child: ListView.separated(
-                  padding: Insets.page,
-                  itemCount: page.items.length,
-                  separatorBuilder: (_, __) => const SizedBox(height: Insets.sm),
-                  itemBuilder: (BuildContext context, int index) =>
-                      _RequestCard(
-                    request: page.items[index],
-                    onAction: _action,
-                    onOpenWeb: _openWeb,
                   ),
-                ),
+                  // The creation action must not live only in the empty
+                  // state: a populated view is where new requests get
+                  // filed most often.
+                  Positioned(
+                    right: Insets.md,
+                    bottom: Insets.md,
+                    child: FloatingActionButton(
+                      onPressed: _newRequest,
+                      tooltip: 'New request',
+                      child: const Icon(Icons.add),
+                    ),
+                  ),
+                ],
               );
             },
             loading: () =>
@@ -164,6 +190,22 @@ class _BookOrbitRequestsTabState extends ConsumerState<BookOrbitRequestsTab> {
     }
   }
 
+  /// Opens the web UI's requests page: the part of the queue the capped
+  /// list cannot show.
+  Future<void> _openQueueWeb() async {
+    try {
+      final BookOrbitApi api =
+          await ref.read(bookorbitApiProvider(widget.instance).future);
+      if (!mounted) return;
+      await openBookOrbitWeb(context, api.webRequestsUrl());
+    } on Object catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(bookorbitErrorReason(error))),
+      );
+    }
+  }
+
   /// Opens a BookOrbit web page for this request in the external browser.
   /// Approvals and release selection live on the web side; the app hands
   /// them off rather than rebuilding them.
@@ -185,6 +227,34 @@ class _BookOrbitRequestsTabState extends ConsumerState<BookOrbitRequestsTab> {
         SnackBar(content: Text(bookorbitErrorReason(error))),
       );
     }
+  }
+}
+
+/// The list is capped at the server's page size; the rest of the queue
+/// lives in the web UI, one tap away.
+class _MoreInBrowser extends StatelessWidget {
+  const _MoreInBrowser({
+    required this.shown,
+    required this.total,
+    required this.onOpen,
+  });
+
+  final int shown;
+  final int total;
+  final VoidCallback onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(top: Insets.xs),
+      child: TextButton.icon(
+        onPressed: onOpen,
+        icon: const Icon(Icons.open_in_new, size: 16),
+        label: Text(
+          'Showing $shown of $total - open the rest in the browser',
+        ),
+      ),
+    );
   }
 }
 

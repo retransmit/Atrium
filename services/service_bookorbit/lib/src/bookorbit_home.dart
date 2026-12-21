@@ -11,10 +11,12 @@ import 'widgets/bookorbit_requests_tab.dart';
 /// The per-instance BookOrbit home: a library browser and the request
 /// queue under one bottom bar.
 ///
-/// Owns its [Scaffold] like the Navidrome home does, so the app's detail
-/// screen hands it the whole body and the service drawer hangs off this app
-/// bar. Back goes drawer, then tab zero, then the dashboard - the same
-/// ladder every other tabbed service home in Atrium uses.
+/// The service route has no ancestor Scaffold, so this owns its [Scaffold]
+/// through a key of its own rather than `Scaffold.of`. Back goes drawer,
+/// then tab zero, then the dashboard - the same ladder every other tabbed
+/// service home in Atrium uses. The tabs are keyed by instance, so the
+/// drawer's instance switch remounts them with that instance's records
+/// instead of keeping the previous one's.
 class BookOrbitHome extends StatefulWidget {
   const BookOrbitHome({
     required this.instance,
@@ -31,6 +33,7 @@ class BookOrbitHome extends StatefulWidget {
 
 class _BookOrbitHomeState extends State<BookOrbitHome> {
   int _index = 0;
+  final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
 
   @override
   Widget build(BuildContext context) {
@@ -39,8 +42,8 @@ class _BookOrbitHomeState extends State<BookOrbitHome> {
       canPop: false,
       onPopInvokedWithResult: (bool didPop, Object? result) {
         if (didPop) return;
-        if (Scaffold.of(context).isDrawerOpen) {
-          Navigator.of(context).pop();
+        if (_scaffoldKey.currentState?.isDrawerOpen ?? false) {
+          _scaffoldKey.currentState?.closeDrawer();
           return;
         }
         if (_index != 0) {
@@ -50,6 +53,7 @@ class _BookOrbitHomeState extends State<BookOrbitHome> {
         GoRouter.of(context).go(AtriumRoutes.dashboard);
       },
       child: Scaffold(
+        key: _scaffoldKey,
         drawer: widget.drawer,
         appBar: AppBar(
           leading: Builder(
@@ -77,8 +81,17 @@ class _BookOrbitHomeState extends State<BookOrbitHome> {
         body: IndexedStack(
           index: _index,
           children: <Widget>[
-            BookOrbitLibraryTab(instance: widget.instance),
-            BookOrbitRequestsTab(instance: widget.instance),
+            // Keyed by instance: the drawer's instance switch remounts the
+            // tabs with that instance's records instead of keeping the
+            // previous instance's loaded lists.
+            BookOrbitLibraryTab(
+              key: ValueKey<String>(widget.instance.id),
+              instance: widget.instance,
+            ),
+            BookOrbitRequestsTab(
+              key: ValueKey<String>(widget.instance.id),
+              instance: widget.instance,
+            ),
           ],
         ),
         bottomNavigationBar: AtriumBottomNav(

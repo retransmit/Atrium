@@ -84,10 +84,17 @@ class BookOrbitApi {
   static const int maxPageSize = 20;
 
   /// The signed-in account. Doubles as the connection test.
+  ///
+  /// A portal that answers 200 with a login page must not pass for an
+  /// account, so the shape is checked before the record is believed.
   Future<BookOrbitUser> me() async {
     final Response<dynamic> response =
         await _dio.get<dynamic>('api/v1/auth/me');
-    return BookOrbitUser.fromJson(_map(response.data));
+    final Object? data = response.data;
+    if (data is! Map || data['id'] == null) {
+      throw _unexpectedAnswer(response);
+    }
+    return BookOrbitUser.fromJson(_map(data));
   }
 
   // ------------------------------------------------------------- libraries
@@ -250,7 +257,11 @@ class BookOrbitApi {
         if (note != null && note.isNotEmpty) 'note': note,
       },
     );
-    return BookOrbitRequest.fromJson(_map(response.data));
+    final Object? data = response.data;
+    if (data is! Map || data['id'] == null) {
+      throw _unexpectedAnswer(response);
+    }
+    return BookOrbitRequest.fromJson(_map(data));
   }
 
   /// Files one work as both media kinds at once, through the server's pair
@@ -293,7 +304,14 @@ class BookOrbitApi {
         },
       },
     );
-    return _parsePairResponse(response.data);
+    final List<BookOrbitRequest> created = _parsePairResponse(response.data);
+    // The sheet reports success from this list, so an empty or shapeless
+    // answer is a portal page, not a filed request.
+    if (created.isEmpty ||
+        created.any((BookOrbitRequest r) => r.id.isEmpty)) {
+      throw _unexpectedAnswer(response);
+    }
+    return created;
   }
 
   /// The pair endpoint answers with one request per medium. The exact
@@ -382,6 +400,22 @@ class BookOrbitApi {
         : '?medium=${Uri.encodeComponent(medium)}';
     return '$normalized/api/v1/books/$bookId/thumbnail$query';
   }
+
+  /// A 200 that is not a BookOrbit record - a forward-auth portal's page,
+  /// usually. Reported as the failure it is instead of an empty success.
+  static DioException _unexpectedAnswer(Response<dynamic> response) =>
+      DioException(
+        requestOptions: response.requestOptions,
+        type: DioExceptionType.badResponse,
+        response: Response<dynamic>(
+          requestOptions: response.requestOptions,
+          statusCode: response.statusCode,
+          data: <String, String>{
+            'message': 'BookOrbit answered with something that is not a '
+                'BookOrbit record.',
+          },
+        ),
+      );
 
   static Map<String, dynamic> _map(Object? data) {
     if (data is Map<String, dynamic>) return data;

@@ -270,4 +270,32 @@ void main() {
     );
     expect(api.webBookUrl(10085), 'http://bookorbit.test/book/10085');
   });
+
+  test('a 200 that is not a user record fails instead of signing in',
+      () async {
+    // A forward-auth portal answers 200 with its own page; that must not
+    // pass for a signed-in account, and the connection test rides on it.
+    fake.on('GET', 'api/v1/auth/me', <String, dynamic>{'page': 'login'});
+
+    await expectLater(api.me(), throwsA(isA<DioException>()));
+  });
+
+  test('a 200 that is not a request record fails instead of filing',
+      () async {
+    fake.on('POST', 'api/v1/book-requests', <String, dynamic>{'html': true});
+
+    await expectLater(
+      api.createRequest(mediaKind: 'ebook', title: 'Dune'),
+      throwsA(isA<DioException>()),
+    );
+  });
+
+  test('an empty pair answer fails instead of filing', () async {
+    fake.on('POST', 'api/v1/book-requests/pairs', <Map<String, dynamic>>[]);
+
+    await expectLater(
+      api.createRequestPair(title: 'Snow Crash'),
+      throwsA(isA<DioException>()),
+    );
+  });
 }

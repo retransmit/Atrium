@@ -149,7 +149,15 @@ class BookOrbitSessionInterceptor extends Interceptor {
           'username': signIn.username,
           'password': signIn.password,
         },
-        options: Options(extra: <String, dynamic>{_ownRequest: true}),
+        options: Options(
+          extra: <String, dynamic>{
+            _ownRequest: true,
+            // The shared limiter must not replay a sign-in: this session
+            // starts its own hold on a 429, and every replay is one more
+            // doomed attempt at an exhausted limiter.
+            RateLimitInterceptor.skipKey: true,
+          },
+        ),
       );
       final Object? data = response.data;
       final String jwt =

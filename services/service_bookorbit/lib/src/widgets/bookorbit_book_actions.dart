@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:core_models/core_models.dart';
 import 'package:core_ui/core_ui.dart';
 import 'package:flutter/material.dart';
@@ -40,11 +42,14 @@ Future<void> showBookOrbitHandoffs(
               style: Theme.of(sheetContext).textTheme.titleSmall,
             ),
           ),
-          ListTile(
-            leading: const Icon(Icons.menu_book),
-            title: const Text('Open in BookOrbit app'),
-            onTap: () => Navigator.of(sheetContext).pop('app'),
-          ),
+          // The app is an Android package; on other platforms the browser
+          // is the only honest destination (the fallback store is Play).
+          if (Platform.isAndroid)
+            ListTile(
+              leading: const Icon(Icons.menu_book),
+              title: const Text('Open in BookOrbit app'),
+              onTap: () => Navigator.of(sheetContext).pop('app'),
+            ),
           ListTile(
             leading: const Icon(Icons.open_in_new),
             title: const Text('Open in browser'),

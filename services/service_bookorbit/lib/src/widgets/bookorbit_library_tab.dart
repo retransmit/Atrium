@@ -24,6 +24,9 @@ class _BookOrbitLibraryTabState extends ConsumerState<BookOrbitLibraryTab> {
   int _page = 0;
   int _total = 0;
   bool _loading = false;
+  // Bumped by every load: a completion whose generation no longer matches
+  // belongs to a superseded query and must not touch the grid.
+  int _generation = 0;
   // The grid opens on the newest shelf: recently added, newest first.
   String _sortField = 'addedAt';
   String _sortDir = 'desc';
@@ -35,7 +38,11 @@ class _BookOrbitLibraryTabState extends ConsumerState<BookOrbitLibraryTab> {
   }
 
   Future<void> _load({required bool reset}) async {
-    if (_loading) return;
+    // A reset preempts whatever is in flight - the user changed the
+    // selection and the old query must not fill the grid under it - while
+    // a load-more never doubles up on one already running.
+    if (!reset && _loading) return;
+    final int generation = ++_generation;
     setState(() => _loading = true);
     try {
       final BookOrbitApi api =
@@ -47,7 +54,7 @@ class _BookOrbitLibraryTabState extends ConsumerState<BookOrbitLibraryTab> {
         sortField: _sortField,
         sortDir: _sortDir,
       );
-      if (!mounted) return;
+      if (!mounted || generation != _generation) return;
       setState(() {
         if (reset) {
           _books
@@ -63,7 +70,9 @@ class _BookOrbitLibraryTabState extends ConsumerState<BookOrbitLibraryTab> {
       // The grid shows its own error state; a failed page simply does not
       // extend the list.
     } finally {
-      if (mounted) setState(() => _loading = false);
+      if (mounted && generation == _generation) {
+        setState(() => _loading = false);
+      }
     }
   }
 
