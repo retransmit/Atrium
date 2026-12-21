@@ -37,6 +37,11 @@ Set<String> serviceAuthHeaderNames(ServiceKind kind, InstanceAuth auth) {
           return apiKey.isEmpty ? const <String>{} : const <String>{'X-Api-Key'};
         case ServiceKind.gotify:
           return const <String>{'X-Gotify-Key'};
+        case ServiceKind.bookorbit:
+          // BookOrbit carries its key as a Bearer token through its own
+          // session (the interceptor's BookOrbit case is a deliberate
+          // no-op), so the shared interceptor sets no header for it.
+          return const <String>{};
         case _:
           return const <String>{'X-Api-Key'};
       }
