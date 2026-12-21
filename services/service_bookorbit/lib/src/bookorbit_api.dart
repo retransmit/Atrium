@@ -184,10 +184,15 @@ class BookOrbitApi {
 
   /// Book requests, filtered by [view] (`needs_action`, `in_progress`,
   /// `finished`, `closed`, `hidden`) and/or [status] (the pipeline state).
-  /// The list endpoint takes `limit`, not `page`/`size`.
+  /// With no view the list is the whole queue minus rows the viewer has
+  /// hidden. Ordering is explicit ([sortBy] over [sortDir], e.g.
+  /// `createdAt` desc) so callers are not at the mercy of the endpoint's
+  /// default. The list endpoint takes `limit`, not `page`/`size`.
   Future<BookOrbitRequestPage> requests({
     String? view,
     String? status,
+    String? sortBy,
+    String? sortDir,
     int limit = maxPageSize,
   }) async {
     final Response<dynamic> response = await _dio.get<dynamic>(
@@ -195,6 +200,8 @@ class BookOrbitApi {
       queryParameters: <String, dynamic>{
         if (view != null && view.isNotEmpty) 'view': view,
         if (status != null && status.isNotEmpty) 'status': status,
+        if (sortBy != null && sortBy.isNotEmpty) 'sortBy': sortBy,
+        if (sortDir != null && sortDir.isNotEmpty) 'sortDir': sortDir,
         'limit': limit.clamp(1, maxPageSize),
       },
     );

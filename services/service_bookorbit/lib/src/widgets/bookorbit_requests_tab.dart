@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../bookorbit_api.dart';
 import '../bookorbit_providers.dart';
+import '../bookorbit_status.dart';
 import '../bookorbit_web.dart';
 
 /// The requests tab: counters, a view filter, the request list, and a
@@ -291,40 +292,10 @@ class _RequestCard extends StatelessWidget {
   final void Function(BookOrbitRequest request, {required bool releases})
   onOpenWeb;
 
-  static const Map<String, String> _statusLabel = <String, String>{
-    'pending': 'Awaiting approval',
-    'approved': 'Approved',
-    'searching': 'Searching',
-    'grabbed': 'Grabbed',
-    'downloading': 'Downloading',
-    'importing': 'Importing',
-    'needs_review': 'Needs review',
-    'available': 'Available',
-    'failed': 'Failed',
-    'rejected': 'Rejected',
-    'cancelled': 'Cancelled',
-  };
-
-  static const Map<String, (Color, IconData)> _statusStyle =
-      <String, (Color, IconData)>{
-    'pending': (Colors.amber, Icons.hourglass_top),
-    'approved': (Colors.lightBlue, Icons.check_circle_outline),
-    'searching': (Colors.indigo, Icons.search),
-    'grabbed': (Colors.deepPurple, Icons.download_outlined),
-    'downloading': (Colors.deepPurple, Icons.download),
-    'importing': (Colors.teal, Icons.file_download_outlined),
-    'needs_review': (Colors.orange, Icons.rate_review_outlined),
-    'available': (Colors.green, Icons.auto_stories),
-    'failed': (Colors.red, Icons.error_outline),
-    'rejected': (Colors.red, Icons.block),
-    'cancelled': (Colors.grey, Icons.cancel_outlined),
-  };
-
   @override
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
-    final (Color color, IconData icon) =
-        _statusStyle[request.status] ?? (Colors.grey, Icons.help_outline);
+    final (Color color, IconData icon) = bookorbitStatusStyle(request.status);
     final String line1 = <String>[
       if (request.authors.isNotEmpty) request.authors.join(', '),
       if (request.mediaKindLabel.isNotEmpty) request.mediaKindLabel,
@@ -378,7 +349,7 @@ class _RequestCard extends StatelessWidget {
               TextSpan(
                 children: <InlineSpan>[
                   TextSpan(
-                    text: _statusLabel[request.status] ?? request.status,
+                    text: bookorbitStatusLabel(request.status),
                     style: TextStyle(
                       color: color,
                       fontWeight: FontWeight.w600,

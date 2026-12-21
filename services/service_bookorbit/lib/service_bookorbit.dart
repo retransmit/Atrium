@@ -7,5 +7,6 @@ export 'src/bookorbit_api.dart';
 export 'src/bookorbit_home.dart';
 export 'src/bookorbit_providers.dart';
 export 'src/bookorbit_session.dart';
+export 'src/bookorbit_status.dart';
 export 'src/models/bookorbit_models.dart';
 export 'src/screens/bookorbit_search_screen.dart';

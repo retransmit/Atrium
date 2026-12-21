@@ -1,0 +1,124 @@
+import 'package:atrium/src/dashboard/widgets/bookorbit_widget.dart';
+import 'package:core_models/core_models.dart';
+import 'package:core_ui/core_ui.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
+import 'package:flutter_test/flutter_test.dart';
+import 'package:service_bookorbit/service_bookorbit.dart';
+
+const Instance _instance = Instance(
+  id: 'bookorbit-1',
+  name: 'Home Books',
+  kind: ServiceKind.bookorbit,
+  localUrl: 'http://books.local',
+  externalUrl: '',
+  urlMode: UrlMode.auto,
+  auth: InstanceAuth.apiKey(apiKey: 'dashboard-test-key'),
+);
+
+BookOrbitRequest _request({
+  required String id,
+  required String title,
+  required String status,
+  String mediaKind = 'ebook',
+  DateTime? createdAt,
+  DateTime? completedAt,
+}) => BookOrbitRequest(
+  id: id,
+  title: title,
+  status: status,
+  mediaKind: mediaKind,
+  createdAt: createdAt,
+  completedAt: completedAt,
+);
+
+final DateTime _base = DateTime(2026, 12, 21, 12);
+
+final BookOrbitRequestPage _page = BookOrbitRequestPage(
+  items: <BookOrbitRequest>[
+    _request(
+      id: '1',
+      title: 'Break em Up',
+      status: 'pending',
+      createdAt: _base.subtract(const Duration(days: 1)),
+    ),
+    _request(
+      id: '2',
+      title: 'Chromebook 2',
+      status: 'downloading',
+      createdAt: _base.subtract(const Duration(hours: 3)),
+    ),
+    _request(
+      id: '3',
+      title: 'Pathfinder Box',
+      status: 'available',
+      mediaKind: 'audiobook',
+      createdAt: _base.subtract(const Duration(days: 4)),
+      completedAt: _base.subtract(const Duration(hours: 5)),
+    ),
+  ],
+  total: 3,
+);
+
+Future<void> _pump(WidgetTester tester, ProviderContainer container) async {
+  await tester.pumpWidget(
+    UncontrolledProviderScope(
+      container: container,
+      child: MaterialApp(
+        theme: AtriumTheme.light(null),
+        home: const Scaffold(
+          body: DashboardBookOrbitWidget(instances: <Instance>[_instance]),
+        ),
+      ),
+    ),
+  );
+  await tester.pump();
+  await tester.pump();
+}
+
+void main() {
+  testWidgets('shows recent requests and recent downloads', (
+    WidgetTester tester,
+  ) async {
+    final ProviderContainer container = ProviderContainer(
+      overrides: <Override>[
+        bookorbitRecentActivityProvider(_instance)
+            .overrideWith((_) async => _page),
+      ],
+    );
+    addTearDown(container.dispose);
+    await _pump(tester, container);
+
+    expect(find.text('Recent requests'), findsOneWidget);
+    expect(find.text('Recent downloads'), findsOneWidget);
+    // Every request shows under Recent requests, newest first.
+    expect(find.text('Chromebook 2'), findsOneWidget);
+    expect(find.text('Break em Up'), findsOneWidget);
+    expect(find.text('Downloading'), findsOneWidget);
+    expect(find.text('Awaiting approval'), findsOneWidget);
+    // The available one also lands under Recent downloads, chip and all.
+    expect(find.text('Pathfinder Box'), findsNWidgets(2));
+    expect(find.text('Available'), findsNWidgets(2));
+  });
+
+  testWidgets('says so when there are no requests', (
+    WidgetTester tester,
+  ) async {
+    final ProviderContainer container = ProviderContainer(
+      overrides: <Override>[
+        bookorbitRecentActivityProvider(_instance)
+            .overrideWith(
+              (_) async => BookOrbitRequestPage(
+                items: const <BookOrbitRequest>[],
+                total: 0,
+              ),
+            ),
+      ],
+    );
+    addTearDown(container.dispose);
+    await _pump(tester, container);
+
+    expect(find.text('No book requests yet'), findsOneWidget);
+  });
+}

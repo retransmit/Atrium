@@ -116,3 +116,17 @@ final bookorbitRequestSummaryProvider =
     return api.requestSummary();
   });
 });
+
+/// Recent request activity for the dashboard widget: the newest requests
+/// across every status, ordered server-side so the fetched page holds the
+/// newest rows rather than the oldest. The board's pull-to-refresh drives
+/// updates; the widget does not poll in the background.
+final bookorbitRecentActivityProvider =
+    FutureProvider.autoDispose.family<BookOrbitRequestPage, Instance>((
+  Ref ref,
+  Instance instance,
+) async {
+  final BookOrbitApi api =
+      await ref.watch(bookorbitApiProvider(instance).future);
+  return api.requests(sortBy: 'createdAt', sortDir: 'desc');
+});
