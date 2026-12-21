@@ -1075,9 +1075,18 @@ class BookOrbitNewRequestSheetState
                     // The server's default destination is per media
                     // kind; follow the selection until the user picks
                     // a destination themselves.
-                    if (!_destinationPicked && _destinationRequired) {
-                      _targetLibraryId =
-                          _defaultDestinations[_mediaKind] ?? _targetLibraryId;
+                    if (!_destinationPicked &&
+                        _destinationRequired &&
+                        // 'Both' files one pair into the current
+                        // destination; it has no default of its own to
+                        // recompute from.
+                        _mediaKind != 'both') {
+                      // Recompute from the new kind: keeping the
+                      // previous kind's automatic pick would file the
+                      // request into a library that kind never
+                      // defaulted to.
+                      _targetLibraryId = _defaultDestinations[_mediaKind] ??
+                          (_libraries.length == 1 ? _libraries.first.id : null);
                     }
                   }),
                 ),
