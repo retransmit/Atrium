@@ -229,4 +229,32 @@ void main() {
     expect((body['pagination'] as Map<String, dynamic>)['page'], 1);
     expect(find.text('11/22/63'), findsNWidgets(2));
   });
+
+  testWidgets('the library pane carries the add action', (
+    WidgetTester tester,
+  ) async {
+    final FakeBookOrbit fake = FakeBookOrbit()
+      ..on('GET', 'api/v1/libraries', librariesJson())
+      ..on(
+        'POST',
+        'api/v1/books/query',
+        booksQueryJson(items: const <Map<String, dynamic>>[], total: 0),
+      )
+      ..on('GET', 'api/v1/auth/me', <String, dynamic>{
+        'id': 1,
+        'username': 'demo',
+        'isSuperuser': false,
+        'permissions': <String>['book_request_access'],
+      });
+    await pumpTab(tester, fake);
+
+    // The Sonarr/Radarr convention: the add button floats over the pane.
+    expect(find.text('Add book'), findsOneWidget);
+
+    await tester.tap(find.text('Add book'));
+    await tester.pumpAndSettle();
+
+    // The same sheet the requests pane opens.
+    expect(find.text('New book request'), findsOneWidget);
+  });
 }

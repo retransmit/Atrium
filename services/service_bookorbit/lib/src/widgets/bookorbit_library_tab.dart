@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../bookorbit_api.dart';
 import '../bookorbit_providers.dart';
 import '../widgets/bookorbit_book_actions.dart';
+import 'bookorbit_requests_tab.dart';
 
 /// The library tab: a library filter over a paginated book grid.
 class BookOrbitLibraryTab extends ConsumerStatefulWidget {
@@ -145,6 +146,21 @@ class BookOrbitLibraryTabState extends ConsumerState<BookOrbitLibraryTab> {
         : IndicatorResult.noMore;
   }
 
+  /// Files a request from the library pane: the same sheet the requests
+  /// pane opens, so both panes carry the add action.
+  Future<void> _addBook() async {
+    final List<BookOrbitRequest>? created =
+        await showBookOrbitNewRequestSheet(context, instance: widget.instance);
+    if (created == null || created.isEmpty || !mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(bookOrbitRequestedWhat(created))),
+    );
+    // The filed request belongs to the requests pane, whose view filter
+    // is unknown here, so the whole queue family refreshes.
+    ref.invalidate(bookorbitRequestsProvider);
+    ref.invalidate(bookorbitRequestSummaryProvider(widget.instance));
+  }
+
   @override
   Widget build(BuildContext context) {
     final AsyncValue<List<BookOrbitLibrary>> libraries =
@@ -153,82 +169,103 @@ class BookOrbitLibraryTabState extends ConsumerState<BookOrbitLibraryTab> {
         ref.watch(bookorbitApiProvider(widget.instance)).value;
     final ThemeData theme = Theme.of(context);
 
-    return Column(
+    // The add action floats over every state of the pane, the way the
+    // Sonarr and Radarr panes carry theirs.
+    return Stack(
       children: <Widget>[
-        _LibraryFilter(
-          libraries: libraries,
-          selected: _libraryName,
-          sortField: _sortField,
-          sortDir: _sortDir,
-          onLibrary: (String? name) {
-            setState(() {
-              _libraryName = name;
-              _books.clear();
-              _page = 0;
-              _total = 0;
-            });
-            _refreshController.resetFooter();
-            _load(reset: true);
-          },
-          onSort: (String field, String dir) {
-            setState(() {
-              _sortField = field;
-              _sortDir = dir;
-              _books.clear();
-              _page = 0;
-              _total = 0;
-            });
-            _refreshController.resetFooter();
-            _load(reset: true);
-          },
-        ),
-        Expanded(
-          child: EasyRefresh(
-            header: const ClassicHeader(),
-            controller: _refreshController,
-            footer: _books.length < _total ? const ClassicFooter() : null,
-            onRefresh: _refresh,
-            onLoad: _books.length < _total ? _loadMore : null,
-            child: _BookGrid(
-              books: _books,
-              loading: _loading && _books.isEmpty,
-              error: _queryFailed
-                  ? ErrorView(
-                      title: 'No books loaded',
-                      message: 'Pull down to load the library, or check the '
-                          'instance connection.',
-                      onRetry: _refresh,
-                    )
-                  : null,
-              failureBanner: _refreshFailed
-                  ? _RefreshFailureBanner(onRetry: _refresh)
-                  : null,
-              theme: theme,
-              // The list response carries no trustworthy has-cover flag
-              // (its items ship no such field), so every book gets its
-              // cover URL; a book with no cover file 404s into the
-              // placeholder, which is the honest answer for it.
-              coverUrlFor: api == null
-                  ? null
-                  : (BookOrbitBookSummary book) => api.coverUrl(
-                        book.id,
-                        coverVersion: book.coverVersion,
-                      ),
-              onTap: (BookOrbitBookSummary book) => showBookOrbitHandoffs(
-                context,
-                ref: ref,
-                instance: widget.instance,
-                bookId: book.id,
-                title: book.title,
-              ),
-              onLongPress: (BookOrbitBookSummary book) => showBookOrbitHandoffs(
-                context,
-                ref: ref,
-                instance: widget.instance,
-                bookId: book.id,
-                title: book.title,
+        Column(
+          children: <Widget>[
+            _LibraryFilter(
+              libraries: libraries,
+              selected: _libraryName,
+              sortField: _sortField,
+              sortDir: _sortDir,
+              onLibrary: (String? name) {
+                setState(() {
+                  _libraryName = name;
+                  _books.clear();
+                  _page = 0;
+                  _total = 0;
+                });
+                _refreshController.resetFooter();
+                _load(reset: true);
+              },
+              onSort: (String field, String dir) {
+                setState(() {
+                  _sortField = field;
+                  _sortDir = dir;
+                  _books.clear();
+                  _page = 0;
+                  _total = 0;
+                });
+                _refreshController.resetFooter();
+                _load(reset: true);
+              },
+            ),
+            Expanded(
+              child: EasyRefresh(
+                header: const ClassicHeader(),
+                controller: _refreshController,
+                footer: _books.length < _total ? const ClassicFooter() : null,
+                onRefresh: _refresh,
+                onLoad: _books.length < _total ? _loadMore : null,
+                child: _BookGrid(
+                  books: _books,
+                  loading: _loading && _books.isEmpty,
+                  error: _queryFailed
+                      ? ErrorView(
+                          title: 'No books loaded',
+                          message:
+                              'Pull down to load the library, or check the '
+                              'instance connection.',
+                          onRetry: _refresh,
+                        )
+                      : null,
+                  failureBanner: _refreshFailed
+                      ? _RefreshFailureBanner(onRetry: _refresh)
+                      : null,
+                  theme: theme,
+                  // The list response carries no trustworthy has-cover flag
+                  // (its items ship no such field), so every book gets its
+                  // cover URL; a book with no cover file 404s into the
+                  // placeholder, which is the honest answer for it.
+                  coverUrlFor: api == null
+                      ? null
+                      : (BookOrbitBookSummary book) => api.coverUrl(
+                            book.id,
+                            coverVersion: book.coverVersion,
+                          ),
+                  onTap: (BookOrbitBookSummary book) => showBookOrbitHandoffs(
+                    context,
+                    ref: ref,
+                    instance: widget.instance,
+                    bookId: book.id,
+                    title: book.title,
+                  ),
+                  onLongPress: (BookOrbitBookSummary book) =>
+                      showBookOrbitHandoffs(
+                    context,
+                    ref: ref,
+                    instance: widget.instance,
+                    bookId: book.id,
+                    title: book.title,
+                  ),
+                ),
               ),
             ),
+          ],
+        ),
+        Positioned(
+          right: Insets.md,
+          bottom: Insets.md,
+          child: FloatingActionButton.extended(
+            heroTag: 'bookorbit_library_add_book_fab',
+            shape: const StadiumBorder(),
+            backgroundColor: theme.colorScheme.primaryContainer,
+            foregroundColor: theme.colorScheme.onPrimaryContainer,
+            onPressed: _addBook,
+            icon: const Icon(Icons.add),
+            label: const Text('Add book'),
           ),
         ),
       ],
