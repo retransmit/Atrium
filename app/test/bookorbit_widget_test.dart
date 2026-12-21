@@ -400,4 +400,120 @@ void main() {
     await tester.pump();
     expect(find.text('Could not load'), findsOneWidget);
   });
+
+  testWidgets(
+      'a retry after a failed reload shows the spinner, not the stale '
+      'error beside the retained posters', (WidgetTester tester) async {
+    // Attempt 1 succeeds; attempts 2 and 3 hang behind their own gates.
+    final List<Completer<BookOrbitRequestPage>> gates =
+        <Completer<BookOrbitRequestPage>>[
+      Completer<BookOrbitRequestPage>(),
+      Completer<BookOrbitRequestPage>(),
+    ];
+    int attempt = 0;
+    final ProviderContainer container = ProviderContainer(
+      // No retry: the error is the state under test, and riverpod's default
+      // retry timer would outlive the test.
+      retry: (int retryCount, Object error) => null,
+      overrides: <Override>[
+        bookorbitRecentActivityProvider(_instance).overrideWith((_) {
+          attempt++;
+          if (attempt == 1) {
+            return Future<BookOrbitRequestPage>.value(_page);
+          }
+          return gates[attempt - 2].future;
+        }),
+        bookorbitRecentDownloadsProvider(_instance)
+            .overrideWith((_) async => _downloadsPage),
+      ],
+    );
+    addTearDown(container.dispose);
+    await _pump(tester, container);
+    expect(find.text('Chromebook 2'), findsOneWidget);
+
+    // A board refresh (the same invalidate the Retry buttons run) reloads
+    // and fails.
+    container.invalidate(bookorbitRecentActivityProvider(_instance));
+    await tester.pump();
+    gates[0].completeError(Exception('down'));
+    await tester.pump();
+    await tester.pumpAndSettle();
+    expect(find.text('Could not load'), findsOneWidget);
+
+    // Tapping Retry starts the reload: riverpod carries the prior value
+    // and the prior error onto the reload state, so the loading flag has
+    // to count this state - the spinner replaces the stale error row.
+    await tester.tap(find.text('Retry').first);
+    await tester.pump();
+    await tester.pump();
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    expect(find.text('Could not load'), findsNothing);
+    // The posters riverpod kept stay visible beside the spinner.
+    expect(find.text('Chromebook 2'), findsOneWidget);
+
+    gates[1].completeError(Exception('still down'));
+    await tester.pump();
+    await tester.pumpAndSettle();
+    expect(find.text('Could not load'), findsOneWidget);
+  });
+
+  testWidgets(
+      'a failed instance keeps its error row beside a loading sibling '
+      'spinner in the same collection', (WidgetTester tester) async {
+    const Instance second = Instance(
+      id: 'bookorbit-2',
+      name: 'BookOrbit B',
+      kind: ServiceKind.bookorbit,
+      localUrl: 'https://books.example.test',
+      externalUrl: '',
+      urlMode: UrlMode.forceLocal,
+      auth: InstanceAuth.userPass(username: 'other', password: 'other'),
+    );
+    final ProviderContainer container = ProviderContainer(
+      // No retry: the error is the state under test, and riverpod's default
+      // retry timer would outlive the test.
+      retry: (int retryCount, Object error) => null,
+      overrides: <Override>[
+        // Instance A's requests never settle; instance B's requests fail.
+        bookorbitRecentActivityProvider(_instance).overrideWith(
+          (_) => Completer<BookOrbitRequestPage>().future,
+        ),
+        bookorbitRecentActivityProvider(second).overrideWith(
+          (_) async => throw Exception('boom'),
+        ),
+        bookorbitRecentDownloadsProvider(_instance)
+            .overrideWith((_) async => _downloadsPage),
+        bookorbitRecentDownloadsProvider(second)
+            .overrideWith((_) async => _downloadsPage),
+      ],
+    );
+    addTearDown(container.dispose);
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp(
+          home: Scaffold(
+            // Mirror the board: the card gets its content height in a
+            // scrollable, and two indicators plus rows are taller than a
+            // bare Scaffold viewport.
+            body: ListView(
+              children: <Widget>[
+                DashboardBookOrbitWidget(
+                  instances: const <Instance>[_instance, second],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+
+    // The spinner belongs to instance A's pending load and the error row
+    // to instance B's settled failure: both render together instead of
+    // the loading sibling masking the failure until it settles.
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    expect(find.text('Could not load'), findsOneWidget);
+    expect(find.text('Retry'), findsOneWidget);
+  });
 }

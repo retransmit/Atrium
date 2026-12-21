@@ -103,10 +103,15 @@ class _DashboardBookOrbitWidgetState
           ref.watch(bookorbitRecentActivityProvider(i));
       final AsyncValue<BookOrbitRequestPage> downloads =
           ref.watch(bookorbitRecentDownloadsProvider(i));
-      requestsLoading |= page.isLoading && !page.hasValue;
-      requestsError |= page.hasError;
-      downloadsLoading |= downloads.isLoading && !downloads.hasValue;
-      downloadsError |= downloads.hasError;
+      // riverpod carries the prior value and the prior error onto a reload
+      // state, so loading must count a retry that still holds both (the
+      // spinner replaces the stale error row), and the error flag must
+      // exclude instances that are reloading.
+      requestsLoading |= page.isLoading && (!page.hasValue || page.hasError);
+      requestsError |= page.hasError && !page.isLoading;
+      downloadsLoading |=
+          downloads.isLoading && (!downloads.hasValue || downloads.hasError);
+      downloadsError |= downloads.hasError && !downloads.isLoading;
       for (final BookOrbitRequest r
           in page.value?.items ?? const <BookOrbitRequest>[]) {
         entries.add(_Entry(i, r, _coverFor(r, api)));
@@ -232,13 +237,12 @@ class _SectionLabel extends StatelessWidget {
   }
 }
 
-/// One collection's own loading and error state. Loading is checked before
-/// error because riverpod carries the prior error onto a reload state: an
-/// error-first check would show the stale error row through the whole
-/// retry instead of the spinner. The indicator replaces the posters only
-/// when the collection has no usable entries - posters fetched by another
-/// instance stay visible beside it, and the retry stays scoped to this
-/// collection's providers.
+/// One collection's own loading and error state. The flags arrive per
+/// instance and exclude reloading instances from the error (the loading
+/// flag covers the retry), so a spinner and an error row can belong to
+/// different instances of the same collection at once and render together:
+/// posters fetched by a healthy sibling stay visible beside them, and the
+/// retry stays scoped to this collection's providers.
 class _CollectionState extends StatelessWidget {
   const _CollectionState({
     required this.loading,
@@ -256,24 +260,28 @@ class _CollectionState extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    Widget? indicator;
-    if (loading) {
-      indicator = const Padding(
-        padding: EdgeInsets.all(Insets.sm),
-        child: SizedBox(
-          width: 22,
-          height: 22,
-          child: CircularProgressIndicator(strokeWidth: 2.5),
+    final List<Widget> indicators = <Widget>[
+      if (loading)
+        const Padding(
+          padding: EdgeInsets.all(Insets.sm),
+          child: SizedBox(
+            width: 22,
+            height: 22,
+            child: CircularProgressIndicator(strokeWidth: 2.5),
+          ),
         ),
+      if (error) DashboardErrorRow(onRetry: onRetry),
+    ];
+    if (indicators.isEmpty) return child;
+    if (!hasEntries) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: indicators,
       );
-    } else if (error) {
-      indicator = DashboardErrorRow(onRetry: onRetry);
     }
-    if (indicator == null) return child;
-    if (!hasEntries) return indicator;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
-      children: <Widget>[child, indicator],
+      children: <Widget>[child, ...indicators],
     );
   }
 }
