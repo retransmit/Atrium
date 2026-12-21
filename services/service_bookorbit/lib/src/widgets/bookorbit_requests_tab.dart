@@ -647,12 +647,23 @@ class _NewRequestSheetState extends ConsumerState<_NewRequestSheet> {
   }
 
   @override
-  Widget build(BuildContext context) => Padding(
-        padding: EdgeInsets.only(
-          // The sheet grows under the keyboard; the top inset keeps its
-          // title clear of the status bar.
-          top: MediaQuery.viewPaddingOf(context).top,
-          bottom: MediaQuery.viewInsetsOf(context).bottom,
+  Widget build(BuildContext context) {
+    final double keyboard = MediaQuery.viewInsetsOf(context).bottom;
+    return Padding(
+      padding: EdgeInsets.only(
+        // The sheet grows under the keyboard; the top inset keeps its
+        // title clear of the status bar.
+        top: MediaQuery.viewPaddingOf(context).top,
+        bottom: keyboard,
+      ),
+      // An uncapped sheet grows past the top of the screen once the
+      // keyboard shrinks the working area, and its title lands under
+      // the clock. Capping the scrollable keeps the sheet's top - and
+      // the title with it - below the status bar however tall the form
+      // grows; the form scrolls inside the cap.
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.sizeOf(context).height * 0.88 - keyboard,
         ),
         child: SingleChildScrollView(
           padding: Insets.page,
@@ -787,5 +798,7 @@ class _NewRequestSheetState extends ConsumerState<_NewRequestSheet> {
             ),
           ),
         ),
-      );
+      ),
+    );
+  }
 }
