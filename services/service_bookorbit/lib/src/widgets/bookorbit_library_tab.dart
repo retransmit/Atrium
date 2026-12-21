@@ -28,6 +28,10 @@ class _BookOrbitLibraryTabState extends ConsumerState<BookOrbitLibraryTab> {
   int _page = 0;
   int _total = 0;
   bool _loading = false;
+  // The last query failed: distinct from "loaded, and there is nothing" -
+  // a successful empty result must reach the grid's empty state, not its
+  // error view.
+  bool _queryFailed = false;
   // Bumped by every load: a completion whose generation no longer matches
   // belongs to a superseded query and must not touch the grid.
   int _generation = 0;
@@ -47,11 +51,11 @@ class _BookOrbitLibraryTabState extends ConsumerState<BookOrbitLibraryTab> {
     super.dispose();
   }
 
-  Future<void> _load({required bool reset}) async {
+  Future<bool> _load({required bool reset}) async {
     // A reset preempts whatever is in flight - the user changed the
     // selection and the old query must not fill the grid under it - while
     // a load-more never doubles up on one already running.
-    if (!reset && _loading) return;
+    if (!reset && _loading) return true;
     final int generation = ++_generation;
     setState(() => _loading = true);
     try {
@@ -64,7 +68,7 @@ class _BookOrbitLibraryTabState extends ConsumerState<BookOrbitLibraryTab> {
         sortField: _sortField,
         sortDir: _sortDir,
       );
-      if (!mounted || generation != _generation) return;
+      if (!mounted || generation != _generation) return true;
       setState(() {
         if (reset) {
           _books
@@ -75,10 +79,17 @@ class _BookOrbitLibraryTabState extends ConsumerState<BookOrbitLibraryTab> {
         }
         _page = page;
         _total = result.total;
+        _queryFailed = false;
       });
+      return true;
     } on Object {
-      // The grid shows its own error state; a failed page simply does not
-      // extend the list.
+      // Keep the books and the page cursor exactly as they are so the user
+      // can retry; record the failure so the grid shows it instead of
+      // passing a failed query off as an empty library.
+      if (mounted && generation == _generation) {
+        setState(() => _queryFailed = true);
+      }
+      return false;
     } finally {
       if (mounted && generation == _generation) {
         setState(() => _loading = false);
@@ -90,7 +101,7 @@ class _BookOrbitLibraryTabState extends ConsumerState<BookOrbitLibraryTab> {
 
   Future<IndicatorResult> _loadMore() async {
     final int generation = _generation;
-    await _load(reset: false);
+    final bool ok = await _load(reset: false);
     if (!mounted || _generation != generation + 1) {
       // The query was replaced under this load (a filter change preempts
       // it) or it never started: an obsolete callback must not report
@@ -98,6 +109,11 @@ class _BookOrbitLibraryTabState extends ConsumerState<BookOrbitLibraryTab> {
       // it is handed, and a stale noMore strands the footer until the next
       // pull-to-refresh.
       return IndicatorResult.success;
+    }
+    if (!ok) {
+      // Report the failed page so the footer says so and stays retryable,
+      // instead of a silent success that strands the list mid-shelf.
+      return IndicatorResult.fail;
     }
     return _books.length < _total
         ? IndicatorResult.success
@@ -151,7 +167,7 @@ class _BookOrbitLibraryTabState extends ConsumerState<BookOrbitLibraryTab> {
             child: _BookGrid(
               books: _books,
               loading: _loading && _books.isEmpty,
-              error: _books.isEmpty && !_loading
+              error: _queryFailed
                   ? ErrorView(
                       title: 'No books loaded',
                       message: 'Pull down to load the library, or check the '
