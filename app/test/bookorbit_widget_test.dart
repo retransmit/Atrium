@@ -447,7 +447,7 @@ void main() {
     await tester.pump();
     await tester.pump();
     expect(find.byType(CircularProgressIndicator), findsOneWidget);
-    expect(find.text('Could not load'), findsNothing);
+    expect(find.text('Exception: down'), findsNothing);
     // The posters riverpod kept stay visible beside the spinner.
     expect(find.text('Chromebook 2'), findsOneWidget);
 
