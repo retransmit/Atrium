@@ -193,6 +193,26 @@ void _warningTests() {
     expect(w, contains('401'));
   });
 
+  test('Authorization warns about the session-owned Bearer', () {
+    // BookOrbit's own session carries the key or the sign-in JWT as the
+    // Bearer header, outside the shared interceptor's header set.
+    final String? w = headerConflictWarning('Authorization', <Instance>[
+      inst('Books', ServiceKind.bookorbit, key),
+      inst('Books pw', ServiceKind.bookorbit, up),
+    ]);
+
+    expect(w, contains('Books'));
+    expect(w, contains('replaced'));
+  });
+
+  test('BookOrbit with plex auth has no session Bearer to warn about', () {
+    final String? w = headerConflictWarning('Authorization', <Instance>[
+      inst('Books', ServiceKind.bookorbit, const InstanceAuth.plexToken(token: 't')),
+    ]);
+
+    expect(w, isNull);
+  });
+
   test('the recommended header warns about nothing', () {
     expect(
       headerConflictWarning('Proxy-Authorization', <Instance>[
