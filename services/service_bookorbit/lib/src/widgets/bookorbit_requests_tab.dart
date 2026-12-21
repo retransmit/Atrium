@@ -563,6 +563,12 @@ class BookOrbitNewRequestSheetState
   /// a retry succeeds.
   String? _destinationError;
 
+  /// The server's default destination per media kind, and whether the
+  /// user picked a destination themselves - a pick survives media-kind
+  /// changes, an automatic preselection does not.
+  Map<String, int> _defaultDestinations = <String, int>{};
+  bool _destinationPicked = false;
+
   @override
   void initState() {
     super.initState();
@@ -618,9 +624,10 @@ class BookOrbitNewRequestSheetState
       }
       setState(() {
         _libraries = libraries;
+        _defaultDestinations = destinations;
         _destinationRequired = true;
         _destinationsLoading = false;
-        _targetLibraryId ??= destinations['ebook'] ??
+        _targetLibraryId ??= destinations[_mediaKind] ??
             (libraries.length == 1 ? libraries.first.id : null);
       });
     } on Object catch (error) {
@@ -1053,8 +1060,16 @@ class BookOrbitNewRequestSheetState
                     ),
                   ],
                   selected: <String>{_mediaKind},
-                  onSelectionChanged: (Set<String> selection) =>
-                      setState(() => _mediaKind = selection.first),
+                  onSelectionChanged: (Set<String> selection) => setState(() {
+                    _mediaKind = selection.first;
+                    // The server's default destination is per media
+                    // kind; follow the selection until the user picks
+                    // a destination themselves.
+                    if (!_destinationPicked && _destinationRequired) {
+                      _targetLibraryId =
+                          _defaultDestinations[_mediaKind] ?? _targetLibraryId;
+                    }
+                  }),
                 ),
                 if (_mediaKind == 'both')
                   Padding(
@@ -1181,8 +1196,10 @@ class BookOrbitNewRequestSheetState
                               child: Text(library.name),
                             ),
                         ],
-                        onChanged: (int? value) =>
-                            setState(() => _targetLibraryId = value),
+                        onChanged: (int? value) => setState(() {
+                          _targetLibraryId = value;
+                          _destinationPicked = true;
+                        }),
                       ),
                   ],
                   const SizedBox(height: Insets.sm),
