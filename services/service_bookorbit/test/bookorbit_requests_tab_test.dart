@@ -279,6 +279,48 @@ void main() {
     expect(find.text('Request'), findsNothing);
   });
 
+  testWidgets(
+      'a default destination the picker does not list is not preselected',
+      (WidgetTester tester) async {
+    final FakeBookOrbit fake = FakeBookOrbit();
+    fake.on('GET', 'api/v1/auth/me', <String, dynamic>{
+      'id': 1,
+      'username': 'demo',
+      'isSuperuser': true,
+      'permissions': <String>['book_request_access'],
+    });
+    fake.on('GET', 'api/v1/libraries', librariesJson());
+    // The instance default names a library this account cannot see:
+    // the picker lists only libraries 6 and 7.
+    fake.on(
+        'GET', 'api/v1/book-requests/default-destinations', <String, dynamic>{
+      'ebook': <String, dynamic>{'libraryId': 9},
+    });
+    fake.on('GET', 'api/v1/book-requests', requestsJson());
+    fake.on('GET', 'api/v1/book-requests/summary', <String, dynamic>{
+      'pending': 0,
+      'allTotal': 0,
+    });
+
+    await pumpTab(tester, fake);
+    await tester.tap(find.byType(FloatingActionButton));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('File without a match'));
+    await tester.pumpAndSettle();
+
+    // The hidden default is not preselected: filing without picking
+    // stops at the client rule instead of sending a target the server
+    // would refuse.
+    await tester.enterText(find.byType(TextFormField).first, 'Dune');
+    await tester.ensureVisible(find.text('Request'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Request'));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('second pair of eyes'), findsOneWidget);
+    expect(fake.lastBody.containsKey('POST api/v1/book-requests'), isFalse);
+  });
+
   testWidgets('a match searched from the providers rides into the request',
       (WidgetTester tester) async {
     final FakeBookOrbit fake = FakeBookOrbit();

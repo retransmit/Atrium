@@ -633,8 +633,16 @@ class BookOrbitNewRequestSheetState
         _defaultDestinations = destinations;
         _destinationRequired = true;
         _destinationsLoading = false;
-        _targetLibraryId ??= destinations[_mediaKind] ??
-            (libraries.length == 1 ? libraries.first.id : null);
+        // Only preselect a default the picker actually lists: an
+        // instance default the account cannot see would leave the
+        // dropdown without a selection and file a hidden target the
+        // server refuses.
+        final int? visibleDefault = destinations[_mediaKind];
+        _targetLibraryId ??= visibleDefault != null &&
+                libraries
+                    .any((BookOrbitLibrary lib) => lib.id == visibleDefault)
+            ? visibleDefault
+            : (libraries.length == 1 ? libraries.first.id : null);
       });
     } on Object catch (error) {
       if (!mounted) {
@@ -1085,8 +1093,19 @@ class BookOrbitNewRequestSheetState
                       // previous kind's automatic pick would file the
                       // request into a library that kind never
                       // defaulted to.
-                      _targetLibraryId = _defaultDestinations[_mediaKind] ??
-                          (_libraries.length == 1 ? _libraries.first.id : null);
+                      // A default the picker does not list is not
+                      // preselected; the user picks instead.
+                      final int? visibleDefault =
+                          _defaultDestinations[_mediaKind];
+                      _targetLibraryId = visibleDefault != null &&
+                              _libraries.any(
+                                (BookOrbitLibrary lib) =>
+                                    lib.id == visibleDefault,
+                              )
+                          ? visibleDefault
+                          : (_libraries.length == 1
+                              ? _libraries.first.id
+                              : null);
                     }
                   }),
                 ),
