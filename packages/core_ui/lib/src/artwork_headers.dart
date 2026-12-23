@@ -135,6 +135,13 @@ abstract final class ArtworkHeaders {
         (ServiceKind.plex, InstanceAuthPlex(:final String token))
             when token.isNotEmpty =>
           <String, String>{'X-Plex-Token': token},
+        // BookOrbit's covers refuse query-parameter auth, so its key rides
+        // as the Bearer header its API uses. Rebuilt from the instance on
+        // every profile refresh, so a profile round-trip restores it even
+        // when the API client itself is reused without a re-attach.
+        (ServiceKind.bookorbit, InstanceAuthApiKey(:final String apiKey))
+            when apiKey.trim().isNotEmpty =>
+          <String, String>{'Authorization': 'Bearer ${apiKey.trim()}'},
         _ => const <String, String>{},
       };
 

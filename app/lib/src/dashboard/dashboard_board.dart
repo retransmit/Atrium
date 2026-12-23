@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/legacy.dart';
 import 'package:service_adguard_home/service_adguard_home.dart';
+import 'package:service_bookorbit/service_bookorbit.dart';
 import 'package:service_dashdot/service_dashdot.dart';
 import 'package:service_emby/service_emby.dart' as emby;
 import 'package:service_glances/service_glances.dart';
@@ -35,6 +36,7 @@ import '../screens/calendar_screen.dart';
 import 'dashboard_layout.dart';
 import 'dashboard_widget_kind.dart';
 import 'widgets/adguard_home_widget.dart';
+import 'widgets/bookorbit_widget.dart';
 import 'widgets/cleanuparr_widget.dart';
 import 'widgets/technitium_widget.dart';
 import 'widgets/dashdot_widget.dart';
@@ -143,14 +145,25 @@ class DashboardBoard extends ConsumerWidget {
 
   static List<Instance> _byKind(List<Instance> instances, ServiceKind kind) {
     final Set<String> seenIds = <String>{};
-    final Set<String> seenEndpoints = <String>{};
+    // Two instances at one endpoint are the same server for every kind whose
+    // widget shows server-wide content - NZBGet's control and restricted
+    // users read the same queue, so collapsing those on the endpoint is
+    // right. BookOrbit is the exception: its request queue is viewer-scoped,
+    // so distinct accounts on one server see distinct rows and must not
+    // collapse. Only BookOrbit dedupes by credentials.
+    final Set<(String, InstanceAuth?)> seenEndpoints =
+        <(String, InstanceAuth?)>{};
     final List<Instance> out = <Instance>[];
     for (final Instance i in instances) {
       if (i.kind != kind) continue;
       if (!seenIds.add(i.id)) continue;
       final String endpoint =
           i.localUrl.isNotEmpty ? i.localUrl : i.externalUrl;
-      if (endpoint.isNotEmpty && !seenEndpoints.add(endpoint)) continue;
+      final InstanceAuth? accountKey =
+          kind == ServiceKind.bookorbit ? i.auth : null;
+      if (endpoint.isNotEmpty && !seenEndpoints.add((endpoint, accountKey))) {
+        continue;
+      }
       out.add(i);
     }
     return out;
@@ -229,6 +242,10 @@ class DashboardBoard extends ConsumerWidget {
       case DashboardWidgetKind.technitium:
         return DashboardTechnitiumWidget(
           instances: _byKind(instances, ServiceKind.technitium),
+        );
+      case DashboardWidgetKind.bookorbit:
+        return DashboardBookOrbitWidget(
+          instances: _byKind(instances, ServiceKind.bookorbit),
         );
       case DashboardWidgetKind.wakeOnLan:
         return const DashboardWakeOnLanWidget();
@@ -317,6 +334,9 @@ class DashboardBoard extends ConsumerWidget {
           ref.invalidate(technitiumStatsProvider(i));
           ref.invalidate(technitiumDashboardStatsProvider(i));
           ref.invalidate(technitiumSettingsProvider(i));
+        case ServiceKind.bookorbit:
+          ref.invalidate(bookorbitRecentActivityProvider(i));
+          ref.invalidate(bookorbitRecentDownloadsProvider(i));
         default:
           break;
       }
@@ -393,10 +413,10 @@ class _EditBoard extends ConsumerWidget {
                           icon: const Icon(Icons.add_circle_outline),
                           onPressed:
                               DashboardBoard._configured(
-                            c.kind,
-                            instances,
-                            wolDeviceCount: wolCount,
-                          )
+                                c.kind,
+                                instances,
+                                wolDeviceCount: wolCount,
+                              )
                                   ? () => ref
                                       .read(dashboardLayoutProvider.notifier)
                                       .setEnabled(c.kind, true)

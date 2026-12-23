@@ -167,6 +167,7 @@
             <data android:scheme="jellyfin" />
         </intent>
         <package android:name="com.plexapp.android" />
+        <package android:name="app.bookorbit.reader" />
         <!-- Android 11+ package visibility: needed for url_launcher to resolve
              a browser for the About screen's source-code link. -->
         <intent>

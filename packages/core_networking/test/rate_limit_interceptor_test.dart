@@ -99,6 +99,24 @@ void main() {
       );
       expect(attempts, 1, reason: 'a 500 may already have been acted on');
     });
+
+    test('a request that opted out is never replayed', () async {
+      // A sign-in that starts its own hold must not be retried here first:
+      // every replay is another doomed attempt at an exhausted limiter.
+      final adapter = _RateLimitedAdapter(failures: 99);
+      final Dio dio = _dioWith(adapter);
+
+      await expectLater(
+        dio.get<dynamic>(
+          '/a',
+          options: Options(
+            extra: <String, dynamic>{RateLimitInterceptor.skipKey: true},
+          ),
+        ),
+        throwsA(isA<DioException>()),
+      );
+      expect(adapter.attempts, 1, reason: 'the request owns its hold');
+    });
   });
 
   group('parseRetryAfter', () {

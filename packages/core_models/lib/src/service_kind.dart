@@ -35,7 +35,8 @@ enum ServiceKind {
   cleanuparr,
   slskd,
   gotify,
-  technitium;
+  technitium,
+  bookorbit;
 
   /// All [ServiceKind] entries sorted alphabetically by their display name.
   static List<ServiceKind> get sortedValues =>
@@ -86,6 +87,7 @@ extension ServiceKindX on ServiceKind {
         ServiceKind.slskd => 'slskd',
         ServiceKind.gotify => 'Gotify',
         ServiceKind.technitium => 'Technitium DNS',
+        ServiceKind.bookorbit => 'BookOrbit',
       };
 
   /// One-line role description.
@@ -122,6 +124,7 @@ extension ServiceKindX on ServiceKind {
         ServiceKind.slskd => 'Soulseek client',
         ServiceKind.gotify => 'Notifications',
         ServiceKind.technitium => 'Network-wide DNS & ad blocking',
+        ServiceKind.bookorbit => 'Books & audiobooks',
       };
 
   /// Whether this service's integration is still in beta. Surfaced as a
@@ -134,7 +137,8 @@ extension ServiceKindX on ServiceKind {
         ServiceKind.cleanuparr ||
         ServiceKind.slskd ||
         ServiceKind.gotify ||
-        ServiceKind.technitium =>
+        ServiceKind.technitium ||
+        ServiceKind.bookorbit =>
           true,
         _ => false,
       };
@@ -185,6 +189,8 @@ extension ServiceKindX on ServiceKind {
         // The port the official Docker image listens on.
         ServiceKind.gotify => 80,
         ServiceKind.technitium => 5380,
+        // BookOrbit's own Docker image listens on 3000.
+        ServiceKind.bookorbit => 3000,
       };
 
   /// What auth flow the service uses by default. Some services (Jellyfin) can
@@ -224,7 +230,10 @@ extension ServiceKindX on ServiceKind {
         ServiceKind.nzbget ||
         ServiceKind.transmission ||
         ServiceKind.rtorrent ||
-        ServiceKind.navidrome =>
+        ServiceKind.navidrome ||
+        // BookOrbit's login hands out a short-lived JWT that the service
+        // module keeps fresh; the form collects the account like Jellyfin's.
+        ServiceKind.bookorbit =>
           AuthStyle.userPass,
         ServiceKind.plex => AuthStyle.plexToken,
         // Deluge's Web UI takes a password with no username; it is still a
@@ -256,7 +265,9 @@ extension ServiceKindX on ServiceKind {
         ServiceKind.jellyfin ||
         ServiceKind.emby ||
         ServiceKind.plex ||
-        ServiceKind.navidrome =>
+        ServiceKind.navidrome ||
+        // A library server for books and audiobooks, requests included.
+        ServiceKind.bookorbit =>
           ServiceRole.mediaServer,
         ServiceKind.qbittorrent ||
         ServiceKind.sabnzbd ||

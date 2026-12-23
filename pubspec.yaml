@@ -57,3 +57,4 @@ workspace:
   - services/service_slskd
   - services/service_gotify
   - services/service_technitium
+  - services/service_bookorbit

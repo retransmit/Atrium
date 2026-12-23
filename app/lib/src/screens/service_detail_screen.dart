@@ -36,6 +36,7 @@ import 'package:service_adguard_home/service_adguard_home.dart';
 import 'package:service_aria2/service_aria2.dart';
 import 'package:service_cleanuparr/service_cleanuparr.dart';
 import 'package:service_slskd/service_slskd.dart';
+import 'package:service_bookorbit/service_bookorbit.dart';
 import 'package:service_technitium/service_technitium.dart';
 
 import 'dashboard_screen.dart';
@@ -123,6 +124,15 @@ class _ServiceDetailScreenState extends ConsumerState<ServiceDetailScreen> {
     }
     if (instance.kind == ServiceKind.navidrome) {
       return NavidromeHome(
+        instance: instance,
+        drawer: ServicesDrawer(
+          instances: ref.watch(activeInstancesProvider),
+          profile: ref.watch(activeProfileProvider),
+        ),
+      );
+    }
+    if (instance.kind == ServiceKind.bookorbit) {
+      return BookOrbitHome(
         instance: instance,
         drawer: ServicesDrawer(
           instances: ref.watch(activeInstancesProvider),
@@ -439,6 +449,8 @@ class _ServiceDetailScreenState extends ConsumerState<ServiceDetailScreen> {
       ServiceKind.slskd => const SizedBox.shrink(),
       ServiceKind.gotify => GotifyHome(instance: instance),
       ServiceKind.technitium => const SizedBox.shrink(),
+      // Owns its own scaffold, handled above.
+      ServiceKind.bookorbit => const SizedBox.shrink(),
     };
   }
 }

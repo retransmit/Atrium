@@ -40,6 +40,7 @@ abstract final class ServiceVisuals {
         ServiceKind.slskd => Icons.library_music_outlined,
         ServiceKind.gotify => Icons.notifications_active_outlined,
         ServiceKind.technitium => Icons.dns_rounded,
+        ServiceKind.bookorbit => Icons.auto_stories_outlined,
       };
 
   static Color accent(ServiceKind kind) => switch (kind) {
@@ -75,6 +76,8 @@ abstract final class ServiceVisuals {
         ServiceKind.slskd => const Color(0xFF007ACC),
         ServiceKind.gotify => const Color(0xFF71CAEE),
         ServiceKind.technitium => const Color(0xFF0078D7),
+        // BookOrbit's site primary (--sh-primary).
+        ServiceKind.bookorbit => const Color(0xFF1D4ED8),
       };
 
   /// Human label for a [ServiceRole] section header.

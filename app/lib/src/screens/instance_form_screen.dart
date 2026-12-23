@@ -76,6 +76,11 @@ class _InstanceFormScreenState extends ConsumerState<InstanceFormScreen> {
   /// tracks which the user picked (qBit only).
   bool _qbitUseApiKey = false;
 
+  /// BookOrbit's API also accepts long-lived `bok_` keys, which matters
+  /// when accounts arrive through its OIDC web login without a usable
+  /// local password; this tracks which the user picked (BookOrbit only).
+  bool _bookorbitUseApiKey = false;
+
   /// Seerr takes either its API key, which acts as the owner, or one person's
   /// own account; this tracks which the user picked (Seerr only).
   bool _seerrSignIn = false;
@@ -157,6 +162,9 @@ class _InstanceFormScreenState extends ConsumerState<InstanceFormScreen> {
     // A qBittorrent instance saved with key auth reopens on the API-key tab.
     _qbitUseApiKey = instance.kind == ServiceKind.qbittorrent &&
         instance.auth is InstanceAuthApiKey;
+    // The same holds for BookOrbit.
+    _bookorbitUseApiKey = instance.kind == ServiceKind.bookorbit &&
+        instance.auth is InstanceAuthApiKey;
     // A Seerr instance saved with an account reopens on the sign-in tab.
     if (instance.kind == ServiceKind.seerr) {
       final SeerrSignIn? signIn = SeerrSignIn.fromAuth(instance.auth);
@@ -177,10 +185,13 @@ class _InstanceFormScreenState extends ConsumerState<InstanceFormScreen> {
       AuthStyle.apiKey => InstanceAuth.apiKey(apiKey: _apiKey.text.trim()),
       AuthStyle.bearerToken => InstanceAuth.apiKey(apiKey: _apiKey.text.trim()),
       AuthStyle.plexToken => InstanceAuth.plexToken(token: _apiKey.text.trim()),
-      AuthStyle.userPass => InstanceAuth.userPass(
-          username: _username.text.trim(),
-          password: _password.text,
-        ),
+      AuthStyle.userPass =>
+        (_kind == ServiceKind.bookorbit && _bookorbitUseApiKey)
+            ? InstanceAuth.apiKey(apiKey: _apiKey.text.trim())
+            : InstanceAuth.userPass(
+                username: _username.text.trim(),
+                password: _password.text,
+              ),
       AuthStyle.cookieLogin =>
         (_kind == ServiceKind.qbittorrent && _qbitUseApiKey)
             ? InstanceAuth.apiKey(apiKey: _apiKey.text.trim())
@@ -1265,6 +1276,8 @@ class _InstanceFormScreenState extends ConsumerState<InstanceFormScreen> {
             _kind == ServiceKind.jellyfin;
         final Widget passwordField = TextFormField(
           controller: _password,
+          // A stale test result must not survive edited credentials.
+          onChanged: _clearConnectionTest,
           decoration: InputDecoration(
             border: const OutlineInputBorder(),
             labelText: passwordOptional ? 'Password (Optional)' : 'Password',
@@ -1278,6 +1291,7 @@ class _InstanceFormScreenState extends ConsumerState<InstanceFormScreen> {
         final List<Widget> userPass = <Widget>[
           TextFormField(
             controller: _username,
+            onChanged: _clearConnectionTest,
             decoration: InputDecoration(
               border: const OutlineInputBorder(),
               labelText: authOptional ? 'Username (Optional)' : 'Username',
@@ -1303,6 +1317,52 @@ class _InstanceFormScreenState extends ConsumerState<InstanceFormScreen> {
         // username field here would be a dead input that fails validation.
         if (_kind == ServiceKind.deluge) {
           return <Widget>[passwordField];
+        }
+        if (_kind == ServiceKind.bookorbit) {
+          // BookOrbit accounts may arrive through its OIDC (authentik) web
+          // login and never carry a usable local password, while its API
+          // accepts long-lived `bok_` keys in the same Bearer header - so
+          // offer the key as an equal path, qBittorrent-style.
+          return <Widget>[
+            SegmentedButton<bool>(
+              segments: const <ButtonSegment<bool>>[
+                ButtonSegment<bool>(
+                  value: false,
+                  label: Text('Password'),
+                  icon: Icon(Icons.password),
+                ),
+                ButtonSegment<bool>(
+                  value: true,
+                  label: Text('API key'),
+                  icon: Icon(Icons.key),
+                ),
+              ],
+              selected: <bool>{_bookorbitUseApiKey},
+              onSelectionChanged: (Set<bool> s) {
+                setState(() => _bookorbitUseApiKey = s.first);
+                // A completed test describes the credentials it tested;
+                // switching the mode invalidates them.
+                _clearConnectionTest('');
+              },
+            ),
+            const SizedBox(height: Insets.md),
+            if (_bookorbitUseApiKey)
+              TextFormField(
+                controller: _apiKey,
+                decoration: const InputDecoration(
+                  border: OutlineInputBorder(),
+                  labelText: 'API key',
+                  helperText: 'BookOrbit API key (bok_...); '
+                      'sent as Authorization: Bearer',
+                ),
+                autocorrect: false,
+                onChanged: _clearConnectionTest,
+                validator: (String? v) =>
+                    (v == null || v.trim().isEmpty) ? 'Required' : null,
+              )
+            else
+              ...userPass,
+          ];
         }
         if (_kind != ServiceKind.qbittorrent) {
           return userPass;
