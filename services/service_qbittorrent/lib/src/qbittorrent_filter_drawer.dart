@@ -11,10 +11,11 @@ class QbittorrentFilterDrawer extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final statusFilter = ref.watch(qbitFilterStatusProvider(instance));
-    final categoryFilter = ref.watch(qbitFilterCategoryProvider(instance));
-    final tagFilter = ref.watch(qbitFilterTagProvider(instance));
-    final trackerFilter = ref.watch(qbitFilterTrackerProvider(instance));
+    final QbitFiltersConfig filters = ref.watch(qbitFiltersProvider(instance));
+    final String? statusFilter = filters.status;
+    final String? categoryFilter = filters.category;
+    final String? tagFilter = filters.tag;
+    final String? trackerFilter = filters.tracker;
 
     final AsyncValue<List<String>> categoriesAsync =
         ref.watch(qbitCategoriesProvider(instance));
@@ -90,8 +91,8 @@ class QbittorrentFilterDrawer extends ConsumerWidget {
                     isSelected: statusFilter == null || statusFilter == 'all',
                     onTap: () {
                       ref
-                          .read(qbitFilterStatusProvider(instance).notifier)
-                          .state = 'all';
+                          .read(qbitFiltersProvider(instance).notifier)
+                          .setStatus('all');
                     },
                   ),
                   _FilterTile(
@@ -101,8 +102,8 @@ class QbittorrentFilterDrawer extends ConsumerWidget {
                     isSelected: statusFilter == 'active',
                     onTap: () {
                       ref
-                          .read(qbitFilterStatusProvider(instance).notifier)
-                          .state = 'active';
+                          .read(qbitFiltersProvider(instance).notifier)
+                          .setStatus('active');
                     },
                   ),
                   _FilterTile(
@@ -112,8 +113,8 @@ class QbittorrentFilterDrawer extends ConsumerWidget {
                     isSelected: statusFilter == 'downloading',
                     onTap: () {
                       ref
-                          .read(qbitFilterStatusProvider(instance).notifier)
-                          .state = 'downloading';
+                          .read(qbitFiltersProvider(instance).notifier)
+                          .setStatus('downloading');
                     },
                   ),
                   _FilterTile(
@@ -123,8 +124,8 @@ class QbittorrentFilterDrawer extends ConsumerWidget {
                     isSelected: statusFilter == 'seeding',
                     onTap: () {
                       ref
-                          .read(qbitFilterStatusProvider(instance).notifier)
-                          .state = 'seeding';
+                          .read(qbitFiltersProvider(instance).notifier)
+                          .setStatus('seeding');
                     },
                   ),
                   _FilterTile(
@@ -134,8 +135,8 @@ class QbittorrentFilterDrawer extends ConsumerWidget {
                     isSelected: statusFilter == 'stopped',
                     onTap: () {
                       ref
-                          .read(qbitFilterStatusProvider(instance).notifier)
-                          .state = 'stopped';
+                          .read(qbitFiltersProvider(instance).notifier)
+                          .setStatus('stopped');
                     },
                   ),
                   _FilterTile(
@@ -145,8 +146,8 @@ class QbittorrentFilterDrawer extends ConsumerWidget {
                     isSelected: statusFilter == 'completed',
                     onTap: () {
                       ref
-                          .read(qbitFilterStatusProvider(instance).notifier)
-                          .state = 'completed';
+                          .read(qbitFiltersProvider(instance).notifier)
+                          .setStatus('completed');
                     },
                   ),
                   _FilterTile(
@@ -156,8 +157,8 @@ class QbittorrentFilterDrawer extends ConsumerWidget {
                     isSelected: statusFilter == 'errored',
                     onTap: () {
                       ref
-                          .read(qbitFilterStatusProvider(instance).notifier)
-                          .state = 'errored';
+                          .read(qbitFiltersProvider(instance).notifier)
+                          .setStatus('errored');
                     },
                   ),
                 ],
@@ -178,8 +179,8 @@ class QbittorrentFilterDrawer extends ConsumerWidget {
                     isSelected: categoryFilter == null,
                     onTap: () {
                       ref
-                          .read(qbitFilterCategoryProvider(instance).notifier)
-                          .state = null;
+                          .read(qbitFiltersProvider(instance).notifier)
+                          .setCategory(null);
                     },
                   ),
                   _FilterTile(
@@ -189,8 +190,8 @@ class QbittorrentFilterDrawer extends ConsumerWidget {
                     isSelected: categoryFilter == 'uncategorized',
                     onTap: () {
                       ref
-                          .read(qbitFilterCategoryProvider(instance).notifier)
-                          .state = 'uncategorized';
+                          .read(qbitFiltersProvider(instance).notifier)
+                          .setCategory('uncategorized');
                     },
                   ),
                   ...categoriesAsync.maybeWhen(
@@ -202,10 +203,8 @@ class QbittorrentFilterDrawer extends ConsumerWidget {
                         isSelected: categoryFilter == cat,
                         onTap: () {
                           ref
-                              .read(
-                                qbitFilterCategoryProvider(instance).notifier,
-                              )
-                              .state = cat;
+                              .read(qbitFiltersProvider(instance).notifier)
+                              .setCategory(cat);
                         },
                       ),
                     ),
@@ -228,8 +227,9 @@ class QbittorrentFilterDrawer extends ConsumerWidget {
                     icon: Icons.sell,
                     isSelected: tagFilter == null,
                     onTap: () {
-                      ref.read(qbitFilterTagProvider(instance).notifier).state =
-                          null;
+                      ref
+                          .read(qbitFiltersProvider(instance).notifier)
+                          .setTag(null);
                     },
                   ),
                   _FilterTile(
@@ -238,8 +238,9 @@ class QbittorrentFilterDrawer extends ConsumerWidget {
                     icon: Icons.label_off,
                     isSelected: tagFilter == 'untagged',
                     onTap: () {
-                      ref.read(qbitFilterTagProvider(instance).notifier).state =
-                          'untagged';
+                      ref
+                          .read(qbitFiltersProvider(instance).notifier)
+                          .setTag('untagged');
                     },
                   ),
                   ...tagsAsync.maybeWhen(
@@ -251,8 +252,8 @@ class QbittorrentFilterDrawer extends ConsumerWidget {
                         isSelected: tagFilter == tag,
                         onTap: () {
                           ref
-                              .read(qbitFilterTagProvider(instance).notifier)
-                              .state = tag;
+                              .read(qbitFiltersProvider(instance).notifier)
+                              .setTag(tag);
                         },
                       ),
                     ),
@@ -276,8 +277,8 @@ class QbittorrentFilterDrawer extends ConsumerWidget {
                     isSelected: trackerFilter == null,
                     onTap: () {
                       ref
-                          .read(qbitFilterTrackerProvider(instance).notifier)
-                          .state = null;
+                          .read(qbitFiltersProvider(instance).notifier)
+                          .setTracker(null);
                     },
                   ),
                   if (getTrackerCount('none', torrents) > 0)
@@ -288,8 +289,8 @@ class QbittorrentFilterDrawer extends ConsumerWidget {
                       isSelected: trackerFilter == 'none',
                       onTap: () {
                         ref
-                            .read(qbitFilterTrackerProvider(instance).notifier)
-                            .state = 'none';
+                            .read(qbitFiltersProvider(instance).notifier)
+                            .setTracker('none');
                       },
                     ),
                   ...trackerHosts(torrents).map(
@@ -300,8 +301,8 @@ class QbittorrentFilterDrawer extends ConsumerWidget {
                       isSelected: trackerFilter == host,
                       onTap: () {
                         ref
-                            .read(qbitFilterTrackerProvider(instance).notifier)
-                            .state = host;
+                            .read(qbitFiltersProvider(instance).notifier)
+                            .setTracker(host);
                       },
                     ),
                   ),

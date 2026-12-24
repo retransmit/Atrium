@@ -222,9 +222,12 @@ final activityDownloadsProvider =
   for (final Instance instance in instances) {
     switch (instance.kind) {
       case ServiceKind.qbittorrent:
+        // Raw, not the pane's filtered list: Activity is app-wide and must
+        // not inherit filters the qBittorrent pane picked days ago. The
+        // dashboard's downloads widget reads the same raw source.
         collect(
           instance,
-          ref.watch(qbitTorrentsProvider(instance)),
+          ref.watch(qbitRawTorrentsProvider(instance)),
           (List<QbitTorrent> torrents) => _qbitDownloads(instance, torrents),
         );
       case ServiceKind.sabnzbd:
