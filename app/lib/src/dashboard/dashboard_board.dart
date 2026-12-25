@@ -336,7 +336,7 @@ class DashboardBoard extends ConsumerWidget {
           ref.invalidate(technitiumSettingsProvider(i));
         case ServiceKind.bookorbit:
           ref.invalidate(bookorbitRecentActivityProvider(i));
-          ref.invalidate(bookorbitRecentDownloadsProvider(i));
+          ref.invalidate(bookorbitRecentlyAddedProvider(i));
         default:
           break;
       }
@@ -411,16 +411,15 @@ class _EditBoard extends ConsumerWidget {
                               ? 'Show widget'
                               : 'Needs something that can fill it',
                           icon: const Icon(Icons.add_circle_outline),
-                          onPressed:
-                              DashboardBoard._configured(
-                                c.kind,
-                                instances,
-                                wolDeviceCount: wolCount,
-                              )
-                                  ? () => ref
-                                      .read(dashboardLayoutProvider.notifier)
-                                      .setEnabled(c.kind, true)
-                                  : null,
+                          onPressed: DashboardBoard._configured(
+                            c.kind,
+                            instances,
+                            wolDeviceCount: wolCount,
+                          )
+                              ? () => ref
+                                  .read(dashboardLayoutProvider.notifier)
+                                  .setEnabled(c.kind, true)
+                              : null,
                         ),
                       ),
                     ),

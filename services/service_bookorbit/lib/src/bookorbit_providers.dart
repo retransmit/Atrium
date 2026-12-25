@@ -86,6 +86,40 @@ final bookorbitBooksProvider =
   );
 });
 
+/// The viewer's bookshelves (collections) for one instance.
+///
+/// [bookorbitTransientRetry] rather than the container default: a server
+/// too old to know `/collections` answers 404, and retrying a 404 ten
+/// times with backoff only delays the strip staying hidden.
+final bookorbitCollectionsProvider =
+    FutureProvider.autoDispose.family<List<BookOrbitCollection>, Instance>(
+  (Ref ref, Instance instance) async {
+    final BookOrbitApi api =
+        await ref.watch(bookorbitApiProvider(instance).future);
+    return api.collections();
+  },
+  retry: bookorbitTransientRetry,
+);
+
+/// Arguments for [bookorbitCollectionBooksProvider]: one shelf plus a page.
+typedef BookOrbitCollectionBooksArgs = ({
+  Instance instance,
+  int collectionId,
+  int page,
+});
+
+/// One page of a bookshelf's books. autoDispose, like the library grid: the
+/// collection screen accumulates pages in its own state instead.
+final bookorbitCollectionBooksProvider = FutureProvider.autoDispose
+    .family<BookOrbitBookPage, BookOrbitCollectionBooksArgs>(
+  (Ref ref, BookOrbitCollectionBooksArgs args) async {
+    final BookOrbitApi api =
+        await ref.watch(bookorbitApiProvider(args.instance).future);
+    return api.collectionBooks(args.collectionId, page: args.page);
+  },
+  retry: bookorbitTransientRetry,
+);
+
 /// Arguments for [bookorbitSearchProvider].
 typedef BookOrbitSearchArgs = ({Instance instance, String query});
 
@@ -145,24 +179,18 @@ final bookorbitRecentActivityProvider =
   retry: bookorbitTransientRetry,
 );
 
-/// Recently landed downloads for the dashboard widget, as its own query:
-/// filtering the newest filings cannot see a download that completed behind
-/// newer pending requests. The server caps a page at [BookOrbitApi.maxPageSize]
-/// and the request list sorts only by createdAt, title, mediaKind, requester,
-/// and status — no completion-order sort, so the widget re-sorts the
-/// available rows by their landing stamp. Residual limit: when more requests
-/// are available than one page holds, an older completion behind newer ones
-/// can be missing — there is no way to query recent completions directly.
-final bookorbitRecentDownloadsProvider =
-    FutureProvider.autoDispose.family<BookOrbitRequestPage, Instance>(
+/// Recently added books for the dashboard widget: the library's newest
+/// additions by add-time. Sourced from the book query rather than the
+/// request pipeline, so a book that entered the library outside the request
+/// flow - uploaded or added directly - still shows here. The server sorts
+/// by addedAt; the widget re-sorts the rows merged across instances by the
+/// same stamp.
+final bookorbitRecentlyAddedProvider =
+    FutureProvider.autoDispose.family<BookOrbitBookPage, Instance>(
   (Ref ref, Instance instance) async {
     final BookOrbitApi api =
         await ref.watch(bookorbitApiProvider(instance).future);
-    return api.requests(
-      status: 'available',
-      sortBy: 'createdAt',
-      sortDir: 'desc',
-    );
+    return api.queryBooks(sortField: 'addedAt', sortDir: 'desc');
   },
   retry: bookorbitTransientRetry,
 );

@@ -53,6 +53,11 @@ class FakeBookOrbit implements HttpClientAdapter {
   /// Requests in the order they arrived, as 'METHOD path'.
   final List<String> calls = <String>[];
 
+  /// The query parameters of the last request per 'METHOD path', so a GET
+  /// route's wire contract (page, size, ...) can be pinned, not just hit.
+  final Map<String, Map<String, String>> lastQuery =
+      <String, Map<String, String>>{};
+
   /// The body of the last request per 'METHOD path'.
   final Map<String, Map<String, dynamic>> lastBody =
       <String, Map<String, dynamic>>{};
@@ -77,6 +82,9 @@ class FakeBookOrbit implements HttpClientAdapter {
         rawPath.startsWith('/') ? rawPath.substring(1) : rawPath;
     final String key = '${options.method} $path';
     calls.add(key);
+    lastQuery[key] = options.queryParameters.map<String, String>(
+      (String k, Object? v) => MapEntry(k, '$v'),
+    );
     unawaited(
       cancelFuture?.then((_) {
         if (!cancelled.isCompleted) {
@@ -211,6 +219,31 @@ Map<String, dynamic> librariesJson() => <String, dynamic>{
         <String, dynamic>{'id': 7, 'name': 'Comics', 'bookCount': 2},
       ],
     };
+
+/// A collection list as `GET api/v1/collections` answers it: a plain array
+/// of bookshelves (the server sends it unenveloped).
+List<Map<String, dynamic>> collectionsJson() => <Map<String, dynamic>>[
+      <String, dynamic>{
+        'id': 1,
+        'name': 'Reading now',
+        'icon': 'book-open',
+        'description': 'In progress',
+        'isPublic': false,
+        'isOwner': true,
+        'displayOrder': 0,
+        'bookCount': 2,
+      },
+      <String, dynamic>{
+        'id': 2,
+        'name': 'Favorites',
+        'icon': 'star',
+        'description': null,
+        'isPublic': true,
+        'isOwner': true,
+        'displayOrder': 1,
+        'bookCount': 1,
+      },
+    ];
 
 /// One query page as `POST api/v1/books/query` answers it (with a 201).
 Map<String, dynamic> booksQueryJson({
