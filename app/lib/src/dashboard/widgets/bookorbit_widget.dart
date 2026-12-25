@@ -19,6 +19,40 @@ class _Entry {
   final String? coverUrl;
 }
 
+/// One recently-added book on the widget, paired with the instance it came
+/// from and its cover URL. The URL is null until the api client has signed
+/// in (covers need the Bearer header), and stays null for a book with no
+/// cover file, which 404s into the placeholder.
+class _BookEntry {
+  const _BookEntry(this.instance, this.book, this.coverUrl);
+
+  final Instance instance;
+  final BookOrbitBookSummary book;
+  final String? coverUrl;
+}
+
+/// One poster in a scrollable row, whichever record it came from: cover art
+/// (or a standin icon when there is none), the title, and one line of
+/// context beneath. The requests row and the recently-added row both render
+/// these, so the two stay visually identical while sourcing different data.
+class _Poster {
+  const _Poster({
+    required this.instance,
+    required this.title,
+    required this.coverUrl,
+    required this.subtitle,
+    required this.placeholderIcon,
+    required this.placeholderColor,
+  });
+
+  final Instance instance;
+  final String title;
+  final String? coverUrl;
+  final String subtitle;
+  final IconData placeholderIcon;
+  final Color placeholderColor;
+}
+
 /// The cover to show for one request, resolved the way BookOrbit's own web
 /// client resolves it: the URL the submission carried, else the matched
 /// book's medium-preferred thumbnail, else the book the request joins. Null
@@ -38,13 +72,9 @@ String? _coverFor(BookOrbitRequest request, BookOrbitApi? api) {
 DateTime _filedAt(_Entry entry) =>
     entry.request.createdAt ?? entry.request.updatedAt ?? DateTime(1970);
 
-/// When a download landed: the completion stamp where the server sends
-/// one, falling back to the grab, the last update, then the filing time.
-DateTime _landedAt(_Entry entry) =>
-    entry.request.completedAt ??
-    entry.request.grabbedAt ??
-    entry.request.updatedAt ??
-    _filedAt(entry);
+/// When a book entered the library, for the recently-added row's ordering
+/// and its "Xd ago" line. A row missing the stamp sorts as oldest.
+DateTime _addedAt(_BookEntry entry) => entry.book.addedAt ?? DateTime(1970);
 
 String _relativeTime(DateTime at) {
   final Duration delta = DateTime.now().difference(at);
@@ -57,10 +87,12 @@ String _relativeTime(DateTime at) {
   return '${at.year}-$month-$day';
 }
 
-/// Recent book requests and recently landed downloads across every
-/// BookOrbit instance, each a horizontally scrollable poster row in the
-/// same shape as the other dashboard widgets: cover art when the server
-/// has one, title and one line of context underneath.
+/// Recent book requests and recently added books across every BookOrbit
+/// instance, each a horizontally scrollable poster row in the same shape as
+/// the other dashboard widgets: cover art when the server has one, title
+/// and one line of context underneath. The recently-added row is sourced
+/// from the library's book query, so a book added outside the request flow
+/// shows here too.
 class DashboardBookOrbitWidget extends ConsumerStatefulWidget {
   const DashboardBookOrbitWidget({required this.instances, super.key});
 
@@ -74,30 +106,39 @@ class DashboardBookOrbitWidget extends ConsumerStatefulWidget {
 class _DashboardBookOrbitWidgetState
     extends ConsumerState<DashboardBookOrbitWidget> {
   final ScrollController _requestsScroll = ScrollController();
-  final ScrollController _downloadsScroll = ScrollController();
+  final ScrollController _addedScroll = ScrollController();
   bool _needsReset = false;
 
   @override
   void dispose() {
     _requestsScroll.dispose();
-    _downloadsScroll.dispose();
+    _addedScroll.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
+    final ColorScheme cs = Theme.of(context).colorScheme;
     final List<_Entry> entries = <_Entry>[];
-    final List<_Entry> landed = <_Entry>[];
+    final List<_BookEntry> added = <_BookEntry>[];
     // Each collection reports its own state: one failing must not mask the
     // other's content, nor disguise its error as emptiness.
     bool requestsLoading = false;
     bool requestsError = false;
-    bool downloadsLoading = false;
-    bool downloadsError = false;
+    bool addedLoading = false;
+    bool addedError = false;
     // The first refusal each collection saw, for the error row's message:
     // a 403 names the missing permission, and the card should say so.
     Object? requestsErrorReason;
-    Object? downloadsErrorReason;
+    Object? addedErrorReason;
+
+    // Two accounts on one server share its library, so the same book would
+    // arrive once per instance. Book ids are only unique per server, so a
+    // book is the same one when both its server and its id match. A server
+    // is its local and external address together: two sites can reuse one
+    // private address while the app reaches each through its own external
+    // URL, and those must not merge.
+    final Set<(String, String, int)> seenBooks = <(String, String, int)>{};
 
     for (final Instance i in widget.instances) {
       // Watching the api keeps the artwork session registered and gives the
@@ -105,8 +146,8 @@ class _DashboardBookOrbitWidgetState
       final BookOrbitApi? api = ref.watch(bookorbitApiProvider(i)).value;
       final AsyncValue<BookOrbitRequestPage> page =
           ref.watch(bookorbitRecentActivityProvider(i));
-      final AsyncValue<BookOrbitRequestPage> downloads =
-          ref.watch(bookorbitRecentDownloadsProvider(i));
+      final AsyncValue<BookOrbitBookPage> recentlyAdded =
+          ref.watch(bookorbitRecentlyAddedProvider(i));
       // riverpod carries the prior value and the prior error onto a reload
       // state, so loading must count a retry that still holds both (the
       // spinner replaces the stale error row), and a reload of a collection
@@ -121,28 +162,40 @@ class _DashboardBookOrbitWidgetState
         requestsError = true;
         requestsErrorReason ??= page.error;
       }
-      downloadsLoading |= downloads.isLoading &&
-          (!downloads.hasValue ||
-              downloads.hasError ||
-              (downloads.value?.items.isEmpty ?? true));
-      if (downloads.hasError && !downloads.isLoading) {
-        downloadsError = true;
-        downloadsErrorReason ??= downloads.error;
+      addedLoading |= recentlyAdded.isLoading &&
+          (!recentlyAdded.hasValue ||
+              recentlyAdded.hasError ||
+              (recentlyAdded.value?.items.isEmpty ?? true));
+      if (recentlyAdded.hasError && !recentlyAdded.isLoading) {
+        addedError = true;
+        addedErrorReason ??= recentlyAdded.error;
       }
       for (final BookOrbitRequest r
           in page.value?.items ?? const <BookOrbitRequest>[]) {
         entries.add(_Entry(i, r, _coverFor(r, api)));
       }
-      for (final BookOrbitRequest r
-          in downloads.value?.items ?? const <BookOrbitRequest>[]) {
-        landed.add(_Entry(i, r, _coverFor(r, api)));
+      for (final BookOrbitBookSummary b
+          in recentlyAdded.value?.items ?? const <BookOrbitBookSummary>[]) {
+        if (!seenBooks.add((i.localUrl, i.externalUrl, b.id))) continue;
+        added.add(
+          _BookEntry(
+            i,
+            b,
+            // The same cover resolution the library grid uses: the cover
+            // route keyed on the book id, version-stamped to bust the disk
+            // cache. Null until the api has signed in.
+            api?.coverUrl(b.id, coverVersion: b.coverVersion),
+          ),
+        );
       }
     }
 
     final List<_Entry> recent = <_Entry>[...entries]
       ..sort((_Entry a, _Entry b) => _filedAt(b).compareTo(_filedAt(a)));
-    landed.sort((_Entry a, _Entry b) => _landedAt(b).compareTo(_landedAt(a)));
-    final bool nothing = entries.isEmpty && landed.isEmpty;
+    added.sort(
+      (_BookEntry a, _BookEntry b) => _addedAt(b).compareTo(_addedAt(a)),
+    );
+    final bool nothing = entries.isEmpty && added.isEmpty;
     // Collapse to the single idle row only when BOTH collections settled
     // empty. A spinner or an error belongs to one collection, so whenever
     // either one is still loading or failed — even with both lists empty —
@@ -151,11 +204,11 @@ class _DashboardBookOrbitWidgetState
     // collection that actually failed.
     final bool bothSettledEmpty = nothing &&
         !requestsLoading &&
-        !downloadsLoading &&
+        !addedLoading &&
         !requestsError &&
-        !downloadsError;
+        !addedError;
 
-    if (requestsLoading || downloadsLoading) {
+    if (requestsLoading || addedLoading) {
       _needsReset = true;
     }
 
@@ -168,7 +221,7 @@ class _DashboardBookOrbitWidgetState
         WidgetsBinding.instance.addPostFrameCallback((_) {
           for (final ScrollController c in <ScrollController>[
             _requestsScroll,
-            _downloadsScroll,
+            _addedScroll,
           ]) {
             if (c.hasClients && c.position.hasContentDimensions) {
               c.jumpTo(0.0);
@@ -176,6 +229,33 @@ class _DashboardBookOrbitWidgetState
           }
         });
       }
+      final List<_Poster> recentPosters = recent.take(15).map((_Entry e) {
+        final (Color color, IconData icon) =
+            bookorbitStatusStyle(e.request.status);
+        return _Poster(
+          instance: e.instance,
+          title: e.request.title,
+          coverUrl: e.coverUrl,
+          subtitle: bookorbitStatusLabel(e.request.status),
+          placeholderIcon:
+              e.request.isAudiobook ? Icons.headphones : Icons.menu_book,
+          placeholderColor: color,
+        );
+      }).toList();
+      final List<_Poster> addedPosters = added
+          .take(15)
+          .map(
+            (_BookEntry e) => _Poster(
+              instance: e.instance,
+              title: e.book.title,
+              coverUrl: e.coverUrl,
+              subtitle:
+                  e.book.addedAt == null ? '' : _relativeTime(e.book.addedAt!),
+              placeholderIcon: Icons.menu_book,
+              placeholderColor: cs.onSurfaceVariant,
+            ),
+          )
+          .toList();
       body = Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
@@ -194,32 +274,30 @@ class _DashboardBookOrbitWidgetState
               }
             },
             child: _PosterRow(
-              entries: recent.take(15).toList(),
+              posters: recentPosters,
               controller: _requestsScroll,
               emptyText: 'No book requests yet',
-              subtitleOf: (_Entry e) => bookorbitStatusLabel(e.request.status),
             ),
           ),
           const Divider(height: Insets.lg),
-          const _SectionLabel(text: 'Recent downloads'),
+          const _SectionLabel(text: 'Recently added'),
           const SizedBox(height: Insets.sm),
           _CollectionState(
-            loading: downloadsLoading,
-            error: downloadsError,
-            errorMessage: downloadsErrorReason == null
+            loading: addedLoading,
+            error: addedError,
+            errorMessage: addedErrorReason == null
                 ? null
-                : bookorbitErrorReason(downloadsErrorReason),
-            hasEntries: landed.isNotEmpty,
+                : bookorbitErrorReason(addedErrorReason),
+            hasEntries: added.isNotEmpty,
             onRetry: () {
               for (final Instance i in widget.instances) {
-                ref.invalidate(bookorbitRecentDownloadsProvider(i));
+                ref.invalidate(bookorbitRecentlyAddedProvider(i));
               }
             },
             child: _PosterRow(
-              entries: landed.take(15).toList(),
-              controller: _downloadsScroll,
-              emptyText: 'Nothing downloaded yet',
-              subtitleOf: (_Entry e) => _relativeTime(_landedAt(e)),
+              posters: addedPosters,
+              controller: _addedScroll,
+              emptyText: 'Nothing added yet',
             ),
           ),
         ],
@@ -314,25 +392,23 @@ class _CollectionState extends StatelessWidget {
   }
 }
 
-/// One horizontally scrollable row of posters: cover art (or the format
-/// icon when there is none), the title, and one line of context — the
-/// exact shape the recently-downloaded widget uses.
+/// One horizontally scrollable row of posters: cover art (or the standin
+/// icon when there is none), the title, and one line of context — the exact
+/// shape both the requests row and the recently-added row use.
 class _PosterRow extends StatelessWidget {
   const _PosterRow({
-    required this.entries,
+    required this.posters,
     required this.controller,
     required this.emptyText,
-    required this.subtitleOf,
   });
 
-  final List<_Entry> entries;
+  final List<_Poster> posters;
   final ScrollController controller;
   final String emptyText;
-  final String Function(_Entry) subtitleOf;
 
   @override
   Widget build(BuildContext context) {
-    if (entries.isEmpty) {
+    if (posters.isEmpty) {
       return DashboardIdleRow(text: emptyText);
     }
     final ThemeData theme = Theme.of(context);
@@ -343,15 +419,10 @@ class _PosterRow extends StatelessWidget {
         controller: controller,
         scrollDirection: Axis.horizontal,
         padding: EdgeInsets.zero,
-        itemCount: entries.length,
+        itemCount: posters.length,
         separatorBuilder: (_, __) => const SizedBox(width: Insets.sm),
         itemBuilder: (BuildContext context, int index) {
-          final _Entry entry = entries[index];
-          final BookOrbitRequest request = entry.request;
-          final (Color color, IconData icon) =
-              bookorbitStatusStyle(request.status);
-          final IconData formatIcon =
-              request.isAudiobook ? Icons.headphones : Icons.menu_book;
+          final _Poster poster = posters[index];
           return SizedBox(
             width: 104,
             child: Column(
@@ -367,32 +438,40 @@ class _PosterRow extends StatelessWidget {
                       child: InkWell(
                         onTap: () => context.go(
                           AtriumRoutes.servicePath(
-                            entry.instance.kind.name,
-                            entry.instance.id,
+                            poster.instance.kind.name,
+                            poster.instance.id,
                           ),
                         ),
-                        child: entry.coverUrl != null
+                        child: poster.coverUrl != null
                             ? AtriumNetworkImage(
-                                imageUrl: entry.coverUrl!,
+                                imageUrl: poster.coverUrl!,
                                 fit: BoxFit.cover,
                                 errorWidget: (_, __, ___) => Center(
-                                  child: Icon(formatIcon, color: color),
+                                  child: Icon(
+                                    poster.placeholderIcon,
+                                    color: poster.placeholderColor,
+                                  ),
                                 ),
                               )
-                            : Center(child: Icon(formatIcon, color: color)),
+                            : Center(
+                                child: Icon(
+                                  poster.placeholderIcon,
+                                  color: poster.placeholderColor,
+                                ),
+                              ),
                       ),
                     ),
                   ),
                 ),
                 const SizedBox(height: Insets.xs),
                 Text(
-                  request.title,
+                  poster.title,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: theme.textTheme.bodySmall,
                 ),
                 Text(
-                  subtitleOf(entry),
+                  poster.subtitle,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: theme.textTheme.labelSmall

@@ -328,6 +328,48 @@ class BookOrbitApi {
     return BookOrbitBookPage.fromJson(_map(response.data));
   }
 
+  // --------------------------------------------------------- bookshelves
+
+  /// The viewer's bookshelves (collections), in the order the server
+  /// returns them. The list endpoint sends a plain array of collections.
+  Future<List<BookOrbitCollection>> collections() async {
+    final Response<dynamic> response =
+        await _dio.get<dynamic>('api/v1/collections');
+    final Object? data = response.data;
+    final List<BookOrbitCollection> result = <BookOrbitCollection>[];
+    if (data is List) {
+      for (final Object? entry in data) {
+        if (entry is Map) {
+          result.add(BookOrbitCollection.fromJson(_map(entry)));
+        }
+      }
+    }
+    return result;
+  }
+
+  /// One page of a bookshelf's books, in the shelf's own order (the server
+  /// sorts by collection order). [size] is capped at [maxPageSize]: the
+  /// shared query builder returns no items at all when a page size far
+  /// exceeds the number of matches. A portal that answers 200 with a
+  /// login page must not pass for a page of books, so the envelope is
+  /// checked before the items are believed.
+  Future<BookOrbitBookPage> collectionBooks(
+    int collectionId, {
+    int page = 0,
+    int size = maxPageSize,
+  }) async {
+    final int capped = size.clamp(1, maxPageSize);
+    final Response<dynamic> response = await _dio.get<dynamic>(
+      'api/v1/collections/$collectionId/books',
+      queryParameters: <String, dynamic>{'page': page, 'size': capped},
+    );
+    final Object? data = response.data;
+    if (data is! Map || data['items'] is! List) {
+      throw _unexpectedAnswer(response);
+    }
+    return BookOrbitBookPage.fromJson(_map(data));
+  }
+
   /// Free-text search. Returns book summaries; the search endpoint does not
   /// send `seriesIndex`, and caps results around ten.
   Future<List<BookOrbitBookSummary>> search(String query) async {
