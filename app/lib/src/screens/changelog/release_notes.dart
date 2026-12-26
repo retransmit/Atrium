@@ -27,6 +27,23 @@ class ReleaseNote {
 /// Newest first. Update alongside appVersion and the pubspec at each release.
 const List<ReleaseNote> releaseNotes = <ReleaseNote>[
   ReleaseNote(
+    version: '1.14.0',
+    date: '2026-12-26',
+    groups: <ChangeGroup>[
+      ChangeGroup(ChangeCategory.added, <String>[
+        'BookOrbit (beta): browse your libraries and bookshelves, search, request books and audiobooks (admins pick the library), cancel requests, open a book in the BookOrbit app or a browser, and a dashboard widget with recent requests and recently added books.',
+        'Upcoming home screen widgets: the next 7 days from Sonarr, Radarr and Lidarr, as a list or as posters.',
+        'Client certificates: import a .p12 in Settings > Network > Client certificate, then turn on "Use client certificate" for each service behind your mTLS proxy.',
+        "Proxy: send a service's external URL through a SOCKS5 or HTTP proxy, such as Tailscale's userspace proxy. Set it up in Settings > Network > Proxy and turn on \"Use proxy\" per service.",
+        "Saved addresses: save your server's internal and external address once in Settings > Network > Saved addresses, and new services fill in their URLs from it.",
+        'Seerr: add a movie or show to your watchlist, or take it off, with the bookmark next to Request.',
+      ]),
+      ChangeGroup(ChangeCategory.improved, <String>[
+        'qBittorrent remembers your filters for each server, puts a dot on the filter button while one is on, and offers "Clear filters" when they hide every torrent.',
+      ]),
+    ],
+  ),
+  ReleaseNote(
     version: '1.13.0',
     date: '2026-12-10',
     groups: <ChangeGroup>[

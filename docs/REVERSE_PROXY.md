@@ -199,3 +199,43 @@ once one instance on a host allows a self-signed certificate, every request to
 that host accepts one, on any port, including those of other instances on the
 same machine. Hosts no instance names, such as the image servers of TMDB, are
 never covered.
+
+## Client certificates (mutual TLS)
+
+For a server that asks the app for a certificate, such as a Cloudflare mTLS
+rule. From 1.14.0.
+
+1. In Settings > Network > Client certificate, import the PKCS#12 file
+   (`.p12` or `.pfx`) and enter its password. The app opens it right away, so
+   a wrong password is caught there, not at the first request.
+2. In each instance that sits behind the mTLS rule, turn on **Use client
+   certificate**.
+
+The certificate is kept in the phone's secure storage, and it is not part of
+a profile export. It is presented only to the scheme, host and port of the
+instances that turned it on, artwork included. A redirect to another host is
+refused rather than followed with the certificate. One certificate serves the
+whole app.
+
+## Going through a SOCKS5 or HTTP proxy
+
+For reaching a service's external URL through a proxy on the phone, such as
+TailSocks' local SOCKS5 proxy for a tailnet while another app holds Android's
+VPN slot. From 1.14.0.
+
+1. In Settings > Network > Proxy, pick SOCKS5 or HTTP (which uses `CONNECT`
+   for `https`), and enter the host, the port and, if the proxy asks for
+   them, a username and password.
+2. In each instance that should use it, turn on **Use proxy**.
+
+Only the external URL goes through the proxy. The local URL always connects
+directly, so the app still works at home with the proxy off. Host names are
+resolved by the proxy, so tailnet names such as MagicDNS ones work. If the
+saved proxy can't be read, the services that use it fail instead of quietly
+connecting directly. The proxy settings, password included, stay on the
+phone and are not part of a profile export.
+
+Behind the proxy the server must listen where the proxy can reach it. With
+Docker on a tailnet host, a port published only to `127.0.0.1` is reachable
+from the host itself but not from TailSocks; publish it on the host's
+addresses or its tailnet address.

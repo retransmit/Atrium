@@ -1,6 +1,6 @@
 # Atrium - Status
 
-> Snapshot of what genuinely works and what is left, as of 2026-12-10.
+> Snapshot of what genuinely works and what is left, as of 2026-12-26.
 > Atrium is published on F-Droid and on the GitHub releases page. It is
 > still in early development and every module is work in progress; nothing
 > here is a release promise.
@@ -19,7 +19,9 @@ Atrium is a **controller** app. Video playback was removed by design
   moved out of Automation on 2026-11-02)
 - **Adding a service** (lxBlazarxl, PR #208, #199) starts from a searchable
   grid of every service in the same groups, and the form opens set up for the
-  one picked
+  one picked. Saved addresses (Settings > Network > Saved addresses, PR
+  #298, #235) keep a server's internal and external address, and a new
+  service's form fills its URLs from them with the service's default port
 - **Activity tab**: cross-instance live feed - summary bar, Now
   Streaming (backdrop session cards from Plex / Jellyfin / Emby /
   Tautulli, tap-through to each module's now-playing screen) and
@@ -42,7 +44,7 @@ Atrium is a **controller** app. Video playback was removed by design
   downloads, Now streaming, Upcoming releases, Recently added, Recently
   downloaded, Requests (Seerr and Ombi), Glances, Dashdot, Speedtest
   results, MySpeed, Gluetun VPN, AdGuard Home, Technitium DNS, Cleanuparr,
-  Gotify and Wake on LAN
+  Gotify, BookOrbit and Wake on LAN
 - **Home screen widgets** (#237): Upcoming, a compact list of the next 7 days
   from Sonarr, Radarr and Lidarr (one row tall it becomes a single "Next"
   line), and Upcoming posters, a strip of posters with the day under each
@@ -115,7 +117,12 @@ Atrium is a **controller** app. Video playback was removed by design
   card's bottom row wraps rather than overflowing on narrow phones and large
   text (PR #257). A torrent's category is changed from its Overview tab,
   in the same picker as the list's hold menu and multi-select, which ticks
-  the current one (PR #263, #259)
+  the current one (PR #263, #259). The status, category, tag and tracker
+  filters are remembered per instance (contributed by WagesOf in PR #316,
+  #312); a dot on the filter button shows one is on, a list the filters
+  empty says so with Clear filters, and a remembered category or tag the
+  server no longer has falls back to All. Live-tested 2026-12-25 against
+  qBittorrent 5.0.3
 - **Sonarr** (the canonical *arr module): poster/banner grid with
   client-side sort & filter (status, network, airing, added, size on
   disk) and per-series disk sizes, the custom filters saved on the
@@ -252,6 +259,17 @@ Atrium is a **controller** app. Video playback was removed by design
   and albums; custom playlists (create, rename, delete, add tracks);
   search in the shape of Emby's; quick library scan; artwork and web UI
   links respect a reverse-proxy sub-path
+- **BookOrbit** (beta; contributed by WagesOf in PR #311 and #314, #231):
+  a book and audiobook server. Signs in with a password (short-lived token
+  kept fresh by refresh) or a `bok_` API key. Library tab: a cover grid
+  filtered by library, sorted and searched, with the bookshelves
+  (collections) above it, each opening its books in shelf order. Requests
+  tab: the user's requests, new ones filed against a provider search
+  match, with a destination-library picker for accounts that may choose,
+  and cancel. A book opens in the BookOrbit app or the browser, where
+  approvals and book details stay. Dashboard widget with recent requests
+  and recently added books, each book listed once per server.
+  Live-tested 2026-12-22 to 12-25 against BookOrbit 3.13.0
 - **Glances**: per-instance polling, CPU/memory gauges, swap + per-core
   bars, network with interface pinning, disks, uptime. Works with Glances 5
   (`/api/5`) and Glances 4 (`/api/4`): the version is detected on the first

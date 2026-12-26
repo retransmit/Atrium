@@ -2,7 +2,7 @@
 
 The central courtyard for your self-hosted media stack.
 One Android app that fronts Sonarr, Radarr, Lidarr, Prowlarr, Bazarr,
-Seerr, Ombi, Tautulli, Tracearr, Jellyfin, Emby, Plex, Navidrome,
+Seerr, Ombi, Tautulli, Tracearr, Jellyfin, Emby, Plex, Navidrome, BookOrbit,
 qBittorrent, Deluge, Transmission, rTorrent, aria2, slskd, SABnzbd, NZBGet, Glances,
 Speedtest Tracker, MySpeed, Beszel, dashdot, Gluetun, AdGuard Home, Technitium DNS,
 Cleanuparr, Gotify and Unraid - and routes every request through the right URL whether you're on
@@ -10,7 +10,7 @@ the home Wi-Fi or out in the world.
 
 **[Website][site]** - screenshots and a tour, no install needed.
 
-> **Status:** v1.13.0. Install from [F-Droid][fdroid], or grab a signed APK
+> **Status:** v1.14.0. Install from [F-Droid][fdroid], or grab a signed APK
 > from the [releases page][releases].
 
 ## Why
@@ -28,6 +28,8 @@ external URLs.
   app probes the LAN URL with a short timeout, caches the verdict per
   network, and falls back to WAN. You can pin Force-Local or
   Force-External per instance.
+- **Saved addresses.** Save your server's internal and external address
+  once, and new services fill in their URLs from it.
 - **Activity feed.** One tab aggregates live activity across every
   instance: active streams from Plex / Jellyfin / Emby / Tautulli and
   transfers (downloads and active uploads) from qBittorrent, Deluge,
@@ -73,7 +75,7 @@ each one covers:
 | Lidarr                 | artists, albums and tracks, wanted, activity, settings, log reader    |
 | Prowlarr               | indexers, search by type with indexer and category filters + grab, history, settings, system |
 | Bazarr                 | series/movies, wanted, manual subtitle search, system                 |
-| Seerr                  | discover, search, requests management filtered by status, sign in as a Seerr, Jellyfin or Emby user |
+| Seerr                  | discover, search, requests management filtered by status, watchlist, sign in as a Seerr, Jellyfin or Emby user |
 | Ombi                   | requests with approve/deny/delete, search, discover                   |
 | Tautulli               | activity, history, stats, users, terminate                            |
 | Tracearr               | fleet overview, live streams, media catalog, user profiles, policy incidents |
@@ -81,7 +83,8 @@ each one covers:
 | Emby                   | same depth as Jellyfin                                                |
 | Plex                   | libraries, detail, seasons, music, genres, now-playing controller, plex.tv sign-in |
 | Navidrome              | artists, albums and tracks, playlists, ratings and favorites, search |
-| qBittorrent            | realtime list, add/manage, torrent detail, category and tracker editing, session totals, private/public badges, queue reorder, full settings, execution log, external IP |
+| BookOrbit              | libraries and bookshelves, search, book and audiobook requests with a destination library, cancel, open in the BookOrbit app or browser, dashboard widget (beta) |
+| qBittorrent            | realtime list with remembered filters, add/manage, torrent detail, category and tracker editing, session totals, private/public badges, queue reorder, full settings, execution log, external IP |
 | Deluge                 | torrent list with a filter drawer, add/manage, queue moves, speed limits, torrent detail (beta) |
 | Transmission           | the web UI's filters in a drawer, actions and inspector, full settings, turtle mode |
 | rTorrent               | torrent list with search, sort, status and label filters, live rate graphs, bulk actions, add with label and folder, torrent detail with a folder tree, labels, set location and tracker editing, runtime settings, activity (beta) |
