@@ -37,6 +37,11 @@ Set<String> serviceAuthHeaderNames(ServiceKind kind, InstanceAuth auth) {
           return apiKey.isEmpty ? const <String>{} : const <String>{'X-Api-Key'};
         case ServiceKind.gotify:
           return const <String>{'X-Gotify-Key'};
+        case ServiceKind.bookorbit:
+          // BookOrbit carries its key as a Bearer token through its own
+          // session (the interceptor's BookOrbit case is a deliberate
+          // no-op), so the shared interceptor sets no header for it.
+          return const <String>{};
         case _:
           return const <String>{'X-Api-Key'};
       }
@@ -89,6 +94,21 @@ bool rejectsForeignAuthorization(ServiceKind kind) =>
 /// than a flat recommendation.
 const String proxyAuthHeaderName = 'Proxy-Authorization';
 
+/// Whether BookOrbit's own session replaces a custom `Authorization` header
+/// with its Bearer token - the API key verbatim, or the JWT after a sign-in.
+/// The session lives in the service package, outside the shared interceptor's
+/// header set, so the warning has to account for it here.
+bool _sessionReplacesAuthorization(ServiceKind kind, InstanceAuth auth) {
+  if (kind != ServiceKind.bookorbit) {
+    return false;
+  }
+  return switch (auth) {
+    InstanceAuthApiKey(:final String apiKey) => apiKey.trim().isNotEmpty,
+    InstanceAuthUserPass() || InstanceAuthCookie() => true,
+    InstanceAuthPlex() => false,
+  };
+}
+
 /// Why [headerName] will not do what the user expects for [instances], or
 /// null when it is fine.
 ///
@@ -107,7 +127,9 @@ String? headerConflictWarning(String headerName, List<Instance> instances) {
   final List<String> overwritten = <String>[
     for (final Instance i in instances)
       if (serviceAuthHeaderNames(i.kind, i.auth)
-          .any((String h) => h.toLowerCase() == lower))
+              .any((String h) => h.toLowerCase() == lower) ||
+          (lower == 'authorization' &&
+              _sessionReplacesAuthorization(i.kind, i.auth)))
         i.name,
   ];
   final List<String> refused = <String>[

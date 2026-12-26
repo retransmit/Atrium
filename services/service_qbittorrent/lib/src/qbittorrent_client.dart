@@ -1,11 +1,9 @@
 import 'dart:convert';
-import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:cookie_jar/cookie_jar.dart';
 import 'package:core_networking/core_networking.dart';
 import 'package:dio/dio.dart';
-import 'package:dio/io.dart';
 import 'package:dio_cookie_manager/dio_cookie_manager.dart';
 
 import 'models/qbit_detail.dart';
@@ -53,6 +51,7 @@ class QbittorrentClient {
     required String username,
     required String password,
     required bool allowSelfSigned,
+    bool presentClientCertificate = false,
     String? apiKey,
     Map<String, String> customHeaders = const <String, String>{},
   }) {
@@ -77,13 +76,11 @@ class QbittorrentClient {
     // Referer key would deliberately override it - instance wins).
     dio.options.headers.addAll(customHeaders);
     dio.interceptors.add(CookieManager(cookies));
-    if (allowSelfSigned) {
-      final IOHttpClientAdapter adapter =
-          dio.httpClientAdapter as IOHttpClientAdapter;
-      adapter.createHttpClient = () => HttpClient()
-        ..badCertificateCallback =
-            (X509Certificate _, String __, int ___) => true;
-    }
+    configureTlsAdapter(
+      dio,
+      allowSelfSigned: allowSelfSigned,
+      presentClientCertificate: presentClientCertificate,
+    );
     return QbittorrentClient(
       dio: dio,
       cookies: cookies,

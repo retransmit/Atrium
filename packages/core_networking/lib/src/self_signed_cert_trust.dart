@@ -3,6 +3,9 @@ import 'dart:io';
 import 'package:core_models/core_models.dart';
 import 'package:meta/meta.dart';
 
+import 'proxy_client.dart';
+
+
 /// Registry of hosts whose self-signed TLS certificates are explicitly trusted.
 ///
 /// Dio clients created through `DioFactory` configure their own certificate
@@ -105,8 +108,15 @@ class AtriumHttpOverrides extends HttpOverrides {
 
   @override
   HttpClient createHttpClient(SecurityContext? context) {
+    // No client certificate here: only clients built for an instance that
+    // opted in present it, never a default client.
     final HttpClient client = super.createHttpClient(context);
     client.badCertificateCallback = badCertificateCallback;
+    installProxyRouting(
+      client,
+      context: context,
+      onBadCertificate: badCertificateCallback,
+    );
     return client;
   }
 

@@ -1,9 +1,21 @@
 import 'package:atrium/src/share_intake/atrium_link.dart';
+import 'package:core_router/core_router.dart';
 import 'package:atrium/src/share_intake/torrent_share.dart';
 import 'package:core_models/core_models.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('atrium://calendar opens the calendar', () {
+    expect(
+      parseAtriumLink('atrium://calendar'),
+      const PageLink(AtriumRoutes.calendarName),
+    );
+    expect(
+      parseAtriumLink('ATRIUM://Calendar/'),
+      const PageLink(AtriumRoutes.calendarName),
+    );
+  });
+
   group('service links', () {
     test('a service name opens that service', () {
       expect(

@@ -19,6 +19,7 @@ enum DashboardWidgetKind {
   cleanuparr,
   gotify,
   technitium,
+  bookorbit,
 }
 
 extension DashboardWidgetKindX on DashboardWidgetKind {
@@ -39,6 +40,7 @@ extension DashboardWidgetKindX on DashboardWidgetKind {
         DashboardWidgetKind.cleanuparr => 'Cleanuparr',
         DashboardWidgetKind.gotify => 'Gotify',
         DashboardWidgetKind.technitium => 'Technitium DNS',
+        DashboardWidgetKind.bookorbit => 'BookOrbit',
       };
 
   IconData get icon => switch (this) {
@@ -58,6 +60,7 @@ extension DashboardWidgetKindX on DashboardWidgetKind {
         DashboardWidgetKind.cleanuparr => Icons.cleaning_services_outlined,
         DashboardWidgetKind.gotify => Icons.notifications_active_outlined,
         DashboardWidgetKind.technitium => Icons.dns_rounded,
+        DashboardWidgetKind.bookorbit => Icons.auto_stories_outlined,
       };
 
   /// Service kinds whose presence makes this widget "configured".
@@ -117,6 +120,9 @@ extension DashboardWidgetKindX on DashboardWidgetKind {
         DashboardWidgetKind.gotify => const <ServiceKind>[ServiceKind.gotify],
         DashboardWidgetKind.technitium => const <ServiceKind>[
             ServiceKind.technitium,
+          ],
+        DashboardWidgetKind.bookorbit => const <ServiceKind>[
+            ServiceKind.bookorbit,
           ],
         // Wake-on-LAN answers to no service. Its targets are machines on the
         // network, kept on the profile beside the instances, so there is no

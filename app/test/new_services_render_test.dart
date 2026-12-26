@@ -22,6 +22,7 @@ import 'package:service_tautulli/service_tautulli.dart';
 import 'package:service_myspeed/service_myspeed.dart';
 import 'package:service_adguard_home/service_adguard_home.dart';
 import 'package:service_aria2/service_aria2.dart';
+import 'package:service_bookorbit/service_bookorbit.dart';
 import 'package:atrium/src/preferences.dart';
 import 'package:atrium/src/screens/calendar_screen.dart';
 
@@ -115,7 +116,122 @@ class _OmbiAnswers implements HttpClientAdapter {
   void close({bool force = false}) {}
 }
 
+/// A minimal BookOrbit stand-in: the routes the home screen reads, answered
+/// with fixed rows, so the render test never touches the network.
+class _FakeBookOrbitAdapter implements HttpClientAdapter {
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<Uint8List>? requestStream,
+    Future<void>? cancelFuture,
+  ) async {
+    final String path = options.uri.path.replaceFirst(RegExp(r'^/'), '');
+    final String key = '${options.method} $path';
+    Map<String, dynamic>? body;
+    switch (key) {
+      case 'GET api/v1/libraries':
+        body = <String, dynamic>{
+          'items': <Map<String, dynamic>>[
+            <String, dynamic>{
+              'id': 6,
+              'name': 'Audio and Books',
+              'bookCount': 10,
+            },
+            <String, dynamic>{'id': 7, 'name': 'Comics', 'bookCount': 2},
+          ],
+        };
+      case 'POST api/v1/books/query':
+        body = <String, dynamic>{
+          'items': <Map<String, dynamic>>[
+            <String, dynamic>{
+              'id': 10085,
+              'title': '11/22/63',
+              'authors': <String>['Stephen King'],
+              'status': 'present',
+              'libraryId': 6,
+              'hasCover': false,
+              'coverVersion': '',
+            },
+          ],
+          'total': 1,
+        };
+      case 'GET api/v1/book-requests':
+        body = <String, dynamic>{
+          'items': <Map<String, dynamic>>[
+            <String, dynamic>{
+              'id': 424,
+              'title': "Break 'em Up",
+              'mediaKind': 'ebook',
+              'status': 'approved',
+              'authors': <String>['Zephyr Teachout'],
+              'targetLibraryId': 6,
+              'targetLibraryName': 'Audio and Books',
+              'createdAt': '2026-12-01T10:00:00.000Z',
+            },
+          ],
+          'total': 1,
+        };
+      case 'GET api/v1/book-requests/summary':
+        body = <String, dynamic>{
+          'pending': 1,
+          'active': 0,
+          'mine': 0,
+          'mineTotal': 0,
+          'allTotal': 1,
+        };
+    }
+    if (body == null) {
+      return ResponseBody.fromString(
+        '{"statusCode":404,"message":"Cannot $key"}',
+        404,
+        headers: <String, List<String>>{
+          Headers.contentTypeHeader: <String>['application/json'],
+        },
+      );
+    }
+    return ResponseBody.fromString(
+      jsonEncode(body),
+      200,
+      headers: <String, List<String>>{
+        Headers.contentTypeHeader: <String>['application/json'],
+      },
+    );
+  }
+
+  @override
+  void close({bool force = false}) {}
+}
+
 void main() {
+  testWidgets('BookOrbitHome renders the library and the request queue',
+      (WidgetTester tester) async {
+    final Instance instance = _instance(ServiceKind.bookorbit);
+    final Dio dio = Dio(BaseOptions(baseUrl: 'http://bookorbit.test/'))
+      ..httpClientAdapter = _FakeBookOrbitAdapter();
+    addTearDown(() => dio.close(force: true));
+    await _pump(
+      tester,
+      <Override>[
+        bookorbitApiProvider(instance).overrideWith(
+          (Ref ref) async => BookOrbitApi(dio),
+        ),
+      ],
+      BookOrbitHome(instance: instance),
+      pumps: 8,
+    );
+    // The overridden api provider hands out a real Dio, whose request path
+    // waits on a timer; fake time has to pass for the answers to land.
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pump(const Duration(milliseconds: 100));
+
+    // The library tab: the library selector and a book card.
+    expect(find.text('Audio and Books'), findsWidgets);
+    expect(find.text('11/22/63'), findsOneWidget);
+    // The requests tab is built beside it in the IndexedStack.
+    expect(find.text("Break 'em Up", skipOffstage: false), findsWidgets);
+    expect(find.text('Requests'), findsWidgets);
+  });
+
   testWidgets('SabnzbdHome renders queue slots', (WidgetTester tester) async {
     final Instance instance = _instance(ServiceKind.sabnzbd);
     await _pump(

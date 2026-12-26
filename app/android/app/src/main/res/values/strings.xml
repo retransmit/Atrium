@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="upcoming_widget_label">Upcoming</string>
+    <string name="upcoming_widget_description">Next 7 days from Sonarr, Radarr and Lidarr, as a list</string>
+    <string name="upcoming_posters_widget_label">Upcoming posters</string>
+    <string name="upcoming_posters_widget_description">Next 7 days from Sonarr, Radarr and Lidarr, as posters</string>
+</resources>

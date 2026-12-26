@@ -133,4 +133,50 @@ void main() {
     expect(device.broadcastAddress, '255.255.255.255');
     expect(device.port, 9);
   });
+
+  test('useClientCertificate defaults to false and round-trips', () {
+    const Instance off = Instance(
+      id: 'i1',
+      name: 'Sonarr',
+      kind: ServiceKind.sonarr,
+      localUrl: 'https://sonarr.example.com',
+      externalUrl: '',
+      urlMode: UrlMode.auto,
+      auth: InstanceAuth.apiKey(apiKey: ''),
+    );
+    expect(off.useClientCertificate, isFalse);
+    final Map<String, dynamic> legacy =
+        jsonDecode(jsonEncode(off.toJson())) as Map<String, dynamic>
+          ..remove('useClientCertificate');
+    expect(Instance.fromJson(legacy).useClientCertificate, isFalse);
+
+    final Instance on = off.copyWith(useClientCertificate: true);
+    final Instance back = Instance.fromJson(
+      jsonDecode(jsonEncode(on.toJson())) as Map<String, dynamic>,
+    );
+    expect(back.useClientCertificate, isTrue);
+  });
+  test('useProxy defaults to false, round-trips and shows in toString', () {
+    const Instance off = Instance(
+      id: 'i1',
+      name: 'Sonarr',
+      kind: ServiceKind.sonarr,
+      localUrl: 'http://192.168.1.2:8989',
+      externalUrl: 'http://sonarr.tailnet.ts.net:8989',
+      urlMode: UrlMode.auto,
+      auth: InstanceAuth.apiKey(apiKey: ''),
+    );
+    expect(off.useProxy, isFalse);
+    final Map<String, dynamic> legacy =
+        jsonDecode(jsonEncode(off.toJson())) as Map<String, dynamic>
+          ..remove('useProxy');
+    expect(Instance.fromJson(legacy).useProxy, isFalse);
+
+    final Instance on = off.copyWith(useProxy: true);
+    final Map<String, dynamic> json =
+        jsonDecode(jsonEncode(on.toJson())) as Map<String, dynamic>;
+    expect(json['useProxy'], isTrue);
+    expect(Instance.fromJson(json).useProxy, isTrue);
+    expect(on.toString(), contains('useProxy: true'));
+  });
 }

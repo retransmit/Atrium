@@ -1,15 +1,18 @@
 import 'dart:async';
-import 'dart:io';
 
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:core_models/core_models.dart';
 import 'package:dio/dio.dart';
-import 'package:dio/io.dart';
 import 'package:meta/meta.dart';
 
+import 'client_certificate.dart';
 import 'network_fingerprint.dart';
+import 'tls_client.dart';
 
-typedef ProbeClientFactory = Dio Function(bool allowSelfSignedCerts);
+typedef ProbeClientFactory = Dio Function(
+  bool allowSelfSignedCerts,
+  bool presentClientCertificate,
+);
 
 /// Picks between the LAN URL and WAN URL of an [Instance] for outgoing
 /// requests.
@@ -39,8 +42,12 @@ class ConnectionResolver {
         _store = cacheStore,
         _sharedProbeClient = probeClient,
         _probeClientFactory = probeClientFactory ??
-            ((bool allowSelfSignedCerts) =>
-                probeClient ?? _buildProbeClient(allowSelfSignedCerts));
+            ((bool allowSelfSignedCerts, bool presentClientCertificate) =>
+                probeClient ??
+                _buildProbeClient(
+                  allowSelfSignedCerts,
+                  presentClientCertificate,
+                ));
 
   final Connectivity _connectivity;
   final Dio? _sharedProbeClient;
@@ -106,7 +113,12 @@ class ConnectionResolver {
           return local;
         }
 
-        final String key = '${instance.id}|${_currentFingerprint.key}';
+        // Opted-in instances also key on the certificate: a new or removed
+        // one can change whether the LAN address answers. Others keep the
+        // same key as before.
+        final String key = instance.useClientCertificate
+            ? '${instance.id}|${_currentFingerprint.key}|cert:${ClientCertificateTrust.fingerprint}'
+            : '${instance.id}|${_currentFingerprint.key}';
         final _CacheEntry? hit = _cache[key];
         if (hit != null && !hit.isExpired) {
           return hit.useLocal ? local : external;
@@ -126,10 +138,21 @@ class ConnectionResolver {
           return restored.useLocal ? local : external;
         }
 
+        final int revisionBefore = ClientCertificateTrust.revision;
         final bool reachable = await _probe(
           local,
           allowSelfSignedCerts: instance.allowSelfSignedCerts,
+          presentClientCertificate: instance.useClientCertificate,
         );
+        // The probe builds its connection lazily; if the certificate changed
+        // meanwhile, the verdict was made with a different one. Use it for
+        // this call but don't keep it.
+        // The revision catches a change that ends on the same certificate.
+        if (instance.useClientCertificate &&
+            (ClientCertificateTrust.revision != revisionBefore ||
+                !key.endsWith('cert:${ClientCertificateTrust.fingerprint}'))) {
+          return reachable ? local : external;
+        }
         final _CacheEntry entry = _CacheEntry(
           useLocal: reachable,
           expiresAt: DateTime.now().add(cacheTtl),
@@ -157,8 +180,12 @@ class ConnectionResolver {
   Future<bool> _probe(
     Uri url, {
     required bool allowSelfSignedCerts,
+    required bool presentClientCertificate,
   }) async {
-    final Dio client = _probeClientFactory(allowSelfSignedCerts);
+    final Dio client = _probeClientFactory(
+      allowSelfSignedCerts,
+      presentClientCertificate,
+    );
     try {
       final Response<dynamic> response = await client.requestUri(
         url,
@@ -196,7 +223,10 @@ class ConnectionResolver {
     }
   }
 
-  static Dio _buildProbeClient(bool allowSelfSignedCerts) {
+  static Dio _buildProbeClient(
+    bool allowSelfSignedCerts,
+    bool presentClientCertificate,
+  ) {
     final Dio dio = Dio(
       BaseOptions(
         connectTimeout: const Duration(milliseconds: 1500),
@@ -205,13 +235,11 @@ class ConnectionResolver {
         followRedirects: false,
       ),
     );
-    if (allowSelfSignedCerts) {
-      final IOHttpClientAdapter adapter =
-          dio.httpClientAdapter as IOHttpClientAdapter;
-      adapter.createHttpClient = () => HttpClient()
-        ..badCertificateCallback =
-            (X509Certificate _, String __, int ___) => true;
-    }
+    configureTlsAdapter(
+      dio,
+      allowSelfSigned: allowSelfSignedCerts,
+      presentClientCertificate: presentClientCertificate,
+    );
     return dio;
   }
 

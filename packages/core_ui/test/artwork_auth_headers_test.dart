@@ -66,6 +66,48 @@ void main() {
     );
   });
 
+  test('BookOrbit artwork carries the api key as a Bearer header', () {
+    use(<Instance>[
+      instance(
+        ServiceKind.bookorbit,
+        const InstanceAuth.apiKey(apiKey: 'bok_secret'),
+        local: 'http://books.example.test:3101',
+      ),
+    ]);
+    expect(
+      ArtworkHeaders.forUrl(
+        'http://books.example.test:3101/api/v1/books/1/thumbnail?medium=ebook',
+      ),
+      <String, String>{'Authorization': 'Bearer bok_secret'},
+    );
+  });
+
+  test('a BookOrbit profile round-trip restores the key without a re-attach', () {
+    // Switching to a profile without the base drops the registration;
+    // switching back rebuilds it from the instance, even when the API
+    // client (and its attachment-time registration) is reused.
+    final Instance books = instance(
+      ServiceKind.bookorbit,
+      const InstanceAuth.apiKey(apiKey: 'bok_secret'),
+      local: 'http://books.example.test:3101',
+    );
+    use(<Instance>[books]);
+    use(<Instance>[]);
+    expect(
+      ArtworkHeaders.forUrl(
+        'http://books.example.test:3101/api/v1/books/1/thumbnail',
+      ),
+      isNull,
+    );
+    use(<Instance>[books]);
+    expect(
+      ArtworkHeaders.forUrl(
+        'http://books.example.test:3101/api/v1/books/1/thumbnail',
+      ),
+      <String, String>{'Authorization': 'Bearer bok_secret'},
+    );
+  });
+
   test('it reaches the external url too', () {
     use(<Instance>[
       instance(

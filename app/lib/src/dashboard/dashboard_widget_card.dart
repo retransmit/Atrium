@@ -135,9 +135,17 @@ class DashboardIdleRow extends StatelessWidget {
 
 /// Compact inline error state with a retry action; the widget stays visible.
 class DashboardErrorRow extends StatelessWidget {
-  const DashboardErrorRow({required this.onRetry, super.key});
+  const DashboardErrorRow({
+    required this.onRetry,
+    this.message,
+    super.key,
+  });
 
   final VoidCallback onRetry;
+
+  /// What went wrong, when the service's error says more than the generic
+  /// line; null keeps "Could not load".
+  final String? message;
 
   @override
   Widget build(BuildContext context) {
@@ -148,7 +156,7 @@ class DashboardErrorRow extends StatelessWidget {
         const SizedBox(width: Insets.sm),
         Expanded(
           child: Text(
-            'Could not load',
+            message ?? 'Could not load',
             style: theme.textTheme.bodySmall
                 ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
           ),

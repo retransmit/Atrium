@@ -31,6 +31,8 @@ final delugeClientProvider = FutureProvider.family<DelugeClient, Instance>((
   Ref ref,
   Instance instance,
 ) async {
+  // Rebuild (new connection) when the client certificate changes.
+  ref.watch(transportRevisionProvider);
   final ConnectionResolver resolver = ref.watch(connectionResolverProvider);
   final Uri baseUrl = await resolver.resolve(instance);
   // Deluge has no username. It is stored as a cookieLogin with an empty user.
@@ -47,6 +49,7 @@ final delugeClientProvider = FutureProvider.family<DelugeClient, Instance>((
     baseUrl: baseUrl,
     password: password,
     allowSelfSigned: instance.allowSelfSignedCerts,
+    presentClientCertificate: instance.useClientCertificate,
     customHeaders: customHeaders,
   );
   ref.onDispose(client.close);

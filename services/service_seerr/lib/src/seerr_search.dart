@@ -130,11 +130,10 @@ class _SeerrSearchPosterCard extends ConsumerWidget {
                 ClipRRect(
                   borderRadius: BorderRadius.circular(Radii.sm),
                   child: posterUrl != null
-                      ? Image.network(
-                          posterUrl,
-                          headers: ArtworkHeaders.forUrl(posterUrl),
+                      ? AtriumNetworkImage(
+                          imageUrl: posterUrl,
                           fit: BoxFit.cover,
-                          errorBuilder: (_, __, ___) => const _Placeholder(),
+                          errorWidget: (_, __, ___) => const _Placeholder(),
                         )
                       : const _Placeholder(),
                 ),

@@ -4,14 +4,19 @@ import 'package:core_router/core_router.dart';
 import 'package:core_ui/core_ui.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:service_plex/service_plex.dart';
 import 'package:service_seerr/service_seerr.dart';
 import 'package:service_speedtest_tracker/service_speedtest_tracker.dart';
 
+import '../client_certificate.dart';
+import '../proxy.dart';
 import '../connection_test/connection_test_result.dart';
 import '../connection_test/connection_tester.dart';
 import '../plex_client_identifier.dart';
+import '../preferences.dart';
+import '../saved_addresses.dart';
 import '../service_icon.dart';
 
 const String speedtestConnectionSuccessMessage =
@@ -71,6 +76,11 @@ class _InstanceFormScreenState extends ConsumerState<InstanceFormScreen> {
   /// tracks which the user picked (qBit only).
   bool _qbitUseApiKey = false;
 
+  /// BookOrbit's API also accepts long-lived `bok_` keys, which matters
+  /// when accounts arrive through its OIDC web login without a usable
+  /// local password; this tracks which the user picked (BookOrbit only).
+  bool _bookorbitUseApiKey = false;
+
   /// Seerr takes either its API key, which acts as the owner, or one person's
   /// own account; this tracks which the user picked (Seerr only).
   bool _seerrSignIn = false;
@@ -86,7 +96,15 @@ class _InstanceFormScreenState extends ConsumerState<InstanceFormScreen> {
   ServiceKind _kind = ServiceKind.sonarr;
   UrlMode _urlMode = UrlMode.auto;
   bool _allowSelfSigned = false;
+  bool _useClientCertificate = false;
+  bool _useProxy = false;
   bool _loaded = false;
+
+  /// Whether the user has typed (or picked) a URL themselves. An untouched
+  /// field on the add form is pre-filled from the saved addresses; once
+  /// touched, clearing it stays cleared.
+  bool _localTouched = false;
+  bool _externalTouched = false;
 
   /// Not edited here: an instance's own headers live under Settings. Held so
   /// that saving the form, and testing it, carry them rather than drop them.
@@ -125,6 +143,8 @@ class _InstanceFormScreenState extends ConsumerState<InstanceFormScreen> {
     _kind = instance.kind;
     _urlMode = instance.urlMode;
     _allowSelfSigned = instance.allowSelfSignedCerts;
+    _useClientCertificate = instance.useClientCertificate;
+    _useProxy = instance.useProxy;
     _pollingInterval.text = instance.pollingIntervalSeconds.toString();
     _customHeaders = instance.customHeaders;
     switch (instance.auth) {
@@ -141,6 +161,9 @@ class _InstanceFormScreenState extends ConsumerState<InstanceFormScreen> {
     }
     // A qBittorrent instance saved with key auth reopens on the API-key tab.
     _qbitUseApiKey = instance.kind == ServiceKind.qbittorrent &&
+        instance.auth is InstanceAuthApiKey;
+    // The same holds for BookOrbit.
+    _bookorbitUseApiKey = instance.kind == ServiceKind.bookorbit &&
         instance.auth is InstanceAuthApiKey;
     // A Seerr instance saved with an account reopens on the sign-in tab.
     if (instance.kind == ServiceKind.seerr) {
@@ -162,10 +185,13 @@ class _InstanceFormScreenState extends ConsumerState<InstanceFormScreen> {
       AuthStyle.apiKey => InstanceAuth.apiKey(apiKey: _apiKey.text.trim()),
       AuthStyle.bearerToken => InstanceAuth.apiKey(apiKey: _apiKey.text.trim()),
       AuthStyle.plexToken => InstanceAuth.plexToken(token: _apiKey.text.trim()),
-      AuthStyle.userPass => InstanceAuth.userPass(
-          username: _username.text.trim(),
-          password: _password.text,
-        ),
+      AuthStyle.userPass =>
+        (_kind == ServiceKind.bookorbit && _bookorbitUseApiKey)
+            ? InstanceAuth.apiKey(apiKey: _apiKey.text.trim())
+            : InstanceAuth.userPass(
+                username: _username.text.trim(),
+                password: _password.text,
+              ),
       AuthStyle.cookieLogin =>
         (_kind == ServiceKind.qbittorrent && _qbitUseApiKey)
             ? InstanceAuth.apiKey(apiKey: _apiKey.text.trim())
@@ -186,6 +212,8 @@ class _InstanceFormScreenState extends ConsumerState<InstanceFormScreen> {
         urlMode: _urlMode,
         auth: _buildAuth(),
         allowSelfSignedCerts: _allowSelfSigned,
+        useClientCertificate: _useClientCertificate,
+        useProxy: _useProxy,
         pollingIntervalSeconds: int.tryParse(_pollingInterval.text.trim()) ?? 5,
         customHeaders: _customHeaders,
       );
@@ -194,6 +222,102 @@ class _InstanceFormScreenState extends ConsumerState<InstanceFormScreen> {
     setState(() {
       _connectionResults = <String, ConnectionTestResult>{};
     });
+  }
+
+  /// The saved-address preferences. Bootstrap always wires the settings box
+  /// in the real app; bare test scopes pump this form without one, and there
+  /// the form simply behaves as it did before saved addresses existed.
+  /// Whether [error] is the settings box not being wired — Riverpod wraps
+  /// it in nested [ProviderException]s before it reaches the reader.
+  static bool _isMissingSettingsBox(Object error) {
+    Object current = error;
+    while (current is ProviderException) {
+      current = current.exception;
+    }
+    return current is UnimplementedError;
+  }
+
+  Preferences _readPreferences() {
+    try {
+      return ref.read(preferencesProvider);
+    } on ProviderException catch (e) {
+      if (_isMissingSettingsBox(e)) {
+        return const Preferences();
+      }
+      rethrow;
+    }
+  }
+
+  /// Base addresses offered for a URL field on the add form, best first:
+  /// the one saved address for that kind (Settings → Saved addresses),
+  /// then the hosts existing services already live on.
+  List<String> _addressSuggestions({
+    required bool isLocal,
+    required Preferences prefs,
+    required List<Instance> instances,
+  }) {
+    final List<String> ordered = <String>[];
+    void offer(String? address) {
+      if (address != null &&
+          address.isNotEmpty &&
+          !ordered.contains(address)) {
+        ordered.add(address);
+      }
+    }
+
+    offer(isLocal ? prefs.savedLocalAddress : prefs.savedExternalAddress);
+    // Only IP addresses: a hostname such as `sonarr.example.com` or a
+    // container name usually belongs to that one service, so offering it for
+    // another would point the new service at the old one.
+    for (final String base in rankedBaseAddresses(
+      instances.map((Instance i) => isLocal ? i.localUrl : i.externalUrl),
+    )) {
+      if (isIpLiteralHost(Uri.parse(base).host)) {
+        offer(base);
+      }
+    }
+    return ordered;
+  }
+
+  /// Fills an untouched, still-empty add-form field with the best saved
+  /// address, using the picked service's default port.
+  void _prefillFromSuggestions(
+    TextEditingController controller,
+    bool touched,
+    List<String> suggestions, {
+    required bool isLocal,
+  }) {
+    if (touched || controller.text.isNotEmpty || suggestions.isEmpty) {
+      return;
+    }
+    final String? url = urlForSavedAddress(
+      suggestions.first,
+      defaultPort: _kind.defaultPort,
+    );
+    if (url != null) {
+      controller.text = url;
+    }
+  }
+
+  /// [current] re-pointed at the now-picked service's default port, unless
+  /// the user typed it themselves ([touched]).
+  String _urlForNewKind(
+    String current,
+    bool touched, {
+    required bool isLocal,
+  }) {
+    if (touched) {
+      return current;
+    }
+    final String? base = baseAddressOf(current);
+    if (base == null) {
+      return current;
+    }
+    return urlForSavedAddress(
+          base,
+          defaultPort: _kind.defaultPort,
+        ) ??
+        current;
   }
 
   /// Swaps the service in place. What is typed so far stays, as it did with
@@ -209,6 +333,20 @@ class _InstanceFormScreenState extends ConsumerState<InstanceFormScreen> {
     setState(() {
       _kind = picked;
       _connectionResults = <String, ConnectionTestResult>{};
+      // A URL we pre-filled carries the old service's port; re-point an
+      // untouched one at the new service. Typed addresses stay as typed.
+      if (!_isEdit) {
+        _localUrl.text = _urlForNewKind(
+          _localUrl.text,
+          _localTouched,
+          isLocal: true,
+        );
+        _externalUrl.text = _urlForNewKind(
+          _externalUrl.text,
+          _externalTouched,
+          isLocal: false,
+        );
+      }
     });
   }
 
@@ -229,10 +367,12 @@ class _InstanceFormScreenState extends ConsumerState<InstanceFormScreen> {
       _apiKey.text = result.token;
       final String? local = result.localUrl;
       if (local != null && local.isNotEmpty) {
+        _localTouched = true;
         _localUrl.text = local;
       }
       final String? external = result.externalUrl;
       if (external != null && external.isNotEmpty) {
+        _externalTouched = true;
         _externalUrl.text = external;
       }
       final String? serverName = result.serverName;
@@ -377,7 +517,15 @@ class _InstanceFormScreenState extends ConsumerState<InstanceFormScreen> {
   /// Puts the address the test found into the field it was testing, and tests
   /// again so the result shows it working.
   void _useSuggestedUrl(String which, String url) {
-    (which == 'External' ? _externalUrl : _localUrl).text = url;
+    // An accepted suggestion is the user's chosen address: mark it touched
+    // so a later service swap doesn't rewrite it as if it were pre-fill.
+    if (which == 'External') {
+      _externalTouched = true;
+      _externalUrl.text = url;
+    } else {
+      _localTouched = true;
+      _localUrl.text = url;
+    }
     _testConnection();
   }
 
@@ -428,6 +576,39 @@ class _InstanceFormScreenState extends ConsumerState<InstanceFormScreen> {
       if (existing != null) {
         _hydrateFrom(existing);
       }
+    }
+
+    // On the add form, pre-fill untouched URL fields from the saved base
+    // addresses — in the fields themselves, nowhere else on the form.
+    // Watching the active profile means the suggestions appear once it has
+    // loaded, even when the form opened before it did.
+    final Preferences prefs = _isEdit ? const Preferences() : _readPreferences();
+    final List<Instance> existingInstances = _isEdit
+        ? const <Instance>[]
+        : ref.watch(activeProfileProvider)?.instances ?? const <Instance>[];
+    final List<String> localSuggestions = _addressSuggestions(
+      isLocal: true,
+      prefs: prefs,
+      instances: existingInstances,
+    );
+    final List<String> externalSuggestions = _addressSuggestions(
+      isLocal: false,
+      prefs: prefs,
+      instances: existingInstances,
+    );
+    if (!_isEdit) {
+      _prefillFromSuggestions(
+        _localUrl,
+        _localTouched,
+        localSuggestions,
+        isLocal: true,
+      );
+      _prefillFromSuggestions(
+        _externalUrl,
+        _externalTouched,
+        externalSuggestions,
+        isLocal: false,
+      );
     }
 
     final ThemeData theme = Theme.of(context);
@@ -562,7 +743,10 @@ class _InstanceFormScreenState extends ConsumerState<InstanceFormScreen> {
                   ),
                   keyboardType: TextInputType.url,
                   autocorrect: false,
-                  onChanged: _clearConnectionTest,
+                  onChanged: (String v) {
+                    _localTouched = true;
+                    _clearConnectionTest(v);
+                  },
                   validator: _validateUrlsTogether,
                 ),
                 const SizedBox(height: Insets.md),
@@ -577,7 +761,10 @@ class _InstanceFormScreenState extends ConsumerState<InstanceFormScreen> {
                   ),
                   keyboardType: TextInputType.url,
                   autocorrect: false,
-                  onChanged: _clearConnectionTest,
+                  onChanged: (String v) {
+                    _externalTouched = true;
+                    _clearConnectionTest(v);
+                  },
                   validator: _validateUrlsTogether,
                 ),
                 if (_warnAboutExternalHttp) ...<Widget>[
@@ -662,6 +849,67 @@ class _InstanceFormScreenState extends ConsumerState<InstanceFormScreen> {
                     _allowSelfSigned = v;
                     _connectionResults = <String, ConnectionTestResult>{};
                   }),
+                ),
+                Builder(
+                  builder: (BuildContext context) {
+                    final bool hasCertificate =
+                        ref.watch(clientCertificateProvider) != null;
+                    return SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('Use client certificate'),
+                      subtitle: Text(
+                        hasCertificate
+                            ? 'Present the imported certificate to this '
+                                'instance (mutual TLS).'
+                            : 'Import one in Settings > Network > Client '
+                                'certificate.',
+                      ),
+                      // Shows what Save keeps. Without a certificate it can
+                      // still be turned off, just not on.
+                      value: _useClientCertificate,
+                      onChanged: hasCertificate || _useClientCertificate
+                          ? (bool v) => setState(() {
+                                _useClientCertificate = v;
+                                _connectionResults =
+                                    <String, ConnectionTestResult>{};
+                              })
+                          : null,
+                    );
+                  },
+                ),
+                ValueListenableBuilder<TextEditingValue>(
+                  valueListenable: _externalUrl,
+                  builder: (
+                    BuildContext context,
+                    TextEditingValue external,
+                    Widget? _,
+                  ) {
+                    final bool hasProxy =
+                        ref.watch(proxySettingsProvider) != null;
+                    final bool hasExternal = external.text.trim().isNotEmpty;
+                    return SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('Use proxy'),
+                      subtitle: Text(
+                        !hasProxy
+                            ? 'Set up a proxy in Settings > Network'
+                            : !hasExternal
+                                ? 'Needs an external URL'
+                                : 'Sends the external URL through the proxy '
+                                    'in Settings > Network',
+                      ),
+                      // Shows what Save keeps. Without a proxy or an external
+                      // URL it can still be turned off, just not on.
+                      value: _useProxy,
+                      onChanged: (hasProxy && hasExternal) || _useProxy
+                          ? (bool v) => setState(() {
+                                _useProxy = v;
+                                _connectionResults =
+                                    <String, ConnectionTestResult>{};
+                              })
+                          : null,
+                    );
+                  },
                 ),
                 if (_kind == ServiceKind.glances ||
                     _kind == ServiceKind.dashdot ||
@@ -1028,6 +1276,8 @@ class _InstanceFormScreenState extends ConsumerState<InstanceFormScreen> {
             _kind == ServiceKind.jellyfin;
         final Widget passwordField = TextFormField(
           controller: _password,
+          // A stale test result must not survive edited credentials.
+          onChanged: _clearConnectionTest,
           decoration: InputDecoration(
             border: const OutlineInputBorder(),
             labelText: passwordOptional ? 'Password (Optional)' : 'Password',
@@ -1041,6 +1291,7 @@ class _InstanceFormScreenState extends ConsumerState<InstanceFormScreen> {
         final List<Widget> userPass = <Widget>[
           TextFormField(
             controller: _username,
+            onChanged: _clearConnectionTest,
             decoration: InputDecoration(
               border: const OutlineInputBorder(),
               labelText: authOptional ? 'Username (Optional)' : 'Username',
@@ -1066,6 +1317,52 @@ class _InstanceFormScreenState extends ConsumerState<InstanceFormScreen> {
         // username field here would be a dead input that fails validation.
         if (_kind == ServiceKind.deluge) {
           return <Widget>[passwordField];
+        }
+        if (_kind == ServiceKind.bookorbit) {
+          // BookOrbit accounts may arrive through its OIDC (authentik) web
+          // login and never carry a usable local password, while its API
+          // accepts long-lived `bok_` keys in the same Bearer header - so
+          // offer the key as an equal path, qBittorrent-style.
+          return <Widget>[
+            SegmentedButton<bool>(
+              segments: const <ButtonSegment<bool>>[
+                ButtonSegment<bool>(
+                  value: false,
+                  label: Text('Password'),
+                  icon: Icon(Icons.password),
+                ),
+                ButtonSegment<bool>(
+                  value: true,
+                  label: Text('API key'),
+                  icon: Icon(Icons.key),
+                ),
+              ],
+              selected: <bool>{_bookorbitUseApiKey},
+              onSelectionChanged: (Set<bool> s) {
+                setState(() => _bookorbitUseApiKey = s.first);
+                // A completed test describes the credentials it tested;
+                // switching the mode invalidates them.
+                _clearConnectionTest('');
+              },
+            ),
+            const SizedBox(height: Insets.md),
+            if (_bookorbitUseApiKey)
+              TextFormField(
+                controller: _apiKey,
+                decoration: const InputDecoration(
+                  border: OutlineInputBorder(),
+                  labelText: 'API key',
+                  helperText: 'BookOrbit API key (bok_...); '
+                      'sent as Authorization: Bearer',
+                ),
+                autocorrect: false,
+                onChanged: _clearConnectionTest,
+                validator: (String? v) =>
+                    (v == null || v.trim().isEmpty) ? 'Required' : null,
+              )
+            else
+              ...userPass,
+          ];
         }
         if (_kind != ServiceKind.qbittorrent) {
           return userPass;

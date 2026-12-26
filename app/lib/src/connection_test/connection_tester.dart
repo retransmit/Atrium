@@ -4,6 +4,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:service_adguard_home/service_adguard_home.dart';
 import 'package:service_beszel/service_beszel.dart';
+import 'package:service_bookorbit/service_bookorbit.dart';
 import 'package:service_emby/service_emby.dart';
 import 'package:service_jellyfin/service_jellyfin.dart';
 import 'package:service_plex/service_plex.dart';
@@ -37,6 +38,9 @@ import 'connection_test_result.dart';
 /// it proves neither an API key nor a sign-in; `auth/me` needs either, and
 /// a sign-in instance signs in for it first.
 ///
+/// BookOrbit is asked the same way: its health endpoint is public, and its
+/// login is rate-limited, so the test signs in once and reads `auth/me`.
+///
 /// AdGuard Home is asked once, signed. Its health probe carries no password,
 /// because AdGuard Home locks an address out after a few wrong ones, so the
 /// probe proves nothing about the credentials.
@@ -64,7 +68,12 @@ class ConnectionTester {
   Future<ConnectionTestResult> test({
     required Instance candidate,
     required UrlMode url,
-  }) async {
+  }) =>
+      // The form's own "Use proxy" switch and external URL, not the saved
+      // ones, decide what goes through the proxy during the test.
+      ProxyRouting.whileTesting(candidate, () => _test(candidate, url));
+
+  Future<ConnectionTestResult> _test(Instance candidate, UrlMode url) async {
     final Instance forced = candidate.copyWith(urlMode: url);
     switch (forced.kind) {
       case ServiceKind.qbittorrent:
@@ -116,6 +125,8 @@ class ConnectionTester {
         return _testSlskd(forced);
       case ServiceKind.seerr:
         return _testSeerr(forced);
+      case ServiceKind.bookorbit:
+        return _testBookOrbit(forced);
       case ServiceKind.rtorrent:
         return _testRtorrent(forced);
       case ServiceKind.technitium:
@@ -340,6 +351,56 @@ class ConnectionTester {
       return SeerrSignIn.fromAuth(forced.auth) == null
           ? connectionResultFromError(e)
           : ConnectionTestResult(ConnectionOutcome.authFailed, e.message);
+    } on Object catch (error) {
+      return connectionResultFromError(error);
+    } finally {
+      dio?.close(force: true);
+    }
+  }
+
+  Future<ConnectionTestResult> _testBookOrbit(Instance forced) async {
+    Dio? dio;
+    try {
+      // A candidate's credentials must not publish for artwork: the test
+      // may never be saved, and the artwork lookup is keyed by base URL, so
+      // a published token would ride cover fetches for whatever instance
+      // already lives at that base.
+      dio = await createBookOrbitDio(
+        _ref.read(dioFactoryProvider),
+        forced,
+        publishArtwork: false,
+      );
+      final BookOrbitUser me = await BookOrbitApi(dio).me();
+      if (BookOrbitSignIn.fromAuth(forced.auth) == null) {
+        return const ConnectionTestResult(
+          ConnectionOutcome.connected,
+          'Connected',
+        );
+      }
+      final String name =
+          me.displayName.isNotEmpty ? me.displayName : me.username;
+      return ConnectionTestResult(
+        ConnectionOutcome.connected,
+        name.isEmpty ? 'Signed in' : 'Signed in as $name',
+      );
+    } on NetworkAuthException catch (e) {
+      // The sign-in's own reason - a wrong password, usually - says more
+      // than a generic refusal.
+      return BookOrbitSignIn.fromAuth(forced.auth) == null
+          ? connectionResultFromError(e)
+          : ConnectionTestResult(ConnectionOutcome.authFailed, e.message);
+    } on DioException catch (e) {
+      // BookOrbit refuses with a DioException, not the shared auth
+      // exception: a wrong password or key is an auth failure carrying the
+      // server's own reason, not an unreachable server.
+      final int? status = e.response?.statusCode;
+      if (status == 401 || status == 403 || status == 429) {
+        return ConnectionTestResult(
+          ConnectionOutcome.authFailed,
+          bookorbitErrorReason(e),
+        );
+      }
+      return connectionResultFromError(e);
     } on Object catch (error) {
       return connectionResultFromError(error);
     } finally {

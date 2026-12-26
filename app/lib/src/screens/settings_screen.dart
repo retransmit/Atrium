@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:core_networking/core_networking.dart';
 import 'package:core_profile/core_profile.dart';
 import 'package:core_router/core_router.dart';
 import 'package:core_storage/core_storage.dart';
@@ -10,16 +11,21 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path_provider/path_provider.dart';
 
+import '../client_certificate.dart';
 import '../custom_theme_providers.dart';
 import '../external_links.dart';
 import '../preferences.dart';
 import '../profile_io.dart';
+import '../proxy.dart';
 import '../update_check/app_version.dart';
 import '../update_check/update_check_tile.dart';
+import 'client_certificate_screen.dart';
+import 'proxy_screen.dart';
 import 'changelog_screen.dart';
 import 'custom_headers_screen.dart';
 import 'launcher_shortcuts_screen.dart';
 import 'reorder_sidebar_screen.dart';
+import 'saved_addresses_screen.dart';
 import 'wake_on_lan_screen.dart';
 
 /// App settings: theme mode, optional biometric unlock, network tools
@@ -150,10 +156,38 @@ class SettingsScreen extends ConsumerWidget {
             onTap: () => pushScreen<void>(context, const WakeOnLanScreen()),
           ),
           ListTile(
+            leading: const Icon(Icons.dns_outlined),
+            title: const Text('Saved addresses'),
+            subtitle: Text(
+              prefs.savedLocalAddress == null &&
+                      prefs.savedExternalAddress == null
+                  ? 'Internal and external addresses for quick service setup'
+                  : 'Saved addresses configured',
+            ),
+            onTap: () =>
+                pushScreen<void>(context, const SavedAddressesScreen()),
+          ),
+          ListTile(
             leading: const Icon(Icons.language_outlined),
             title: const Text('Custom Headers'),
             subtitle: const Text('Add headers for reverse-proxy auth'),
             onTap: () => pushScreen<void>(context, const CustomHeadersScreen()),
+          ),
+          ListTile(
+            leading: const Icon(Icons.verified_user_outlined),
+            title: const Text('Client certificate'),
+            subtitle: Text(
+              ref.watch(clientCertificateProvider)?.fileName ??
+                  'For servers that require mutual TLS',
+            ),
+            onTap: () =>
+                pushScreen<void>(context, const ClientCertificateScreen()),
+          ),
+          ListTile(
+            leading: const Icon(Icons.alt_route_outlined),
+            title: const Text('Proxy'),
+            subtitle: Text(_proxySubtitle(ref.watch(proxySettingsProvider))),
+            onTap: () => pushScreen<void>(context, const ProxyScreen()),
           ),
           const Divider(),
           const _SectionHeader('Data'),
@@ -1447,3 +1481,8 @@ class _HueTrackShape extends SliderTrackShape {
     );
   }
 }
+
+String _proxySubtitle(ProxySettings? proxy) => proxy == null
+    ? (ProxyRouting.unavailable ? 'Could not read the saved proxy' : 'Off')
+    : '${proxy.type == ProxyType.socks5 ? 'SOCKS5' : 'HTTP'} '
+        '${proxy.host}:${proxy.port}';

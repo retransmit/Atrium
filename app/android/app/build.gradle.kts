@@ -23,6 +23,8 @@ plugins {
     // Required for the top-level kotlin { compilerOptions } block below;
     // android.builtInKotlin is off, so nothing else applies Kotlin.
     id("org.jetbrains.kotlin.android")
+    // Jetpack Glance, which draws the home-screen widgets, is written in Compose.
+    id("org.jetbrains.kotlin.plugin.compose")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
 }
@@ -31,6 +33,10 @@ android {
     namespace = "app.atrium"
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
+
+    buildFeatures {
+        compose = true
+    }
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -118,6 +124,12 @@ kotlin {
 
 flutter {
     source = "../.."
+}
+
+dependencies {
+    // The home-screen widgets. home_widget brings glance-appwidget too; it is
+    // named here because the widget code uses it directly.
+    implementation("androidx.glance:glance-appwidget:1.2.0")
 }
 
 // F-Droid's version code scheme for split APKs, which every Flutter app in

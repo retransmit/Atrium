@@ -182,6 +182,45 @@ class LidarrCalendarEvent extends CalendarEvent {
   }
 }
 
+/// A Radarr calendar entry with its artwork resolved.
+RadarrCalendarEvent radarrCalendarEvent(
+  RadarrApi? api,
+  Instance instance,
+  DateTime month,
+  RadarrMovie m,
+) =>
+    RadarrCalendarEvent(
+      m,
+      instance,
+      month,
+      posterUrl: radarrPosterUrl(api, m.images),
+      backdropUrl: radarrFanartUrl(api, m.images),
+    );
+
+/// A Sonarr calendar entry with its artwork resolved.
+SonarrCalendarEvent sonarrCalendarEvent(
+  SonarrApi? api,
+  Instance instance,
+  SonarrEpisode e,
+) =>
+    SonarrCalendarEvent(
+      e,
+      instance,
+      posterUrl: sonarrPosterUrl(api, e.series?.images ?? const <SonarrImage>[]),
+      backdropUrl:
+          sonarrFanartUrl(api, e.series?.images ?? const <SonarrImage>[]),
+    );
+
+/// A Lidarr calendar entry with its artwork resolved.
+LidarrCalendarEvent lidarrCalendarEvent(Instance instance, AlbumResource a) =>
+    LidarrCalendarEvent(
+      a,
+      instance,
+      posterUrl: LidarrArtwork.albumCoverUrl(instance, a.images) ??
+          LidarrArtwork.artistPosterUrl(instance, a.artist?.images),
+      backdropUrl: LidarrArtwork.artistFanartUrl(instance, a.artist?.images),
+    );
+
 /// Aggregated calendar provider for all active Sonarr and Radarr instances.
 final globalCalendarProvider =
     FutureProvider.autoDispose.family<List<CalendarEvent>, (DateTime, bool)>((
@@ -199,13 +238,8 @@ final globalCalendarProvider =
           ref.watch(radarrCalendarProvider((instance, month, unmonitored)));
       final RadarrApi? api = ref.watch(radarrApiProvider(instance)).value;
 
-      RadarrCalendarEvent build(RadarrMovie m) => RadarrCalendarEvent(
-            m,
-            instance,
-            month,
-            posterUrl: radarrPosterUrl(api, m.images),
-            backdropUrl: radarrFanartUrl(api, m.images),
-          );
+      RadarrCalendarEvent build(RadarrMovie m) =>
+          radarrCalendarEvent(api, instance, month, m);
 
       if (state is AsyncLoading) {
         futures.add(
@@ -226,14 +260,8 @@ final globalCalendarProvider =
           ref.watch(sonarrCalendarProvider((instance, month, unmonitored)));
       final SonarrApi? api = ref.watch(sonarrApiProvider(instance)).value;
 
-      SonarrCalendarEvent build(SonarrEpisode e) => SonarrCalendarEvent(
-            e,
-            instance,
-            posterUrl:
-                sonarrPosterUrl(api, e.series?.images ?? const <SonarrImage>[]),
-            backdropUrl:
-                sonarrFanartUrl(api, e.series?.images ?? const <SonarrImage>[]),
-          );
+      SonarrCalendarEvent build(SonarrEpisode e) =>
+          sonarrCalendarEvent(api, instance, e);
 
       if (state is AsyncLoading) {
         futures.add(
@@ -253,14 +281,8 @@ final globalCalendarProvider =
       final AsyncValue<List<AlbumResource>> state =
           ref.watch(lidarrCalendarProvider((instance, month)));
 
-      LidarrCalendarEvent build(AlbumResource a) => LidarrCalendarEvent(
-            a,
-            instance,
-            posterUrl: LidarrArtwork.albumCoverUrl(instance, a.images) ??
-                LidarrArtwork.artistPosterUrl(instance, a.artist?.images),
-            backdropUrl:
-                LidarrArtwork.artistFanartUrl(instance, a.artist?.images),
-          );
+      LidarrCalendarEvent build(AlbumResource a) =>
+          lidarrCalendarEvent(instance, a);
 
       if (state is AsyncLoading) {
         futures.add(

@@ -41,6 +41,7 @@ void main() {
         'slskd',
         'gotify',
         'technitium',
+        'bookorbit',
       ],
     );
   });
@@ -189,6 +190,16 @@ void main() {
     expect(ServiceKind.technitium.authStyle, AuthStyle.apiKey);
     expect(ServiceKind.technitium.role, ServiceRole.analytics);
     expect(ServiceKind.technitium.acceptsTorrents, isFalse);
+  });
+
+  test('BookOrbit is registered as a userPass media server', () {
+    expect(ServiceKind.bookorbit.displayName, 'BookOrbit');
+    expect(ServiceKind.bookorbit.tagline, 'Books & audiobooks');
+    expect(ServiceKind.bookorbit.isBeta, isTrue);
+    expect(ServiceKind.bookorbit.defaultPort, 3000);
+    expect(ServiceKind.bookorbit.authStyle, AuthStyle.userPass);
+    expect(ServiceKind.bookorbit.role, ServiceRole.mediaServer);
+    expect(ServiceKind.bookorbit.acceptsTorrents, isFalse);
   });
 
   test('existing services retain their default ports', () {

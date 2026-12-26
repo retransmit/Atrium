@@ -51,6 +51,13 @@ class RateLimitInterceptor extends Interceptor {
   /// server answering 429 forever would loop forever.
   static const String attemptKey = 'core_networking.rate_limit.attempt';
 
+  /// Key under which a request opts out of the retry entirely.
+  ///
+  /// A sign-in that starts its own hold - BookOrbit's session holds a 429
+  /// for a minute - must not be replayed here first: every retry is another
+  /// doomed attempt at a limiter that is already exhausted.
+  static const String skipKey = 'core_networking.rate_limit.skip';
+
   @override
   Future<void> onError(
     DioException err,
@@ -62,6 +69,11 @@ class RateLimitInterceptor extends Interceptor {
     }
 
     final RequestOptions options = err.requestOptions;
+    if (options.extra[skipKey] == true) {
+      // The request owns its rate-limit handling (a sign-in hold, usually).
+      handler.next(err);
+      return;
+    }
     final int attempt = (options.extra[attemptKey] as int?) ?? 0;
     if (attempt >= maxRetries) {
       handler.next(err);

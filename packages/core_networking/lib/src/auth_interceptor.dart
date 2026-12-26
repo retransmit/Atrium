@@ -43,9 +43,12 @@ const String anonymousRequestExtra = 'atrium.anonymous';
 ///
 /// `Jellyfin/Emby` and `qBittorrent` both use the user/password auth flow:
 /// the session token / cookie is acquired out of band and stored in the
-/// service's own session manager, then attached at request time. This
-/// interceptor only wires the *static* secret cases: api key, plex token,
-/// and NZBGet's HTTP Basic credentials.
+/// service's own session manager, then attached at request time.
+/// BookOrbit's `bok_` API keys follow the same out-of-band rule: the
+/// service module's session puts the key on the Bearer header, so the
+/// interceptor adds nothing for that kind. This interceptor only wires the
+/// *static* secret cases: api key, plex token, and NZBGet's HTTP Basic
+/// credentials.
 class AuthInterceptor extends Interceptor {
   const AuthInterceptor({required this.kind, required this.auth});
 
@@ -105,6 +108,11 @@ class AuthInterceptor extends Interceptor {
             }
           case ServiceKind.gotify:
             options.headers['X-Gotify-Key'] = apiKey;
+          case ServiceKind.bookorbit:
+            // BookOrbit's `bok_` key rides the service module's own
+            // session, which puts it on the Bearer header; a second copy
+            // from here would only confuse the server's guards.
+            break;
           case _:
             options.headers['X-Api-Key'] = apiKey;
         }

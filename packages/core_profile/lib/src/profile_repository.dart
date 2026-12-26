@@ -2,7 +2,10 @@ import 'dart:convert';
 
 import 'package:core_models/core_models.dart';
 import 'package:core_storage/core_storage.dart';
+import 'package:meta/meta.dart';
 import 'package:uuid/uuid.dart';
+
+import 'profile_secrets.dart';
 
 /// Persists [Profile]s and their [Instance]s, splitting secret material out
 /// of the plaintext store.
@@ -153,52 +156,34 @@ class ProfileRepository {
   Future<Profile> importProfile(String json) async {
     final Profile incoming =
         Profile.fromJson(jsonDecode(json) as Map<String, dynamic>);
-    final Profile reIded = incoming.copyWith(
-      id: _uuid.v4(),
-      instances: incoming.instances
-          .map((Instance i) => i.copyWith(id: _uuid.v4()))
-          .toList(),
-    );
+    final Profile reIded = prepareImport(incoming, _uuid.v4);
     await saveProfile(reIded);
     return reIded;
   }
 
-  String _authKey(String instanceId) => 'instance:$instanceId:auth';
-
-  Future<void> _writeSecret(Instance instance) async {
-    await _secrets.write(
-      _authKey(instance.id),
-      jsonEncode(instance.auth.toJson()),
-    );
-  }
-
-  Future<Profile> _rehydrate(Profile redacted) async {
-    final List<Instance> instances = <Instance>[];
-    for (final Instance instance in redacted.instances) {
-      final String? secretJson = await _secrets.read(_authKey(instance.id));
-      if (secretJson == null) {
-        instances.add(instance);
-        continue;
-      }
-      final InstanceAuth auth = InstanceAuth.fromJson(
-        jsonDecode(secretJson) as Map<String, dynamic>,
+  /// Fresh ids for [incoming] and its instances. "Use client certificate"
+  /// starts off on every imported instance: a profile file must not choose
+  /// where this phone's certificate goes.
+  @visibleForTesting
+  static Profile prepareImport(Profile incoming, String Function() newId) =>
+      incoming.copyWith(
+        id: newId(),
+        instances: incoming.instances
+            .map(
+              (Instance i) =>
+                  i.copyWith(id: newId(), useClientCertificate: false),
+            )
+            .toList(),
       );
-      instances.add(instance.copyWith(auth: auth));
-    }
-    return redacted.copyWith(instances: instances);
-  }
+
+  String _authKey(String instanceId) => ProfileSecrets.authKey(instanceId);
+
+  Future<void> _writeSecret(Instance instance) =>
+      ProfileSecrets(_secrets).writeAuth(instance);
+
+  Future<Profile> _rehydrate(Profile redacted) =>
+      ProfileSecrets(_secrets).rehydrate(redacted);
 
   Instance _redactInstance(Instance instance) =>
-      instance.copyWith(auth: _redactAuth(instance.auth));
-
-  /// Blanks secret fields while keeping the discriminator (and username,
-  /// which is not itself a secret) so the Hive copy never holds credentials.
-  InstanceAuth _redactAuth(InstanceAuth auth) => switch (auth) {
-        InstanceAuthApiKey() => const InstanceAuth.apiKey(apiKey: ''),
-        InstanceAuthUserPass(:final String username) =>
-          InstanceAuth.userPass(username: username, password: ''),
-        InstanceAuthPlex() => const InstanceAuth.plexToken(token: ''),
-        InstanceAuthCookie(:final String username) =>
-          InstanceAuth.cookieLogin(username: username, password: ''),
-      };
+      ProfileSecrets.redactInstance(instance);
 }
