@@ -46,11 +46,13 @@ BookOrbitBookSummary _book({
   required int id,
   required String title,
   DateTime? addedAt,
+  bool hasIssue = false,
 }) =>
     BookOrbitBookSummary(
       id: id,
       title: title,
       addedAt: addedAt,
+      hasIssue: hasIssue,
     );
 
 final DateTime _base = DateTime(2026, 12, 21, 12);
@@ -128,15 +130,15 @@ void main() {
     addTearDown(container.dispose);
     await _pump(tester, container);
 
-    expect(find.text('Recent requests'), findsOneWidget);
-    expect(find.text('Recently added'), findsOneWidget);
-    // Every request shows under Recent requests.
+    expect(find.text('Recent book requests'), findsOneWidget);
+    expect(find.text('Recent books'), findsOneWidget);
+    // Every request shows under Recent book requests.
     expect(find.text('Chromebook 2'), findsOneWidget);
     expect(find.text('Break em Up'), findsOneWidget);
-    // The poster line carries the status under Recent requests.
+    // The poster line carries the status under Recent book requests.
     expect(find.text('Downloading'), findsOneWidget);
     expect(find.text('Awaiting approval'), findsOneWidget);
-    // The available book also lands under Recently added, sourced from the
+    // The available book also lands under Recent books, sourced from the
     // library query rather than the request row.
     expect(find.text('Pathfinder Box'), findsNWidgets(2));
     expect(find.text('Available'), findsOneWidget);
@@ -144,6 +146,44 @@ void main() {
     // may add a second once the api resolves); the rest fall back to the
     // format icon.
     expect(find.byType(AtriumNetworkImage), findsWidgets);
+  });
+
+  testWidgets('labels recently added entries book or magazine', (
+    WidgetTester tester,
+  ) async {
+    final ProviderContainer container = ProviderContainer(
+      overrides: <Override>[
+        bookorbitRecentActivityProvider(_instance).overrideWith(
+          (_) async => BookOrbitRequestPage(
+            items: const <BookOrbitRequest>[],
+            total: 0,
+          ),
+        ),
+        bookorbitRecentlyAddedProvider(_instance).overrideWith(
+          (_) async => BookOrbitBookPage(
+            items: <BookOrbitBookSummary>[
+              _book(id: 51, title: 'Plain Book'),
+              _book(id: 52, title: 'February 2017', hasIssue: true),
+              _book(
+                id: 53,
+                title: 'Dated Book',
+                addedAt: _base.subtract(const Duration(hours: 5)),
+              ),
+            ],
+            total: 3,
+          ),
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+    await _pump(tester, container);
+
+    // The board's video rows label each tile with its kind (Movie,
+    // Series); the books row does the same. An entry carrying issue data
+    // is a magazine; without an add time the label stands alone.
+    expect(find.text('Book'), findsOneWidget);
+    expect(find.text('Magazine'), findsOneWidget);
+    expect(find.textContaining('Book ·'), findsOneWidget);
   });
 
   testWidgets('says so when there are no requests or books', (
@@ -239,7 +279,7 @@ void main() {
     expect(find.text('Retry'), findsOneWidget);
     expect(find.text('Nothing added yet'), findsNothing);
     expect(find.text('Chromebook 2'), findsOneWidget);
-    expect(find.text('Recently added'), findsOneWidget);
+    expect(find.text('Recent books'), findsOneWidget);
   });
 
   testWidgets('an empty collection beside a failed one shows both states', (
@@ -273,8 +313,8 @@ void main() {
     expect(find.text('Exception: boom'), findsOneWidget);
     expect(find.text('Retry'), findsOneWidget);
     expect(find.text('Nothing added yet'), findsNothing);
-    expect(find.text('Recent requests'), findsOneWidget);
-    expect(find.text('Recently added'), findsOneWidget);
+    expect(find.text('Recent book requests'), findsOneWidget);
+    expect(find.text('Recent books'), findsOneWidget);
   });
 
   testWidgets('a loading collection does not hide the other collection', (
@@ -662,7 +702,7 @@ void main() {
     });
   });
 
-  testWidgets('the Recently added Retry asks the library again', (
+  testWidgets('the Recent books Retry asks the library again', (
     WidgetTester tester,
   ) async {
     bool firstAttempt = true;
