@@ -66,6 +66,9 @@ class _AurralMonitoringControlState
       ref.invalidate(
         aurralArtistMonitoringProvider((widget.instance, widget.artistMbid)),
       );
+      // Following or unfollowing changes the followed list too — drop that
+      // cache so the Requests tab never shows a stale subset.
+      ref.invalidate(aurralFollowedArtistsProvider(widget.instance));
     } catch (_) {
       if (mounted) setState(() => _pending = null);
       if (mounted) {
@@ -96,14 +99,19 @@ class _AurralMonitoringControlState
       aurralRequestsConfiguredProvider(widget.instance),
     );
 
-    // When the refreshed read catches up with the optimistic value, drop the
-    // override so the switch tracks the server from then on.
+    // A completed confirmation read — one arriving after the write settled —
+    // reconciles the switch with the server, whether it agrees with the
+    // pending value or a concurrent client changed the state mid-flight.
+    // Loading and error states keep the override: the server's answer has
+    // not arrived (or did not), and snapping back would flash a stale value.
     ref.listen(provider, (
       AsyncValue<AurralArtistMonitoring>? previous,
       AsyncValue<AurralArtistMonitoring> next,
     ) {
       final bool? pending = _pending;
-      if (pending != null && next.value?.monitored == pending) {
+      if (pending != null &&
+          !_busy &&
+          next is AsyncData<AurralArtistMonitoring>) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (mounted) setState(() => _pending = null);
         });
@@ -120,7 +128,12 @@ class _AurralMonitoringControlState
     final bool monitored = _pending ?? data?.monitored ?? false;
 
     final String status;
-    if (data == null) {
+    if (monitoringAsync.hasError && data == null) {
+      // The first read failed: say so instead of spinning "Checking" over a
+      // completed failure. Toggling retries — a successful write invalidates
+      // and re-reads.
+      status = 'Could not check Aurral.';
+    } else if (data == null) {
       status = 'Checking Aurral…';
     } else if (data.monitored) {
       status = 'Monitored — Aurral watches for new releases';
@@ -179,7 +192,9 @@ class _AurralMonitoringControlState
               )
             else
               Switch(
-                  value: monitored, onChanged: (bool? v) => _toggle(v == true),),
+                value: monitored,
+                onChanged: (bool? v) => _toggle(v == true),
+              ),
           ],
         ),
       ),

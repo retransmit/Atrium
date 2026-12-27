@@ -6,6 +6,7 @@ import 'package:flutter/painting.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/legacy.dart';
 
+import 'aurral_providers.dart';
 import 'navidrome_api.dart';
 import 'subsonic_error_interceptor.dart';
 
@@ -293,6 +294,11 @@ Future<void> hardRefreshNavidrome(dynamic ref, Instance instance) async {
     ref.invalidate(navidromeTopSongsProvider);
     ref.invalidate(navidromeSimilarSongsProvider);
     ref.invalidate(navidromeLastListenedProvider);
+    // The Aurral surfaces ride the same pull-to-refresh: queue, followed
+    // artists, and per-artist monitoring all refetch when it runs.
+    ref.invalidate(aurralQueueProvider);
+    ref.invalidate(aurralFollowedArtistsProvider);
+    ref.invalidate(aurralArtistMonitoringProvider);
   } else if (ref is Ref) {
     ref.read(navidromeImageEpochProvider(instance).notifier).state = now;
     ref.invalidate(navidromeAlbumsProvider);
@@ -308,6 +314,11 @@ Future<void> hardRefreshNavidrome(dynamic ref, Instance instance) async {
     ref.invalidate(navidromeTopSongsProvider);
     ref.invalidate(navidromeSimilarSongsProvider);
     ref.invalidate(navidromeLastListenedProvider);
+    // The Aurral surfaces ride the same pull-to-refresh: queue, followed
+    // artists, and per-artist monitoring all refetch when it runs.
+    ref.invalidate(aurralQueueProvider);
+    ref.invalidate(aurralFollowedArtistsProvider);
+    ref.invalidate(aurralArtistMonitoringProvider);
   }
 }
 

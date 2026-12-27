@@ -32,7 +32,10 @@ final Instance aurralTestInstance = Instance(
   externalUrl: '',
   urlMode: UrlMode.forceLocal,
   auth: InstanceAuth.userPass(
-      username: 'demo', password: 'demo', apiKey: aurralTestAuthMaterial,),
+    username: 'demo',
+    password: 'demo',
+    apiKey: aurralTestAuthMaterial,
+  ),
 );
 
 /// A plain-JSON stand-in for Aurral's `/api` surface. Unlike [FakeNavidrome]
@@ -112,6 +115,77 @@ class _StatusOnlyAdapter implements HttpClientAdapter {
   void close({bool force = false}) {}
 }
 
+/// Routes by path: the followed-artists list route answers a JSON array and
+/// counts its calls; the monitoring route answers the state body. Lets a
+/// test watch the followed cache and the control at once.
+class _RoutedFakeAurral implements HttpClientAdapter {
+  int listRequests = 0;
+
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<Uint8List>? requestStream,
+    Future<void>? cancelFuture,
+  ) async {
+    if (options.uri.path.endsWith('/api/library/artists')) {
+      listRequests++;
+      return ResponseBody.fromString(
+        jsonEncode(<Map<String, dynamic>>[
+          <String, dynamic>{
+            'id': 'a1',
+            'artistName': 'Alpha',
+            'monitored': true,
+          },
+        ]),
+        200,
+        headers: <String, List<String>>{
+          'content-type': <String>['application/json'],
+        },
+      );
+    }
+    return ResponseBody.fromString(
+      jsonEncode(<String, dynamic>{
+        'added': true,
+        'monitored': true,
+        'useDefault': false,
+      }),
+      200,
+      headers: <String, List<String>>{
+        'content-type': <String>['application/json'],
+      },
+    );
+  }
+
+  @override
+  void close({bool force = false}) {}
+}
+
+/// Answers the monitoring read with not-monitored no matter what a PUT sent —
+/// the state a concurrent client's write leaves behind between the write and
+/// the confirmation read.
+class _FrozenMonitoringFake implements HttpClientAdapter {
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<Uint8List>? requestStream,
+    Future<void>? cancelFuture,
+  ) async =>
+      ResponseBody.fromString(
+        jsonEncode(<String, dynamic>{
+          'added': true,
+          'monitored': false,
+          'useDefault': false,
+        }),
+        200,
+        headers: <String, List<String>>{
+          'content-type': <String>['application/json'],
+        },
+      );
+
+  @override
+  void close({bool force = false}) {}
+}
+
 Dio fakeAurralDio(FakeAurral fake) {
   final Dio dio = Dio(
     BaseOptions(
@@ -150,9 +224,10 @@ void main() {
     test('artistMonitoring reads the state by MBID', () async {
       final FakeAurral fake = FakeAurral();
       final AurralClient client = AurralClient(
-          instance: aurralTestInstance,
-          dio: fakeAurralDio(fake),
-          apiKey: aurralTestAuthMaterial,);
+        instance: aurralTestInstance,
+        dio: fakeAurralDio(fake),
+        apiKey: aurralTestAuthMaterial,
+      );
       final AurralArtistMonitoring m = await client.artistMonitoring(testMbid);
       expect(m.monitored, isTrue);
       expect(m.added, isTrue);
@@ -166,15 +241,18 @@ void main() {
     test('setArtistMonitoring sends the nested monitoring body', () async {
       final FakeAurral fake = FakeAurral(monitored: false);
       final AurralClient client = AurralClient(
-          instance: aurralTestInstance,
-          dio: fakeAurralDio(fake),
-          apiKey: aurralTestAuthMaterial,);
+        instance: aurralTestInstance,
+        dio: fakeAurralDio(fake),
+        apiKey: aurralTestAuthMaterial,
+      );
       final AurralArtistMonitoring m =
           await client.setArtistMonitoring(testMbid, monitored: false);
       expect(m.monitored, isFalse);
       expect(fake.requests.single.method, 'PUT');
-      expect(fake.requests.single.uri.path,
-          endsWith('/api/library/artists/$testMbid'),);
+      expect(
+        fake.requests.single.uri.path,
+        endsWith('/api/library/artists/$testMbid'),
+      );
       expect(fake.putBodies.single, <String, dynamic>{
         'monitoring': <String, dynamic>{'monitored': false},
       });
@@ -184,9 +262,10 @@ void main() {
     test('a good key resolves', () async {
       final FakeAurral fake = FakeAurral();
       final AurralClient client = AurralClient(
-          instance: aurralTestInstance,
-          dio: fakeAurralDio(fake),
-          apiKey: aurralApiKey(aurralTestInstance),);
+        instance: aurralTestInstance,
+        dio: fakeAurralDio(fake),
+        apiKey: aurralApiKey(aurralTestInstance),
+      );
       await expectLater(client.verifyApiKey(), completes);
       expect(
         fake.requests.single.uri.path,
@@ -201,9 +280,10 @@ void main() {
         ),
       )..httpClientAdapter = _StatusOnlyAdapter(401);
       final AurralClient client = AurralClient(
-          instance: aurralTestInstance,
-          dio: dio,
-          apiKey: aurralApiKey(aurralTestInstance),);
+        instance: aurralTestInstance,
+        dio: dio,
+        apiKey: aurralApiKey(aurralTestInstance),
+      );
       await expectLater(client.verifyApiKey(), throwsA(isA<DioException>()));
     });
   });
@@ -309,8 +389,10 @@ void main() {
       final FakeAurral fake = FakeAurral();
       await pumpControl(tester, fake);
       expect(find.text('Aurral monitoring'), findsOneWidget);
-      expect(find.textContaining('Aurral watches for new releases'),
-          findsOneWidget,);
+      expect(
+        find.textContaining('Aurral watches for new releases'),
+        findsOneWidget,
+      );
       expect(tester.widget<Switch>(find.byType(Switch)).value, isTrue);
     });
 
@@ -340,6 +422,134 @@ void main() {
       expect(fake.putBodies.last, <String, dynamic>{
         'monitoring': <String, dynamic>{'monitored': false},
       });
+    });
+  });
+
+  // Review-round fixes: the control must say so when a read fails, keep the
+  // followed-artists cache honest, and reconcile with the server when a
+  // concurrent client wins a race.
+  group('AurralMonitoringControl review fixes', () {
+    testWidgets('shows a read error instead of checking forever', (
+      WidgetTester tester,
+    ) async {
+      final Dio dio = Dio(
+        BaseOptions(
+          baseUrl: 'http://aurral.test/',
+        ),
+      )..httpClientAdapter = _StatusOnlyAdapter(500);
+      await tester.pumpWidget(
+        ProviderScope(
+          retry: (int _, Object __) => null,
+          overrides: <Override>[
+            instanceDioProvider(aurralTestInstance)
+                .overrideWith((ref) async => dio),
+          ],
+          child: MaterialApp(
+            home: Scaffold(
+              body: AurralMonitoringControl(
+                instance: aurralTestInstance,
+                artistMbid: testMbid,
+              ),
+            ),
+          ),
+        ),
+      );
+      for (var i = 0; i < 5; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      expect(find.text('Could not check Aurral.'), findsOneWidget);
+      expect(find.textContaining('Checking Aurral'), findsNothing);
+    });
+
+    testWidgets('toggling refreshes the followed-artists cache', (
+      WidgetTester tester,
+    ) async {
+      final _RoutedFakeAurral fake = _RoutedFakeAurral();
+      final Dio dio = Dio(
+        BaseOptions(
+          baseUrl: 'http://aurral.test/',
+        ),
+      )..httpClientAdapter = fake;
+      await tester.pumpWidget(
+        ProviderScope(
+          retry: (int _, Object __) => null,
+          overrides: <Override>[
+            instanceDioProvider(aurralTestInstance)
+                .overrideWith((ref) async => dio),
+          ],
+          child: MaterialApp(
+            home: Scaffold(
+              body: Column(
+                children: <Widget>[
+                  AurralMonitoringControl(
+                    instance: aurralTestInstance,
+                    artistMbid: testMbid,
+                  ),
+                  Consumer(
+                    builder: (BuildContext context, WidgetRef ref, _) {
+                      ref.watch(
+                        aurralFollowedArtistsProvider(aurralTestInstance),
+                      );
+                      return const SizedBox.shrink();
+                    },
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+      for (var i = 0; i < 5; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      expect(fake.listRequests, 1);
+      await tester.tap(find.byType(Switch));
+      for (var i = 0; i < 5; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      // The toggle dropped the followed-artists cache: it refetched.
+      expect(fake.listRequests, 2);
+    });
+
+    testWidgets('reconciles the switch when the confirmation disagrees', (
+      WidgetTester tester,
+    ) async {
+      final Dio dio = Dio(
+        BaseOptions(
+          baseUrl: 'http://aurral.test/',
+        ),
+      )..httpClientAdapter = _FrozenMonitoringFake();
+      await tester.pumpWidget(
+        ProviderScope(
+          retry: (int _, Object __) => null,
+          overrides: <Override>[
+            instanceDioProvider(aurralTestInstance)
+                .overrideWith((ref) async => dio),
+          ],
+          child: MaterialApp(
+            home: Scaffold(
+              body: AurralMonitoringControl(
+                instance: aurralTestInstance,
+                artistMbid: testMbid,
+              ),
+            ),
+          ),
+        ),
+      );
+      for (var i = 0; i < 5; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      expect(tester.widget<Switch>(find.byType(Switch)).value, isFalse);
+      expect(find.text('Not monitored'), findsOneWidget);
+      // The user turns monitoring on; the confirmation read still comes
+      // back not-monitored — a concurrent client won the race.
+      await tester.tap(find.byType(Switch));
+      for (var i = 0; i < 5; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      // The switch follows the server, not the stale pending value.
+      expect(tester.widget<Switch>(find.byType(Switch)).value, isFalse);
+      expect(find.text('Not monitored'), findsOneWidget);
     });
   });
 }
