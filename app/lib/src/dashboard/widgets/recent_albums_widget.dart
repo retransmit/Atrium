@@ -74,11 +74,34 @@ class _DashboardRecentAlbumsWidgetState
       }
     }
 
-    if (anyLoading) {
+    // Arm the reset only while the row is still empty: a later instance
+    // finishing must not yank a populated, scrolled row back to the start.
+    if (anyLoading && items.isEmpty) {
       _needsReset = true;
     }
 
-    final List<_AlbumItem> top = items.take(15).toList();
+    // Allocate the visible slots across instances instead of taking the
+    // first fifteen of the concatenated lists: a full first instance must
+    // not starve the rest, and each server keeps its own newest-first
+    // order.
+    final Map<String, List<_AlbumItem>> perInstance =
+        <String, List<_AlbumItem>>{};
+    for (final _AlbumItem item in items) {
+      perInstance.putIfAbsent(item.instance.id, () => <_AlbumItem>[]).add(item);
+    }
+    final List<List<_AlbumItem>> groups = perInstance.values.toList();
+    final List<_AlbumItem> top = <_AlbumItem>[];
+    for (int round = 0; top.length < 15; round++) {
+      bool anyRemaining = false;
+      for (final List<_AlbumItem> group in groups) {
+        if (round < group.length) {
+          top.add(group[round]);
+          anyRemaining = true;
+          if (top.length == 15) break;
+        }
+      }
+      if (!anyRemaining) break;
+    }
 
     Widget body;
     if (items.isEmpty && anyLoading) {
@@ -112,17 +135,33 @@ class _DashboardRecentAlbumsWidgetState
           }
         });
       }
-      body = SizedBox(
-        height: 184,
-        child: ListView.separated(
-          controller: _scrollController,
-          scrollDirection: Axis.horizontal,
-          padding: EdgeInsets.zero,
-          itemCount: top.length,
-          separatorBuilder: (_, __) => const SizedBox(width: Insets.sm),
-          itemBuilder: (BuildContext context, int index) =>
-              _AlbumTile(item: top[index]),
-        ),
+      // A failed instance beside a healthy one must not pass as silence:
+      // keep the list visible, state the failure, and let Retry reload.
+      body = Column(
+        mainAxisSize: MainAxisSize.min,
+        children: <Widget>[
+          if (anyError)
+            DashboardErrorRow(
+              message: 'Some albums could not load',
+              onRetry: () {
+                for (final Instance i in widget.instances) {
+                  ref.invalidate(navidromeAlbumsProvider((i, 'newest')));
+                }
+              },
+            ),
+          SizedBox(
+            height: 184,
+            child: ListView.separated(
+              controller: _scrollController,
+              scrollDirection: Axis.horizontal,
+              padding: EdgeInsets.zero,
+              itemCount: top.length,
+              separatorBuilder: (_, __) => const SizedBox(width: Insets.sm),
+              itemBuilder: (BuildContext context, int index) =>
+                  _AlbumTile(item: top[index]),
+            ),
+          ),
+        ],
       );
     }
 

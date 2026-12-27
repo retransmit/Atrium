@@ -20,6 +20,34 @@ const Instance _instance = Instance(
   auth: InstanceAuth.userPass(username: 'u', password: 'p'),
 );
 
+const Instance _instance2 = Instance(
+  id: 'navidrome-2',
+  name: 'Office Music',
+  kind: ServiceKind.navidrome,
+  localUrl: 'http://music2.local',
+  externalUrl: '',
+  urlMode: UrlMode.auto,
+  auth: InstanceAuth.userPass(username: 'u2', password: 'p2'),
+);
+
+const Instance _instance3 = Instance(
+  id: 'navidrome-3',
+  name: 'Cabin Music',
+  kind: ServiceKind.navidrome,
+  localUrl: 'http://music3.local',
+  externalUrl: '',
+  urlMode: UrlMode.auto,
+  auth: InstanceAuth.userPass(username: 'u3', password: 'p3'),
+);
+
+/// An offline client per instance: cover URLs build without a network.
+Override _clientOverride(Instance i) => navidromeClientProvider(i).overrideWith(
+      (_) async => NavidromeClient(
+        instance: i,
+        dio: Dio(BaseOptions(baseUrl: i.localUrl)),
+      ),
+    );
+
 NavidromeAlbum _album({
   required String id,
   required String name,
@@ -65,14 +93,20 @@ List<Override> _overrides(List<NavidromeAlbum> albums) => <Override>[
       ),
     ];
 
-Future<void> _pump(WidgetTester tester, ProviderContainer container) async {
+Future<void> _pump(
+  WidgetTester tester,
+  ProviderContainer container, {
+  List<Instance>? instances,
+}) async {
   await tester.pumpWidget(
     UncontrolledProviderScope(
       container: container,
       child: MaterialApp(
         theme: AtriumTheme.light(null),
-        home: const Scaffold(
-          body: DashboardRecentAlbumsWidget(instances: <Instance>[_instance]),
+        home: Scaffold(
+          body: DashboardRecentAlbumsWidget(
+            instances: instances ?? <Instance>[_instance],
+          ),
         ),
       ),
     ),
@@ -188,5 +222,150 @@ void main() {
     await _pump(tester, container);
 
     expect(find.text('No recent albums found'), findsOneWidget);
+  });
+
+  testWidgets(
+      'shares the row across instances instead of letting the first fill it',
+      (WidgetTester tester) async {
+    // Sixteen albums on the first instance would take every visible slot
+    // under a plain concatenation; the row must still carry the second
+    // instance's albums, each server keeping its own newest-first order.
+    final ProviderContainer container = ProviderContainer(
+      overrides: <Override>[
+        navidromeAlbumsProvider((_instance, 'newest')).overrideWith(
+          (_) async => <NavidromeAlbum>[
+            for (int n = 1; n <= 16; n++)
+              _album(id: 'a-$n', name: 'A$n', coverArt: 'a-${n}_0'),
+          ],
+        ),
+        navidromeAlbumsProvider((_instance2, 'newest')).overrideWith(
+          (_) async => <NavidromeAlbum>[
+            _album(id: 'b-1', name: 'B1', coverArt: 'b-1_0'),
+            _album(id: 'b-2', name: 'B2', coverArt: 'b-2_0'),
+          ],
+        ),
+        _clientOverride(_instance),
+        _clientOverride(_instance2),
+      ],
+    );
+    addTearDown(container.dispose);
+    await _pump(
+      tester,
+      container,
+      instances: <Instance>[_instance, _instance2],
+    );
+
+    expect(find.text('B1'), findsOneWidget);
+    expect(find.text('B2'), findsOneWidget);
+    // Interleaved round-robin: A1, B1, A2, B2, ...
+    final double a1 = tester.getTopLeft(find.text('A1')).dx;
+    final double b1 = tester.getTopLeft(find.text('B1')).dx;
+    final double a2 = tester.getTopLeft(find.text('A2')).dx;
+    expect(a1, lessThan(b1));
+    expect(b1, lessThan(a2));
+  });
+
+  testWidgets('a late instance finishing does not reset a scrolled row', (
+    WidgetTester tester,
+  ) async {
+    // The first instance populates the row and the user scrolls it; a
+    // second instance finishing while a third still loads must not yank
+    // the populated row back to the start.
+    final Completer<List<NavidromeAlbum>> second =
+        Completer<List<NavidromeAlbum>>();
+    final Completer<List<NavidromeAlbum>> third =
+        Completer<List<NavidromeAlbum>>();
+    final ProviderContainer container = ProviderContainer(
+      overrides: <Override>[
+        navidromeAlbumsProvider((_instance, 'newest')).overrideWith(
+          (_) async => <NavidromeAlbum>[
+            for (int n = 1; n <= 8; n++)
+              _album(id: 'a-$n', name: 'A$n', coverArt: 'a-${n}_0'),
+          ],
+        ),
+        navidromeAlbumsProvider((_instance2, 'newest'))
+            .overrideWith((_) => second.future),
+        navidromeAlbumsProvider((_instance3, 'newest'))
+            .overrideWith((_) => third.future),
+        _clientOverride(_instance),
+        _clientOverride(_instance2),
+        _clientOverride(_instance3),
+      ],
+    );
+    addTearDown(container.dispose);
+    await _pump(
+      tester,
+      container,
+      instances: <Instance>[_instance, _instance2, _instance3],
+    );
+
+    // Eight covers overflow the row; scroll it away from the start.
+    await tester.drag(find.byType(ListView), const Offset(-300, 0));
+    await tester.pump();
+    expect(
+      tester
+          .state<ScrollableState>(find.byType(Scrollable).first)
+          .position
+          .pixels,
+      greaterThan(0),
+    );
+
+    // The second instance lands while the third still loads.
+    second.complete(<NavidromeAlbum>[
+      _album(id: 'b-1', name: 'B1', coverArt: 'b-1_0'),
+      _album(id: 'b-2', name: 'B2', coverArt: 'b-2_0'),
+    ]);
+    await tester.pump();
+    await tester.pump();
+
+    expect(
+      tester
+          .state<ScrollableState>(find.byType(Scrollable).first)
+          .position
+          .pixels,
+      greaterThan(0),
+    );
+  });
+
+  testWidgets("states a failed instance beside a healthy one's albums", (
+    WidgetTester tester,
+  ) async {
+    // One instance erroring beside a healthy one must not pass as silence:
+    // the list stays visible, the failure is stated, and Retry reloads.
+    bool secondAttempt = false;
+    final ProviderContainer container = ProviderContainer(
+      retry: (int retryCount, Object error) => null,
+      overrides: <Override>[
+        navidromeAlbumsProvider((_instance, 'newest'))
+            .overrideWith((_) async => _albums),
+        navidromeAlbumsProvider((_instance2, 'newest')).overrideWith((_) async {
+          if (!secondAttempt) {
+            secondAttempt = true;
+            throw Exception('boom');
+          }
+          return <NavidromeAlbum>[_album(id: 'b-1', name: 'B1')];
+        }),
+        _clientOverride(_instance),
+        _clientOverride(_instance2),
+      ],
+    );
+    addTearDown(container.dispose);
+    await _pump(
+      tester,
+      container,
+      instances: <Instance>[_instance, _instance2],
+    );
+
+    expect(find.text('Stranger to Stranger'), findsOneWidget);
+    expect(find.text('Some albums could not load'), findsOneWidget);
+    expect(find.text('Retry'), findsOneWidget);
+
+    await tester.tap(find.text('Retry'));
+    await tester.pump();
+    await tester.pump();
+
+    expect(find.text('B1'), findsOneWidget);
+    expect(find.text('Some albums could not load'), findsNothing);
+    expect(find.text('Retry'), findsNothing);
   });
 }
