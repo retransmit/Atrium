@@ -150,9 +150,10 @@ class DashboardBoard extends ConsumerWidget {
     // Two instances at one endpoint are the same server for every kind whose
     // widget shows server-wide content - NZBGet's control and restricted
     // users read the same queue, so collapsing those on the endpoint is
-    // right. BookOrbit is the exception: its request queue is viewer-scoped,
-    // so distinct accounts on one server see distinct rows and must not
-    // collapse. Only BookOrbit dedupes by credentials.
+    // right. BookOrbit and Navidrome are the exceptions: their content is
+    // viewer-scoped (a request queue; per-user library grants), so distinct
+    // accounts on one server see distinct rows and albums and must not
+    // collapse. Only those dedupe by credentials.
     final Set<(String, InstanceAuth?)> seenEndpoints =
         <(String, InstanceAuth?)>{};
     final List<Instance> out = <Instance>[];
@@ -162,7 +163,9 @@ class DashboardBoard extends ConsumerWidget {
       final String endpoint =
           i.localUrl.isNotEmpty ? i.localUrl : i.externalUrl;
       final InstanceAuth? accountKey =
-          kind == ServiceKind.bookorbit ? i.auth : null;
+          kind == ServiceKind.bookorbit || kind == ServiceKind.navidrome
+              ? i.auth
+              : null;
       if (endpoint.isNotEmpty && !seenEndpoints.add((endpoint, accountKey))) {
         continue;
       }
