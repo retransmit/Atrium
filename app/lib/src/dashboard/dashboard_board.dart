@@ -12,6 +12,7 @@ import 'package:service_glances/service_glances.dart';
 import 'package:service_gotify/service_gotify.dart';
 import 'package:service_jellyfin/service_jellyfin.dart' as jf;
 import 'package:service_deluge/service_deluge.dart';
+import 'package:service_navidrome/service_navidrome.dart';
 import 'package:service_nzbget/service_nzbget.dart';
 import 'package:service_ombi/service_ombi.dart';
 import 'package:service_qbittorrent/service_qbittorrent.dart';
@@ -44,6 +45,7 @@ import 'widgets/downloads_widget.dart';
 import 'widgets/gluetun_status_widget.dart';
 import 'widgets/gotify_widget.dart';
 import 'widgets/myspeed_widget.dart';
+import 'widgets/recent_albums_widget.dart';
 import 'widgets/recently_added_widget.dart';
 import 'widgets/recently_downloaded_widget.dart';
 import 'widgets/requests_widget.dart';
@@ -247,6 +249,10 @@ class DashboardBoard extends ConsumerWidget {
         return DashboardBookOrbitWidget(
           instances: _byKind(instances, ServiceKind.bookorbit),
         );
+      case DashboardWidgetKind.recentAlbums:
+        return DashboardRecentAlbumsWidget(
+          instances: _byKind(instances, ServiceKind.navidrome),
+        );
       case DashboardWidgetKind.wakeOnLan:
         return const DashboardWakeOnLanWidget();
     }
@@ -337,6 +343,10 @@ class DashboardBoard extends ConsumerWidget {
         case ServiceKind.bookorbit:
           ref.invalidate(bookorbitRecentActivityProvider(i));
           ref.invalidate(bookorbitRecentlyAddedProvider(i));
+        case ServiceKind.navidrome:
+          // The whole family: the widget asks for 'newest', and every other
+          // category rides the same refresh the service screen pulls.
+          ref.invalidate(navidromeAlbumsProvider);
         default:
           break;
       }
