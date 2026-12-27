@@ -153,6 +153,7 @@ class BookOrbitBookSummary {
     this.tags = const <String>[],
     this.formats = const <String>[],
     this.libraryName = '',
+    this.hasIssue = false,
     this.addedAt,
     this.updatedAt,
   });
@@ -182,6 +183,11 @@ class BookOrbitBookSummary {
   /// Only the search endpoint sends these.
   final List<String> formats;
   final String libraryName;
+
+  /// Whether the entry carries issue data. Magazine issues have it; books
+  /// and comics read null, so the recently-added row can label each entry
+  /// by kind without guessing from the (renamable) library name.
+  final bool hasIssue;
   final DateTime? addedAt;
   final DateTime? updatedAt;
 
@@ -210,6 +216,7 @@ class BookOrbitBookSummary {
       tags: _asStrings(json['tags']),
       formats: _asStrings(json['formats']),
       libraryName: _text(json['libraryName']),
+      hasIssue: json['issue'] != null,
       addedAt: _asDate(json['addedAt']),
       updatedAt: _asDate(json['updatedAt']),
     );

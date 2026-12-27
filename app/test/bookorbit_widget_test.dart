@@ -46,11 +46,13 @@ BookOrbitBookSummary _book({
   required int id,
   required String title,
   DateTime? addedAt,
+  bool hasIssue = false,
 }) =>
     BookOrbitBookSummary(
       id: id,
       title: title,
       addedAt: addedAt,
+      hasIssue: hasIssue,
     );
 
 final DateTime _base = DateTime(2026, 12, 21, 12);
@@ -144,6 +146,44 @@ void main() {
     // may add a second once the api resolves); the rest fall back to the
     // format icon.
     expect(find.byType(AtriumNetworkImage), findsWidgets);
+  });
+
+  testWidgets('labels recently added entries book or magazine', (
+    WidgetTester tester,
+  ) async {
+    final ProviderContainer container = ProviderContainer(
+      overrides: <Override>[
+        bookorbitRecentActivityProvider(_instance).overrideWith(
+          (_) async => BookOrbitRequestPage(
+            items: const <BookOrbitRequest>[],
+            total: 0,
+          ),
+        ),
+        bookorbitRecentlyAddedProvider(_instance).overrideWith(
+          (_) async => BookOrbitBookPage(
+            items: <BookOrbitBookSummary>[
+              _book(id: 51, title: 'Plain Book'),
+              _book(id: 52, title: 'February 2017', hasIssue: true),
+              _book(
+                id: 53,
+                title: 'Dated Book',
+                addedAt: _base.subtract(const Duration(hours: 5)),
+              ),
+            ],
+            total: 3,
+          ),
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+    await _pump(tester, container);
+
+    // The board's video rows label each tile with its kind (Movie,
+    // Series); the books row does the same. An entry carrying issue data
+    // is a magazine; without an add time the label stands alone.
+    expect(find.text('Book'), findsOneWidget);
+    expect(find.text('Magazine'), findsOneWidget);
+    expect(find.textContaining('Book ·'), findsOneWidget);
   });
 
   testWidgets('says so when there are no requests or books', (

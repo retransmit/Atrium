@@ -245,12 +245,17 @@ class _DashboardBookOrbitWidgetState
       final List<_Poster> addedPosters = added
           .take(15)
           .map(
+            // The board's video rows label each tile with its kind (Movie,
+            // Series); the books row does the same - an entry carrying
+            // issue data is a magazine, then the add time.
             (_BookEntry e) => _Poster(
               instance: e.instance,
               title: e.book.title,
               coverUrl: e.coverUrl,
-              subtitle:
-                  e.book.addedAt == null ? '' : _relativeTime(e.book.addedAt!),
+              subtitle: <String>[
+                e.book.hasIssue ? 'Magazine' : 'Book',
+                if (e.book.addedAt != null) _relativeTime(e.book.addedAt!),
+              ].join(' · '),
               placeholderIcon: Icons.menu_book,
               placeholderColor: cs.onSurfaceVariant,
             ),
