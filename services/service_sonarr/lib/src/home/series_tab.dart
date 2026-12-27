@@ -24,6 +24,9 @@ class _SeriesTabState extends ConsumerState<SeriesTab>
   late final FocusNode _searchFocusNode;
   late final void Function() _resetSearchActive;
   double _lastBottomInset = 0;
+  Timer? _searchDebounce;
+
+  static const Duration _searchDebounceDelay = Duration(milliseconds: 200);
 
   @override
   void initState() {
@@ -41,6 +44,7 @@ class _SeriesTabState extends ConsumerState<SeriesTab>
 
   @override
   void dispose() {
+    _searchDebounce?.cancel();
     _resetSearchActive();
     WidgetsBinding.instance.removeObserver(this);
     _searchController.dispose();
@@ -69,6 +73,31 @@ class _SeriesTabState extends ConsumerState<SeriesTab>
         _searchFocusNode.hasFocus || _searchController.text.isNotEmpty;
     ref.read(sonarrSearchActiveProvider(widget.instance).notifier).state =
         isActive;
+  }
+
+  /// Applies the typed query after a short pause, so a fast typist doesn't
+  /// filter the whole library on every keystroke. Starting and clearing a
+  /// search apply at once.
+  void _setSearchQuery(String value) {
+    _searchDebounce?.cancel();
+    _searchDebounce = null;
+    if (value.isEmpty) {
+      ref.read(sonarrSearchQueryProvider(widget.instance).notifier).state = '';
+      return;
+    }
+    // The first character applies at once, so Back sees an active search
+    // and clears it instead of leaving.
+    if (ref.read(sonarrSearchQueryProvider(widget.instance)).isEmpty) {
+      ref.read(sonarrSearchQueryProvider(widget.instance).notifier).state =
+          value;
+      return;
+    }
+    _searchDebounce = Timer(_searchDebounceDelay, () {
+      _searchDebounce = null;
+      if (!mounted) return;
+      ref.read(sonarrSearchQueryProvider(widget.instance).notifier).state =
+          value;
+    });
   }
 
   void _onFocusChange() {
@@ -114,6 +143,8 @@ class _SeriesTabState extends ConsumerState<SeriesTab>
     // externally (SonarrHome unwinds search state on system back).
     ref.listen<String>(sonarrSearchQueryProvider(widget.instance),
         (String? previous, String next) {
+      // Cleared elsewhere (a back press): drop any query still waiting.
+      if (next.isEmpty) _searchDebounce?.cancel();
       if (next.isEmpty && _searchController.text.isNotEmpty) {
         setState(() {
           _searchController.clear();
@@ -168,12 +199,14 @@ class _SeriesTabState extends ConsumerState<SeriesTab>
                   backgroundColor: theme.colorScheme.primaryContainer,
                   foregroundColor: theme.colorScheme.onPrimaryContainer,
                   onPressed: () {
+                    // The field, not the query: that one lags while typing.
+                    final String typed = _searchController.text.trim();
                     Navigator.of(context, rootNavigator: true).push(
                       FadePageRoute<void>(
                         builder: (BuildContext context) =>
                             SonarrAddSeriesSearchScreen(
                           instance: widget.instance,
-                          initialQuery: query.isNotEmpty ? query : null,
+                          initialQuery: typed.isNotEmpty ? typed : null,
                         ),
                       ),
                     );
@@ -267,25 +300,14 @@ class _SeriesTabState extends ConsumerState<SeriesTab>
                                     setState(() {
                                       _searchController.clear();
                                     });
-                                    ref
-                                        .read(
-                                          sonarrSearchQueryProvider(
-                                            widget.instance,
-                                          ).notifier,
-                                        )
-                                        .state = '';
+                                    _setSearchQuery('');
                                     _updateSearchActiveState();
                                   },
                                 ),
                             ],
                             onChanged: (String value) {
                               setState(() {});
-                              ref
-                                  .read(
-                                    sonarrSearchQueryProvider(widget.instance)
-                                        .notifier,
-                                  )
-                                  .state = value;
+                              _setSearchQuery(value);
                               _updateSearchActiveState();
                             },
                           ),

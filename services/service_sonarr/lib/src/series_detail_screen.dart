@@ -68,32 +68,10 @@ class _SeriesDetailBodyState extends ConsumerState<_SeriesDetailBody> {
   final Map<int, GlobalKey> _seasonKeys = {};
   final GlobalKey _seasonsHeaderKey = GlobalKey();
   final ScrollController _scrollController = ScrollController();
-  final ValueNotifier<bool> _showBackToTop = ValueNotifier<bool>(false);
-
-  @override
-  void initState() {
-    super.initState();
-    _scrollController.addListener(_scrollListener);
-  }
-
-  void _scrollListener() {
-    final threshold = MediaQuery.sizeOf(context).height * 0.5;
-    if (_scrollController.hasClients && _scrollController.offset >= threshold) {
-      if (!_showBackToTop.value) {
-        _showBackToTop.value = true;
-      }
-    } else {
-      if (_showBackToTop.value) {
-        _showBackToTop.value = false;
-      }
-    }
-  }
 
   @override
   void dispose() {
-    _scrollController.removeListener(_scrollListener);
     _scrollController.dispose();
-    _showBackToTop.dispose();
     super.dispose();
   }
 
@@ -151,291 +129,226 @@ class _SeriesDetailBodyState extends ConsumerState<_SeriesDetailBody> {
     final int downloadedCount = widget.series.statistics?.episodeFileCount ?? 0;
     final int totalEpisodes = widget.series.statistics?.episodeCount ?? 0;
 
-    return Scaffold(
-      floatingActionButton: ValueListenableBuilder<bool>(
-        valueListenable: _showBackToTop,
-        builder: (context, show, child) {
-          return AnimatedScale(
-            scale: show ? 1.0 : 0.0,
-            duration: const Duration(milliseconds: 200),
-            curve: Curves.easeInOut,
-            child: AnimatedOpacity(
-              opacity: show ? 1.0 : 0.0,
-              duration: const Duration(milliseconds: 200),
-              curve: Curves.easeInOut,
-              child: FloatingActionButton.small(
-                onPressed: () {
-                  _scrollController.animateTo(
-                    0.0,
-                    duration: const Duration(milliseconds: 350),
-                    curve: Curves.easeOutCubic,
-                  );
-                },
-                child: const Icon(Icons.arrow_upward),
-              ),
-            ),
-          );
-        },
-      ),
-      body: EasyRefresh(
-          header: const ClassicHeader(
-            position: IndicatorPosition.locator,
-            dragText: 'Pull to refresh',
-            armedText: 'Release ready',
-            readyText: 'Refreshing...',
-            processingText: 'Refreshing...',
-            processedText: 'Succeeded',
-            failedText: 'Failed',
-            messageText: 'Last updated at %T',
-          ),
+    return MediaDetailScaffold(
+      controller: _scrollController,
+      title: widget.series.title,
+      backdropUrl: fanartUrl,
       onRefresh: () => _refresh(context),
-      child: CustomScrollView(
-        controller: _scrollController,
-        physics: const AlwaysScrollableScrollPhysics(),
-        slivers: <Widget>[
-          // -- AppBar --
-          SliverAppBar(
-            expandedHeight: 250.0,
-            pinned: true,
-            backgroundColor: cs.surface,
-            surfaceTintColor: cs.surfaceTint,
-            leading: _AppBarLeading(controller: _scrollController),
-            actions: <Widget>[
-              _AppBarActions(
-                controller: _scrollController,
-                instance: widget.instance,
-                series: widget.series,
-                onRefreshed: _invalidateProviders,
-              ),
-            ],
-            title: CollapsedTitle(
-              controller: _scrollController,
-              title: widget.series.title,
-            ),
-            flexibleSpace: FlexibleSpaceBar(
-              background: _Backdrop(fanartUrl: fanartUrl),
-            ),
+      actions: <Widget>[
+        MediaAppBarButton(
+          controller: _scrollController,
+          builder: (Color iconColor) => _OverflowMenu(
+            instance: widget.instance,
+            series: widget.series,
+            onRefreshed: _invalidateProviders,
+            iconColor: iconColor,
           ),
-          const HeaderLocator.sliver(),
+        ),
+      ],
+      children: <Widget>[
+        // Hero info card
+        _HeroInfoCard(
+          series: widget.series,
+          posterUrl: posterUrl,
+        ),
 
-          // -- Content --
-          SliverPadding(
-            padding: const EdgeInsets.fromLTRB(
-              Insets.lg,
-              Insets.sm,
-              Insets.lg,
-              Insets.xl,
-            ),
-            sliver: SliverList.list(
-              children: <Widget>[
-                // Hero info card
-                _HeroInfoCard(
-                  series: widget.series,
-                  posterUrl: posterUrl,
-                ),
+        const SizedBox(height: Insets.lg),
 
-                const SizedBox(height: Insets.lg),
+        // Stats card with progress bar
+        _StatsCard(
+          downloadedCount: downloadedCount,
+          totalEpisodes: totalEpisodes,
+          sizeOnDisk: widget.series.statistics?.sizeOnDisk ?? 0,
+        ),
 
-                // Stats card with progress bar
-                _StatsCard(
-                  downloadedCount: downloadedCount,
-                  totalEpisodes: totalEpisodes,
-                  sizeOnDisk: widget.series.statistics?.sizeOnDisk ?? 0,
-                ),
+        const SizedBox(height: Insets.lg),
 
-                const SizedBox(height: Insets.lg),
+        // Action buttons row
+        _ActionsRow(
+          instance: widget.instance,
+          series: widget.series,
+          onRefreshed: _invalidateProviders,
+        ),
 
-                // Action buttons row
-                _ActionsRow(
-                  instance: widget.instance,
-                  series: widget.series,
-                  onRefreshed: _invalidateProviders,
-                ),
-
-                // Genre chips
-                if (widget.series.genres.isNotEmpty) ...<Widget>[
-                  const SizedBox(height: Insets.lg),
-                  Wrap(
-                    spacing: Insets.sm,
-                    runSpacing: Insets.sm,
-                    children: widget.series.genres
-                        .map(
-                          (String g) => Chip(
-                            label: Text(g),
-                            backgroundColor: cs.tertiaryContainer,
-                            labelStyle: TextStyle(
-                              color: cs.onTertiaryContainer,
-                              fontSize: 12,
-                            ),
-                            side: BorderSide.none,
-                            visualDensity: VisualDensity.compact,
-                            padding: EdgeInsets.zero,
-                          ),
-                        )
-                        .toList(),
+        // Genre chips
+        if (widget.series.genres.isNotEmpty) ...<Widget>[
+          const SizedBox(height: Insets.lg),
+          Wrap(
+            spacing: Insets.sm,
+            runSpacing: Insets.sm,
+            children: widget.series.genres
+                .map(
+                  (String g) => Chip(
+                    label: Text(g),
+                    backgroundColor: cs.tertiaryContainer,
+                    labelStyle: TextStyle(
+                      color: cs.onTertiaryContainer,
+                      fontSize: 12,
+                    ),
+                    side: BorderSide.none,
+                    visualDensity: VisualDensity.compact,
+                    padding: EdgeInsets.zero,
                   ),
-                ],
-
-                // Overview
-                if (widget.series.overview != null &&
-                    widget.series.overview!.isNotEmpty) ...<Widget>[
-                  const SizedBox(height: Insets.lg),
-                  _OverviewSection(overview: widget.series.overview!),
-                ],
-
-                // Info section (path, next airing)
-                if (widget.series.path != null ||
-                    widget.series.nextAiring != null) ...<Widget>[
-                  const SizedBox(height: Insets.lg),
-                  _InfoSection(series: widget.series),
-                ],
-
-                const SizedBox(height: Insets.xl),
-
-                // Season & Episodes header
-                Text(
-                  'Seasons & Episodes',
-                  key: _seasonsHeaderKey,
-                  style: theme.textTheme.titleMedium
-                      ?.copyWith(fontWeight: FontWeight.bold),
-                ),
-                const SizedBox(height: Insets.md),
-
-                // Episodes content
-                ...(() {
-                  final asyncVal = widget.episodesAsync;
-                  
-                  List<Widget> buildData(List<SonarrEpisode> episodes) {
-                    final Map<int, List<SonarrEpisode>> episodesBySeason =
-                        groupBy(episodes, (e) => e.seasonNumber);
-                    final List<int> sortedSeasons = episodesBySeason.keys
-                        .toList()
-                      ..sort((a, b) => b.compareTo(a)); // newest first
-
-                    for (final seasonNum in sortedSeasons) {
-                      _seasonKeys.putIfAbsent(seasonNum, GlobalKey.new);
-                    }
-
-                    return <Widget>[
-                      if (sortedSeasons.isNotEmpty) ...[
-                        SingleChildScrollView(
-                          scrollDirection: Axis.horizontal,
-                          padding:
-                              const EdgeInsets.symmetric(vertical: Insets.xs),
-                          child: Row(
-                            children: [
-                              ActionChip(
-                                label: const Text('All'),
-                                onPressed: () {
-                                  if (_seasonsHeaderKey.currentContext !=
-                                      null) {
-                                    Scrollable.ensureVisible(
-                                      _seasonsHeaderKey.currentContext!,
-                                      duration:
-                                          const Duration(milliseconds: 500),
-                                      curve: Curves.easeInOut,
-                                    );
-                                  }
-                                },
-                              ),
-                              ...sortedSeasons.map((seasonNum) {
-                                final label = seasonNum == 0
-                                    ? 'Specials'
-                                    : 'Season $seasonNum';
-                                return Padding(
-                                  padding:
-                                      const EdgeInsets.only(left: Insets.xs),
-                                  child: ActionChip(
-                                    label: Text(label),
-                                    onPressed: () {
-                                      if (!_expandedSeasons
-                                          .contains(seasonNum)) {
-                                        setState(() {
-                                          _expandedSeasons.add(seasonNum);
-                                        });
-                                      }
-                                      WidgetsBinding.instance
-                                          .addPostFrameCallback((_) {
-                                        final key = _seasonKeys[seasonNum];
-                                        if (key?.currentContext != null) {
-                                          Scrollable.ensureVisible(
-                                            key!.currentContext!,
-                                            duration: const Duration(
-                                              milliseconds: 500,
-                                            ),
-                                            curve: Curves.easeInOut,
-                                          );
-                                        }
-                                      });
-                                    },
-                                  ),
-                                );
-                              }),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(height: Insets.md),
-                      ],
-                      Column(
-                        children: _buildSeasonCards(
-                          context,
-                          episodesBySeason,
-                          sortedSeasons,
-                        ),
-                      ),
-                    ];
-                  }
-
-                  if (asyncVal.hasValue) {
-                    return buildData(asyncVal.value!);
-                  }
-
-                  return asyncVal.when(
-                    data: buildData,
-                    loading: () => <Widget>[
-                      const Center(
-                        child: Padding(
-                          padding: EdgeInsets.symmetric(vertical: Insets.xl),
-                          child: ExpressiveProgressIndicator(),
-                        ),
-                      ),
-                    ],
-                    error: (error, stack) => <Widget>[
-                      Center(
-                        child: Padding(
-                          padding:
-                              const EdgeInsets.symmetric(vertical: Insets.xl),
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: <Widget>[
-                              Text(
-                                'Failed to load episodes.',
-                                style: theme.textTheme.bodyMedium?.copyWith(
-                                  color: cs.error,
-                                ),
-                              ),
-                              const SizedBox(height: Insets.sm),
-                              FilledButton.tonal(
-                                onPressed: () => ref.invalidate(
-                                  sonarrEpisodesProvider(
-                                    (widget.instance, widget.series.id),
-                                  ),
-                                ),
-                                child: const Text('Retry'),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ],
-                  );
-                })(),
-              ],
-            ),
+                )
+                .toList(),
           ),
         ],
-      ),
-    ),
+
+        // Overview
+        if (widget.series.overview != null &&
+            widget.series.overview!.isNotEmpty) ...<Widget>[
+          const SizedBox(height: Insets.lg),
+          OverviewBox(overview: widget.series.overview!),
+        ],
+
+        // Info section (path, next airing)
+        if (widget.series.path != null ||
+            widget.series.nextAiring != null) ...<Widget>[
+          const SizedBox(height: Insets.lg),
+          _InfoSection(series: widget.series),
+        ],
+
+        const SizedBox(height: Insets.xl),
+
+        // Season & Episodes header
+        Text(
+          'Seasons & Episodes',
+          key: _seasonsHeaderKey,
+          style: theme.textTheme.titleMedium
+              ?.copyWith(fontWeight: FontWeight.bold),
+        ),
+        const SizedBox(height: Insets.md),
+
+        // Episodes content
+        ...(() {
+          final asyncVal = widget.episodesAsync;
+          
+          List<Widget> buildData(List<SonarrEpisode> episodes) {
+            final Map<int, List<SonarrEpisode>> episodesBySeason =
+                groupBy(episodes, (e) => e.seasonNumber);
+            final List<int> sortedSeasons = episodesBySeason.keys
+                .toList()
+              ..sort((a, b) => b.compareTo(a)); // newest first
+
+            for (final seasonNum in sortedSeasons) {
+              _seasonKeys.putIfAbsent(seasonNum, GlobalKey.new);
+            }
+
+            return <Widget>[
+              if (sortedSeasons.isNotEmpty) ...[
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  padding:
+                      const EdgeInsets.symmetric(vertical: Insets.xs),
+                  child: Row(
+                    children: [
+                      ActionChip(
+                        label: const Text('All'),
+                        onPressed: () {
+                          if (_seasonsHeaderKey.currentContext !=
+                              null) {
+                            Scrollable.ensureVisible(
+                              _seasonsHeaderKey.currentContext!,
+                              duration:
+                                  const Duration(milliseconds: 500),
+                              curve: Curves.easeInOut,
+                            );
+                          }
+                        },
+                      ),
+                      ...sortedSeasons.map((seasonNum) {
+                        final label = seasonNum == 0
+                            ? 'Specials'
+                            : 'Season $seasonNum';
+                        return Padding(
+                          padding:
+                              const EdgeInsets.only(left: Insets.xs),
+                          child: ActionChip(
+                            label: Text(label),
+                            onPressed: () {
+                              if (!_expandedSeasons
+                                  .contains(seasonNum)) {
+                                setState(() {
+                                  _expandedSeasons.add(seasonNum);
+                                });
+                              }
+                              WidgetsBinding.instance
+                                  .addPostFrameCallback((_) {
+                                final key = _seasonKeys[seasonNum];
+                                if (key?.currentContext != null) {
+                                  Scrollable.ensureVisible(
+                                    key!.currentContext!,
+                                    duration: const Duration(
+                                      milliseconds: 500,
+                                    ),
+                                    curve: Curves.easeInOut,
+                                  );
+                                }
+                              });
+                            },
+                          ),
+                        );
+                      }),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: Insets.md),
+              ],
+              Column(
+                children: _buildSeasonCards(
+                  context,
+                  episodesBySeason,
+                  sortedSeasons,
+                ),
+              ),
+            ];
+          }
+
+          if (asyncVal.hasValue) {
+            return buildData(asyncVal.value!);
+          }
+
+          return asyncVal.when(
+            data: buildData,
+            loading: () => <Widget>[
+              const Center(
+                child: Padding(
+                  padding: EdgeInsets.symmetric(vertical: Insets.xl),
+                  child: ExpressiveProgressIndicator(),
+                ),
+              ),
+            ],
+            error: (error, stack) => <Widget>[
+              Center(
+                child: Padding(
+                  padding:
+                      const EdgeInsets.symmetric(vertical: Insets.xl),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: <Widget>[
+                      Text(
+                        'Failed to load episodes.',
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          color: cs.error,
+                        ),
+                      ),
+                      const SizedBox(height: Insets.sm),
+                      FilledButton.tonal(
+                        onPressed: () => ref.invalidate(
+                          sonarrEpisodesProvider(
+                            (widget.instance, widget.series.id),
+                          ),
+                        ),
+                        child: const Text('Retry'),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          );
+        })(),
+      ],
     );
   }
 
@@ -489,113 +402,24 @@ class _HeroInfoCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ThemeData theme = Theme.of(context);
-    final ColorScheme cs = theme.colorScheme;
-
-    return Container(
-      decoration: BoxDecoration(
-        color: cs.primaryContainer.withValues(alpha: 0.25),
-        borderRadius: BorderRadius.circular(Radii.xl),
+    return MediaHeroCard(
+      poster: MediaPoster(
+        imageUrl: posterUrl,
+        fallbackIcon: Icons.live_tv,
+        heroTag: 'series-poster-${series.id}',
       ),
-      padding: const EdgeInsets.all(Insets.lg),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          // Poster
-          Hero(
-            tag: 'series-poster-${series.id}',
-            child: Container(
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(Radii.md),
-                boxShadow: <BoxShadow>[
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.15),
-                    blurRadius: 12,
-                    offset: const Offset(0, 4),
-                  ),
-                ],
-              ),
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(Radii.md),
-                child: SizedBox(
-                  width: 110,
-                  height: 165,
-                  child: posterUrl != null
-                      ? AtriumNetworkImage(
-                          imageUrl: posterUrl!,
-                          fit: BoxFit.cover,
-                          memCacheWidth: 500,
-                          placeholder: (_, __) => Container(
-                            color: cs.surfaceContainerHighest,
-                            child: const Center(
-                              child: SizedBox(
-                                width: 24,
-                                height: 24,
-                                child:
-                                    ExpressiveProgressIndicator(strokeWidth: 2),
-                              ),
-                            ),
-                          ),
-                          errorWidget: (_, __, ___) => Container(
-                            color: cs.surfaceContainerHighest,
-                            child: Icon(
-                              Icons.live_tv,
-                              color: cs.outline,
-                              size: 32,
-                            ),
-                          ),
-                        )
-                      : Container(
-                          color: cs.surfaceContainerHighest,
-                          child:
-                              Icon(Icons.live_tv, color: cs.outline, size: 32),
-                        ),
-                ),
-              ),
-            ),
-          ),
-
-          const SizedBox(width: Insets.lg),
-
-          // Metadata column
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: <Widget>[
-                Text(
-                  series.title,
-                  style: theme.textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-                const SizedBox(height: Insets.md),
-                // Info chips row
-                Wrap(
-                  spacing: Insets.xs,
-                  runSpacing: Insets.xs,
-                  children: <Widget>[
-                    if (series.year != null) _MetaChip(label: '${series.year}'),
-                    if (series.network != null)
-                      _MetaChip(label: series.network!),
-                    if (series.runtime != null && series.runtime! > 0)
-                      _MetaChip(label: '${series.runtime} min'),
-                    if (series.certification != null &&
-                        series.certification!.isNotEmpty)
-                      _MetaChip(label: series.certification!),
-                    if (series.seriesType != null)
-                      _MetaChip(label: _capitalise(series.seriesType!)),
-                  ],
-                ),
-
-                const SizedBox(height: Insets.md),
-
-                // Status pill
-                _StatusPill(status: series.status),
-              ],
-            ),
-          ),
-        ],
-      ),
+      title: series.title,
+      chips: <Widget>[
+        if (series.year != null) MediaMetaChip(label: '${series.year}'),
+        if (series.network != null) MediaMetaChip(label: series.network!),
+        if (series.runtime != null && series.runtime! > 0)
+          MediaMetaChip(label: '${series.runtime} min'),
+        if (series.certification != null && series.certification!.isNotEmpty)
+          MediaMetaChip(label: series.certification!),
+        if (series.seriesType != null)
+          MediaMetaChip(label: _capitalise(series.seriesType!)),
+      ],
+      status: _StatusPill(status: series.status),
     );
   }
 
@@ -796,84 +620,6 @@ class _ActionsRow extends ConsumerWidget {
 // Overview Section — expandable synopsis
 // ---------------------------------------------------------------------------
 
-class _OverviewSection extends StatefulWidget {
-  const _OverviewSection({required this.overview});
-
-  final String overview;
-
-  @override
-  State<_OverviewSection> createState() => _OverviewSectionState();
-}
-
-class _OverviewSectionState extends State<_OverviewSection> {
-  bool _expanded = false;
-
-  @override
-  Widget build(BuildContext context) {
-    final ThemeData theme = Theme.of(context);
-    final ColorScheme cs = theme.colorScheme;
-
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(Insets.lg),
-      decoration: BoxDecoration(
-        color: cs.surfaceContainerHigh,
-        borderRadius: BorderRadius.circular(Radii.lg),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          Text(
-            'Overview',
-            style: theme.textTheme.titleSmall
-                ?.copyWith(fontWeight: FontWeight.bold),
-          ),
-          const SizedBox(height: Insets.sm),
-          AnimatedCrossFade(
-            firstChild: Text(
-              widget.overview,
-              maxLines: 3,
-              overflow: TextOverflow.ellipsis,
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: cs.onSurfaceVariant,
-                height: 1.5,
-              ),
-            ),
-            secondChild: Text(
-              widget.overview,
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: cs.onSurfaceVariant,
-                height: 1.5,
-              ),
-            ),
-            crossFadeState: _expanded
-                ? CrossFadeState.showSecond
-                : CrossFadeState.showFirst,
-            duration: const Duration(milliseconds: 250),
-          ),
-          if (widget.overview.length > 150) ...<Widget>[
-            const SizedBox(height: Insets.xs),
-            GestureDetector(
-              onTap: () => setState(() => _expanded = !_expanded),
-              child: Text(
-                _expanded ? 'Show less' : 'Show more',
-                style: theme.textTheme.labelMedium?.copyWith(
-                  color: cs.primary,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-}
-
-// ---------------------------------------------------------------------------
-// Info Section — path, next airing
-// ---------------------------------------------------------------------------
-
 class _InfoSection extends StatelessWidget {
   const _InfoSection({required this.series});
 
@@ -881,44 +627,27 @@ class _InfoSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final ThemeData theme = Theme.of(context);
-    final ColorScheme cs = theme.colorScheme;
-
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(Insets.lg),
-      decoration: BoxDecoration(
-        color: cs.surfaceContainerHigh,
-        borderRadius: BorderRadius.circular(Radii.lg),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: <Widget>[
-          if (series.path != null) ...<Widget>[
-            _InfoRow(
-              icon: Icons.folder_outlined,
-              label: 'Path',
-              value: series.path!,
-            ),
-          ],
-          if (series.nextAiring != null) ...<Widget>[
-            if (series.path != null) const SizedBox(height: Insets.sm),
-            _InfoRow(
-              icon: Icons.schedule,
-              label: 'Next Airing',
-              value: _formatDateTime(series.nextAiring!),
-            ),
-          ],
-          if (series.previousAiring != null) ...<Widget>[
-            const SizedBox(height: Insets.sm),
-            _InfoRow(
-              icon: Icons.history,
-              label: 'Previous Airing',
-              value: _formatDateTime(series.previousAiring!),
-            ),
-          ],
-        ],
-      ),
+    return MediaInfoCard(
+      rows: <Widget>[
+        if (series.path != null)
+          MediaInfoRow(
+            icon: Icons.folder_outlined,
+            label: 'Path',
+            value: series.path!,
+          ),
+        if (series.nextAiring != null)
+          MediaInfoRow(
+            icon: Icons.schedule,
+            label: 'Next Airing',
+            value: _formatDateTime(series.nextAiring!),
+          ),
+        if (series.previousAiring != null)
+          MediaInfoRow(
+            icon: Icons.history,
+            label: 'Previous Airing',
+            value: _formatDateTime(series.previousAiring!),
+          ),
+      ],
     );
   }
 
@@ -929,51 +658,6 @@ class _InfoSection extends StatelessWidget {
     } catch (_) {
       return isoDate;
     }
-  }
-}
-
-class _InfoRow extends StatelessWidget {
-  const _InfoRow({
-    required this.icon,
-    required this.label,
-    required this.value,
-  });
-
-  final IconData icon;
-  final String label;
-  final String value;
-
-  @override
-  Widget build(BuildContext context) {
-    final ThemeData theme = Theme.of(context);
-    final ColorScheme cs = theme.colorScheme;
-
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: <Widget>[
-        Icon(icon, size: 16, color: cs.outline),
-        const SizedBox(width: Insets.sm),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: <Widget>[
-              Text(
-                label,
-                style: theme.textTheme.labelSmall?.copyWith(
-                  color: cs.outline,
-                ),
-              ),
-              Text(
-                value,
-                style: theme.textTheme.bodySmall,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ],
-          ),
-        ),
-      ],
-    );
   }
 }
 
@@ -1792,10 +1476,10 @@ void _showEpisodeBottomSheet({
                   runSpacing: Insets.xs,
                   children: <Widget>[
                     if (episode.airDate != null)
-                      _MetaChip(label: 'Aired: ${episode.airDate}'),
-                    if (quality != null) _MetaChip(label: quality),
-                    if (sizeStr != null) _MetaChip(label: sizeStr),
-                    _MetaChip(
+                      MediaMetaChip(label: 'Aired: ${episode.airDate}'),
+                    if (quality != null) MediaMetaChip(label: quality),
+                    if (sizeStr != null) MediaMetaChip(label: sizeStr),
+                    MediaMetaChip(
                       label: episode.monitored ? 'Monitored' : 'Unmonitored',
                     ),
                   ],
@@ -2405,33 +2089,6 @@ void _showMonitorSeriesDialog({
 // Small reusable widgets
 // ---------------------------------------------------------------------------
 
-class _MetaChip extends StatelessWidget {
-  const _MetaChip({required this.label});
-
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    final ThemeData theme = Theme.of(context);
-    final ColorScheme cs = theme.colorScheme;
-
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-      decoration: BoxDecoration(
-        color: cs.outlineVariant.withValues(alpha: 0.25),
-        borderRadius: BorderRadius.circular(Radii.xl),
-      ),
-      child: Text(
-        label,
-        style: theme.textTheme.labelSmall?.copyWith(
-          color: cs.onSurfaceVariant,
-          fontWeight: FontWeight.w500,
-        ),
-      ),
-    );
-  }
-}
-
 class _StatusPill extends StatelessWidget {
   const _StatusPill({required this.status});
 
@@ -2490,214 +2147,6 @@ String _formatSize(int bytes) {
     i++;
   }
   return '${size.toStringAsFixed(1)} ${suffixes[i]}';
-}
-
-class _Backdrop extends StatelessWidget {
-  const _Backdrop({required this.fanartUrl});
-
-  final String? fanartUrl;
-
-  @override
-  Widget build(BuildContext context) {
-    final ColorScheme cs = Theme.of(context).colorScheme;
-    return Stack(
-      fit: StackFit.expand,
-      children: <Widget>[
-        if (fanartUrl != null)
-          AtriumNetworkImage(
-            imageUrl: fanartUrl!,
-            fit: BoxFit.cover,
-            memCacheWidth: 1080,
-            errorWidget: (_, __, ___) =>
-                ColoredBox(color: cs.surfaceContainerHigh),
-          )
-        else
-          ColoredBox(color: cs.surfaceContainerHigh),
-        // Top-down dark scrim for status bar and action icons contrast
-        DecoratedBox(
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: <Color>[
-                Colors.black.withValues(alpha: 0.45),
-                Colors.transparent,
-              ],
-              stops: const <double>[0.0, 0.45],
-            ),
-          ),
-        ),
-        // Scrim so the title stays legible and the image melts into the surface.
-        DecoratedBox(
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: <Color>[
-                cs.surface.withValues(alpha: 0.0),
-                cs.surface.withValues(alpha: 0.6),
-                cs.surface,
-              ],
-              stops: const <double>[0.3, 0.75, 1.0],
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _AppBarLeading extends StatefulWidget {
-  final ScrollController controller;
-  const _AppBarLeading({required this.controller});
-
-  @override
-  State<_AppBarLeading> createState() => _AppBarLeadingState();
-}
-
-class _AppBarLeadingState extends State<_AppBarLeading> {
-  double _progress = 0.0;
-
-  @override
-  void initState() {
-    super.initState();
-    widget.controller.addListener(_onScroll);
-    WidgetsBinding.instance.addPostFrameCallback((_) => _onScroll());
-  }
-
-  @override
-  void didUpdateWidget(covariant _AppBarLeading oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.controller != widget.controller) {
-      oldWidget.controller.removeListener(_onScroll);
-      widget.controller.addListener(_onScroll);
-    }
-  }
-
-  @override
-  void dispose() {
-    widget.controller.removeListener(_onScroll);
-    super.dispose();
-  }
-
-  void _onScroll() {
-    if (!mounted || !widget.controller.hasClients) return;
-    final offset = widget.controller.offset;
-    const double expandedHeight = 250.0;
-    const double collapseThreshold = expandedHeight - kToolbarHeight;
-    final newProgress = (offset / collapseThreshold).clamp(0.0, 1.0);
-    if (newProgress != _progress) {
-      setState(() {
-        _progress = newProgress;
-      });
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final cs = theme.colorScheme;
-    final iconColor = Color.lerp(Colors.white, cs.onSurface, _progress)!;
-    final bubbleOpacity = 1.0 - _progress;
-
-    return Center(
-      child: Container(
-        width: 38,
-        height: 38,
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          color: Colors.black.withValues(alpha: 0.35 * bubbleOpacity),
-        ),
-        child: IconButton(
-          icon: Icon(Icons.arrow_back, size: 20, color: iconColor),
-          onPressed: () => Navigator.maybePop(context),
-          padding: EdgeInsets.zero,
-        ),
-      ),
-    );
-  }
-}
-
-class _AppBarActions extends StatefulWidget {
-  final ScrollController controller;
-  final Instance instance;
-  final SonarrSeries series;
-  final VoidCallback onRefreshed;
-
-  const _AppBarActions({
-    required this.controller,
-    required this.instance,
-    required this.series,
-    required this.onRefreshed,
-  });
-
-  @override
-  State<_AppBarActions> createState() => _AppBarActionsState();
-}
-
-class _AppBarActionsState extends State<_AppBarActions> {
-  double _progress = 0.0;
-
-  @override
-  void initState() {
-    super.initState();
-    widget.controller.addListener(_onScroll);
-    WidgetsBinding.instance.addPostFrameCallback((_) => _onScroll());
-  }
-
-  @override
-  void didUpdateWidget(covariant _AppBarActions oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.controller != widget.controller) {
-      oldWidget.controller.removeListener(_onScroll);
-      widget.controller.addListener(_onScroll);
-    }
-  }
-
-  @override
-  void dispose() {
-    widget.controller.removeListener(_onScroll);
-    super.dispose();
-  }
-
-  void _onScroll() {
-    if (!mounted || !widget.controller.hasClients) return;
-    final offset = widget.controller.offset;
-    const double expandedHeight = 250.0;
-    const double collapseThreshold = expandedHeight - kToolbarHeight;
-    final newProgress = (offset / collapseThreshold).clamp(0.0, 1.0);
-    if (newProgress != _progress) {
-      setState(() {
-        _progress = newProgress;
-      });
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final cs = theme.colorScheme;
-    final iconColor = Color.lerp(Colors.white, cs.onSurface, _progress)!;
-    final bubbleOpacity = 1.0 - _progress;
-
-    return Center(
-      child: Container(
-        width: 38,
-        height: 38,
-        margin: const EdgeInsets.only(right: 16),
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          color: Colors.black.withValues(alpha: 0.35 * bubbleOpacity),
-        ),
-        child: _OverflowMenu(
-          instance: widget.instance,
-          series: widget.series,
-          onRefreshed: widget.onRefreshed,
-          iconColor: iconColor,
-        ),
-      ),
-    );
-  }
 }
 
 // ---------------------------------------------------------------------------
