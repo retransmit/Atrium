@@ -72,6 +72,10 @@ class _InstanceFormScreenState extends ConsumerState<InstanceFormScreen> {
   final TextEditingController _username = TextEditingController();
   final TextEditingController _password = TextEditingController();
 
+  /// Aurral's private-API key, carried alongside the Subsonic u/p pair on the
+  /// same auth (Navidrome-family instances only). Empty means no Requests tab.
+  final TextEditingController _aurralApiKey = TextEditingController();
+
   /// qBittorrent 5.2+ supports both username/password and API-key auth; this
   /// tracks which the user picked (qBit only).
   bool _qbitUseApiKey = false;
@@ -128,6 +132,7 @@ class _InstanceFormScreenState extends ConsumerState<InstanceFormScreen> {
     _apiKey.dispose();
     _username.dispose();
     _password.dispose();
+    _aurralApiKey.dispose();
     _pollingInterval.dispose();
     super.dispose();
   }
@@ -152,9 +157,14 @@ class _InstanceFormScreenState extends ConsumerState<InstanceFormScreen> {
         _apiKey.text = apiKey;
       case InstanceAuthPlex(:final String token):
         _apiKey.text = token;
-      case InstanceAuthUserPass(:final String username, :final String password):
+      case InstanceAuthUserPass(
+        :final String username,
+        :final String password,
+        :final String apiKey,
+      ):
         _username.text = username;
         _password.text = password;
+        _aurralApiKey.text = apiKey;
       case InstanceAuthCookie(:final String username, :final String password):
         _username.text = username;
         _password.text = password;
@@ -191,6 +201,7 @@ class _InstanceFormScreenState extends ConsumerState<InstanceFormScreen> {
             : InstanceAuth.userPass(
                 username: _username.text.trim(),
                 password: _password.text,
+                apiKey: _aurralApiKey.text.trim(),
               ),
       AuthStyle.cookieLogin =>
         (_kind == ServiceKind.qbittorrent && _qbitUseApiKey)
@@ -1362,6 +1373,26 @@ class _InstanceFormScreenState extends ConsumerState<InstanceFormScreen> {
               )
             else
               ...userPass,
+          ];
+        }
+        if (_kind == ServiceKind.navidrome) {
+          // Aurral serves its private request API from the same host as its
+          // Subsonic endpoint, but that surface needs its own key. Optional:
+          // empty means a plain Navidrome server with no Requests tab.
+          return <Widget>[
+            ...userPass,
+            const SizedBox(height: Insets.md),
+            TextFormField(
+              controller: _aurralApiKey,
+              decoration: const InputDecoration(
+                border: OutlineInputBorder(),
+                labelText: 'Aurral API key (optional)',
+                helperText: 'Adds a Requests tab fed by Aurral\'s private '
+                    'API. Leave empty for a plain Navidrome server.',
+              ),
+              autocorrect: false,
+              onChanged: _clearConnectionTest,
+            ),
           ];
         }
         if (_kind != ServiceKind.qbittorrent) {

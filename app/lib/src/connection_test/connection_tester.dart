@@ -7,6 +7,7 @@ import 'package:service_beszel/service_beszel.dart';
 import 'package:service_bookorbit/service_bookorbit.dart';
 import 'package:service_emby/service_emby.dart';
 import 'package:service_jellyfin/service_jellyfin.dart';
+import 'package:service_navidrome/service_navidrome.dart';
 import 'package:service_plex/service_plex.dart';
 import 'package:service_qbittorrent/service_qbittorrent.dart';
 import 'package:service_rtorrent/service_rtorrent.dart';
@@ -14,6 +15,18 @@ import 'package:service_seerr/service_seerr.dart';
 import 'package:service_technitium/service_technitium.dart';
 
 import 'connection_test_result.dart';
+
+/// How the Aurral half of a Navidrome connection test went.
+enum _AurralKeyVerdict {
+  /// The key was accepted.
+  ok,
+
+  /// The key was rejected.
+  rejected,
+
+  /// The Aurral surface did not answer.
+  unreachable,
+}
 
 /// Tests one URL of a not-yet-saved [Instance] and reports whether it is
 /// reachable and whether its credentials are valid.
@@ -131,6 +144,8 @@ class ConnectionTester {
         return _testRtorrent(forced);
       case ServiceKind.technitium:
         return _testTechnitium(forced);
+      case ServiceKind.navidrome:
+        return _testNavidrome(forced);
       default:
         final HealthProbe probe =
             HealthProbe(dioFactory: _ref.read(dioFactoryProvider));
@@ -432,6 +447,74 @@ class ConnectionTester {
         );
       }
       return connectionResultFromError(error);
+    } finally {
+      dio?.close(force: true);
+    }
+  }
+
+  /// Verifies a Navidrome-family candidate.
+  ///
+  /// With no Aurral key this is exactly the old behaviour — the signed
+  /// Subsonic health probe on its own. With a key present, Aurral's private
+  /// API is verified too and both halves are reported together, so a wrong
+  /// Subsonic password and a wrong Aurral key are told apart.
+  Future<ConnectionTestResult> _testNavidrome(Instance forced) async {
+    final HealthProbe probe =
+        HealthProbe(dioFactory: _ref.read(dioFactoryProvider));
+    final Health subsonic = await probe.check(forced, connectionOnly: true);
+
+    final String aurralKey = aurralApiKey(forced).trim();
+    if (aurralKey.isEmpty) {
+      // A plain Navidrome server: the Subsonic probe is the whole test.
+      return connectionResultFromHealth(subsonic);
+    }
+
+    final ConnectionTestResult subsonicResult =
+        connectionResultFromHealth(subsonic);
+    if (subsonicResult.outcome != ConnectionOutcome.connected) {
+      // The server is unreachable or refused the Subsonic login; the Aurral
+      // half cannot redeem that, so surface the Subsonic verdict.
+      return subsonicResult;
+    }
+
+    return switch (await _verifyAurralKey(forced, aurralKey)) {
+      _AurralKeyVerdict.ok => const ConnectionTestResult(
+          ConnectionOutcome.connected,
+          'Connected — Subsonic and Aurral API key both OK',
+        ),
+      _AurralKeyVerdict.rejected => const ConnectionTestResult(
+          ConnectionOutcome.authFailed,
+          'Subsonic connected, but Aurral rejected the API key',
+        ),
+      _AurralKeyVerdict.unreachable => const ConnectionTestResult(
+          ConnectionOutcome.unreachable,
+          'Subsonic connected, but the Aurral API did not answer',
+        ),
+    };
+  }
+
+  /// Asks Aurral's private API to prove [apiKey] works. A 401 or 403 means
+  /// the key was rejected; anything else that goes wrong means the Aurral
+  /// surface did not answer.
+  Future<_AurralKeyVerdict> _verifyAurralKey(
+    Instance forced,
+    String apiKey,
+  ) async {
+    Dio? dio;
+    try {
+      dio = await _ref.read(dioFactoryProvider).create(forced);
+      final AurralClient client =
+          AurralClient(instance: forced, dio: dio, apiKey: apiKey);
+      await client.verifyApiKey();
+      return _AurralKeyVerdict.ok;
+    } on DioException catch (error) {
+      final int? status = error.response?.statusCode;
+      if (status == 401 || status == 403) {
+        return _AurralKeyVerdict.rejected;
+      }
+      return _AurralKeyVerdict.unreachable;
+    } on Object catch (_) {
+      return _AurralKeyVerdict.unreachable;
     } finally {
       dio?.close(force: true);
     }
