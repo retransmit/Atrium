@@ -41,14 +41,16 @@ class _NavidromeRequestsTabState extends ConsumerState<NavidromeRequestsTab> {
   String _searchQuery = '';
   final TextEditingController _searchController = TextEditingController();
 
-  /// The track id currently being requested, plus the ids already requested
-  /// this session so the Add button can show it landed.
-  String? _requestingTrackId;
+  /// The track ids with a request in flight, plus the ids already requested
+  /// this session so the Add button can show it landed. The pending state is
+  /// a set, not one shared slot: a second Add while the first is up keeps
+  /// both rows' spinners instead of stealing the first row's.
+  final Set<String> _pendingTrackIds = <String>{};
   final Set<String> _requestedTrackIds = <String>{};
 
-  /// The album id currently being requested, plus the ids already requested
+  /// The album ids with a request in flight, plus the ids already requested
   /// this session so the Add button can show it landed.
-  String? _requestingAlbumId;
+  final Set<String> _pendingAlbumIds = <String>{};
   final Set<String> _requestedAlbumIds = <String>{};
 
   @override
@@ -523,6 +525,9 @@ class _NavidromeRequestsTabState extends ConsumerState<NavidromeRequestsTab> {
   /// exception text.
   static String _queueErrorReason(Object error) {
     final String text = error.toString().toLowerCase();
+    if (text.contains('is not an aurral api response')) {
+      return 'Aurral answered with something that is not its API. Check the instance URL.';
+    }
     if (text.contains('401') || text.contains('unauthorized')) {
       return 'Aurral rejected the API key. Check it in the instance settings.';
     }
@@ -569,6 +574,10 @@ class _NavidromeRequestsTabState extends ConsumerState<NavidromeRequestsTab> {
 
   void _submitSearch(String value) {
     final String query = value.trim();
+    // A resubmitted query refetches instead of showing the cached answer —
+    // the error view's "Try again" would otherwise be a lie: the family
+    // entry (instance, query) is already cached, error and all.
+    ref.invalidate(aurralSearchProvider((widget.instance, query)));
     setState(() {
       _searchQuery = query;
       _searchController.text = query;
@@ -643,7 +652,7 @@ class _NavidromeRequestsTabState extends ConsumerState<NavidromeRequestsTab> {
     AurralSearchTrack track,
   ) {
     final bool requested = _requestedTrackIds.contains(track.id);
-    final bool busy = _requestingTrackId == track.id;
+    final bool busy = _pendingTrackIds.contains(track.id);
     final String subtitle = <String>[
       if (track.artistName.isNotEmpty) track.artistName,
       if (track.albumTitle != null && track.albumTitle!.isNotEmpty)
@@ -748,7 +757,7 @@ class _NavidromeRequestsTabState extends ConsumerState<NavidromeRequestsTab> {
     AurralSearchAlbum album,
   ) {
     final bool requested = _requestedAlbumIds.contains(album.id);
-    final bool busy = _requestingAlbumId == album.id;
+    final bool busy = _pendingAlbumIds.contains(album.id);
     final String subtitle = <String>[
       if (album.artistName.isNotEmpty) album.artistName,
       if (album.releaseDate != null && album.releaseDate!.isNotEmpty)
@@ -847,13 +856,19 @@ class _NavidromeRequestsTabState extends ConsumerState<NavidromeRequestsTab> {
 
   /// Requests a track that is not in the library as a new Aurral download.
   Future<void> _requestTrack(AurralSearchTrack track) async {
-    setState(() => _requestingTrackId = track.id);
+    // A request for this row is already up: ignore the tap instead of
+    // double-submitting it.
+    if (_pendingTrackIds.contains(track.id)) return;
+    setState(() => _pendingTrackIds.add(track.id));
     try {
       final AurralClient client =
           await ref.read(aurralClientProvider(widget.instance).future);
       final AurralTrackRequestResult result = await client.requestTrack(track);
       if (!mounted) return;
       setState(() => _requestedTrackIds.add(track.id));
+      // The request may have landed a job — drop the cached queue so the
+      // queue view refetches instead of showing the pre-request state.
+      ref.invalidate(aurralQueueProvider);
       final String message;
       if (result.alreadyOwned) {
         message = 'That track is already in your library.';
@@ -870,13 +885,16 @@ class _NavidromeRequestsTabState extends ConsumerState<NavidromeRequestsTab> {
         SnackBar(content: Text(_requestErrorReason(error))),
       );
     } finally {
-      if (mounted) setState(() => _requestingTrackId = null);
+      if (mounted) setState(() => _pendingTrackIds.remove(track.id));
     }
   }
 
   /// A short, human reason for a failed search. Never surfaces raw text.
   static String _searchErrorReason(Object error) {
     final String text = error.toString().toLowerCase();
+    if (text.contains('is not an aurral api response')) {
+      return 'Aurral answered with something that is not its API. Check the instance URL.';
+    }
     if (text.contains('401') || text.contains('unauthorized')) {
       return 'Aurral rejected the API key. Check it in the instance settings.';
     }
@@ -889,6 +907,9 @@ class _NavidromeRequestsTabState extends ConsumerState<NavidromeRequestsTab> {
   /// A short, human reason for a failed track request.
   static String _requestErrorReason(Object error) {
     final String text = error.toString().toLowerCase();
+    if (text.contains('is not an aurral api response')) {
+      return 'Aurral answered with something that is not its API. Check the instance URL.';
+    }
     if (text.contains('401') || text.contains('unauthorized')) {
       return 'Aurral rejected the API key. Check it in the instance settings.';
     }
@@ -901,38 +922,37 @@ class _NavidromeRequestsTabState extends ConsumerState<NavidromeRequestsTab> {
   /// Requests a whole album that is not in the library as a new Aurral
   /// download (one job per track Aurral sets out to fetch).
   Future<void> _requestAlbum(AurralSearchAlbum album) async {
-    setState(() => _requestingAlbumId = album.id);
+    // A request for this row is already up: ignore the tap instead of
+    // double-submitting it.
+    if (_pendingAlbumIds.contains(album.id)) return;
+    setState(() => _pendingAlbumIds.add(album.id));
     try {
       final AurralClient client =
           await ref.read(aurralClientProvider(widget.instance).future);
       final AurralAlbumRequestResult result = await client.requestAlbum(album);
       if (!mounted) return;
       setState(() => _requestedAlbumIds.add(album.id));
-      final String unit = result.jobCount == 1 ? 'track' : 'tracks';
-      final String message;
-      if (!result.queued) {
-        message = 'That album is already available.';
-      } else if (result.jobCount > 0) {
-        message =
-            'Requested \u2014 Aurral will download $result.jobCount $unit.';
-      } else {
-        message = 'Requested \u2014 Aurral is on it.';
-      }
+      // The request may have landed jobs — drop the cached queue so the
+      // queue view refetches instead of showing the pre-request state.
+      ref.invalidate(aurralQueueProvider);
       ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(message)));
+          .showSnackBar(SnackBar(content: Text(albumRequestMessage(result))));
     } catch (error) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(_albumRequestErrorReason(error))),
       );
     } finally {
-      if (mounted) setState(() => _requestingAlbumId = null);
+      if (mounted) setState(() => _pendingAlbumIds.remove(album.id));
     }
   }
 
   /// A short, human reason for a failed album request.
   static String _albumRequestErrorReason(Object error) {
     final String text = error.toString().toLowerCase();
+    if (text.contains('is not an aurral api response')) {
+      return 'Aurral answered with something that is not its API. Check the instance URL.';
+    }
     if (text.contains('401') || text.contains('unauthorized')) {
       return 'Aurral rejected the API key. Check it in the instance settings.';
     }
@@ -941,4 +961,17 @@ class _NavidromeRequestsTabState extends ConsumerState<NavidromeRequestsTab> {
     }
     return 'Could not request that album. Try again.';
   }
+}
+
+/// The snackbar message for an album request result: how many track jobs
+/// Aurral set out to fetch, or why nothing was queued. The count is
+/// interpolated as an expression — a bare `$result.jobCount` prints the
+/// result object followed by a literal ".jobCount".
+String albumRequestMessage(AurralAlbumRequestResult result) {
+  if (!result.queued) return 'That album is already available.';
+  final String unit = result.jobCount == 1 ? 'track' : 'tracks';
+  if (result.jobCount > 0) {
+    return 'Requested \u2014 Aurral will download ${result.jobCount} $unit.';
+  }
+  return 'Requested \u2014 Aurral is on it.';
 }
