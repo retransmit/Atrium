@@ -21,10 +21,9 @@ Instance _instanceWithAuth(InstanceAuth auth) => Instance(
     );
 
 Instance _instance() => _instanceWithAuth(
-      InstanceAuth.userPass(
+      const InstanceAuth.userPass(
         username: 'demo',
         password: 'demo',
-        apiKey: '',
       ),
     );
 
@@ -197,7 +196,7 @@ void main() {
       await expectLater(
         client.requestTrack(
           const AurralSearchTrack(
-              id: 't1', title: 'Song', artistName: 'Artist'),
+              id: 't1', title: 'Song', artistName: 'Artist',),
         ),
         throwsA(isA<Exception>()),
       );
@@ -245,7 +244,7 @@ void main() {
       expect(
         aurralApiKey(
           _instanceWithAuth(
-            InstanceAuth.userPass(
+            const InstanceAuth.userPass(
               username: 'demo',
               password: 'demo',
               apiKey: '   ',
@@ -260,7 +259,7 @@ void main() {
       expect(
         aurralApiKey(
           _instanceWithAuth(
-            InstanceAuth.userPass(
+            const InstanceAuth.userPass(
               username: 'demo',
               password: 'demo',
               apiKey: '  padded  ',

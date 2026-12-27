@@ -160,7 +160,7 @@ void main() {
     test('covers a queued result with no job count', () {
       expect(
         albumRequestMessage(
-          const AurralAlbumRequestResult(queued: true, jobCount: 0),
+          const AurralAlbumRequestResult(queued: true),
         ),
         'Requested \u2014 Aurral is on it.',
       );
@@ -169,7 +169,7 @@ void main() {
     test('covers an album that is already available', () {
       expect(
         albumRequestMessage(
-          const AurralAlbumRequestResult(queued: false, jobCount: 0),
+          const AurralAlbumRequestResult(),
         ),
         'That album is already available.',
       );
