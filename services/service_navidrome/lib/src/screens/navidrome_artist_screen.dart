@@ -3,8 +3,10 @@ import 'package:core_ui/core_ui.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../aurral_providers.dart';
 import '../navidrome_api.dart';
 import '../navidrome_providers.dart';
+import '../widgets/aurral_monitoring_control.dart';
 import '../widgets/navidrome_rating_bar.dart';
 import 'navidrome_album_screen.dart';
 
@@ -30,6 +32,9 @@ class NavidromeArtistScreen extends ConsumerWidget {
     final AsyncValue<NavidromeClient> clientAsync =
         ref.watch(navidromeClientProvider(instance));
     final NavidromeClient? client = clientAsync.value;
+
+    final bool aurralConfigured =
+        ref.watch(aurralRequestsConfiguredProvider(instance));
 
     final NavidromeArtist? artist = detailAsync.value?.artist;
 
@@ -258,6 +263,15 @@ class NavidromeArtistScreen extends ConsumerWidget {
                   ),
                 ),
               ),
+              if (aurralConfigured &&
+                  detail.info?.musicBrainzId != null &&
+                  detail.info!.musicBrainzId!.isNotEmpty)
+                SliverToBoxAdapter(
+                  child: AurralMonitoringControl(
+                    instance: instance,
+                    artistMbid: detail.info!.musicBrainzId!,
+                  ),
+                ),
               if (detail.info?.biography != null &&
                   detail.info!.biography!.trim().isNotEmpty) ...<Widget>[
                 SliverPadding(

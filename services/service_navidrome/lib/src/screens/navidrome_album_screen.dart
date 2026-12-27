@@ -3,8 +3,10 @@ import 'package:core_ui/core_ui.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../aurral_providers.dart';
 import '../navidrome_api.dart';
 import '../navidrome_providers.dart';
+import '../widgets/aurral_monitoring_control.dart';
 import '../widgets/navidrome_playlist_dialogs.dart';
 import '../widgets/navidrome_rating_bar.dart';
 import 'navidrome_artist_screen.dart';
@@ -354,6 +356,9 @@ class NavidromeAlbumScreen extends ConsumerWidget {
     final NavidromeClient? client = clientAsync.value;
     final NavidromeAlbum? album = detailAsync.value?.album;
 
+    final bool aurralConfigured =
+        ref.watch(aurralRequestsConfiguredProvider(instance));
+
     return Scaffold(
       extendBodyBehindAppBar: true,
       appBar: AppBar(
@@ -448,6 +453,7 @@ class NavidromeAlbumScreen extends ConsumerWidget {
               : ref
                   .watch(navidromeArtistDetailProvider((instance, artistId)))
                   .value;
+          final String? artistMbid = artist?.info?.musicBrainzId;
           final String? bannerUrl = _artistHasPicture(artist)
               ? client?.getCoverArtUrl('ar-$artistId', size: 1000)
               : coverUrl;
@@ -664,6 +670,16 @@ class NavidromeAlbumScreen extends ConsumerWidget {
                   ),
                 ),
               ),
+              if (aurralConfigured &&
+                  artistMbid != null &&
+                  artistMbid.isNotEmpty)
+                SliverToBoxAdapter(
+                  child: AurralMonitoringControl(
+                    instance: instance,
+                    artistMbid: artistMbid,
+                    title: 'Artist monitoring',
+                  ),
+                ),
               const SliverPadding(
                 padding: EdgeInsets.symmetric(
                   horizontal: Insets.lg,
