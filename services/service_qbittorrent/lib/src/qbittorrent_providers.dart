@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:math';
 
 import 'package:core_models/core_models.dart';
@@ -205,14 +206,234 @@ class QbitSort extends Notifier<QbitSortConfig> {
   }
 }
 
-final qbitFilterStatusProvider = StateProvider.autoDispose
-    .family<String?, Instance>((ref, instance) => null);
-final qbitFilterCategoryProvider = StateProvider.autoDispose
-    .family<String?, Instance>((ref, instance) => null);
-final qbitFilterTagProvider = StateProvider.autoDispose
-    .family<String?, Instance>((ref, instance) => null);
-final qbitFilterTrackerProvider = StateProvider.autoDispose
-    .family<String?, Instance>((ref, instance) => null);
+/// The status buckets the filter drawer offers. 'all' is the drawer's own
+/// All tile. A stored status outside this set names a bucket the drawer no
+/// longer has and falls back to All on read.
+const Set<String> qbitStatusBuckets = <String>{
+  'all',
+  'active',
+  'downloading',
+  'seeding',
+  'stopped',
+  'completed',
+  'errored',
+};
+
+/// The filters a qBittorrent list is narrowed by.
+///
+/// Null means the drawer's All tile for that dimension; 'uncategorized',
+/// 'untagged' and 'none' are real buckets, not absence.
+class QbitFiltersConfig {
+  const QbitFiltersConfig({this.status, this.category, this.tag, this.tracker});
+
+  final String? status;
+  final String? category;
+  final String? tag;
+  final String? tracker;
+
+  /// Whether any filter narrows the list. 'all' does not.
+  bool get isActive =>
+      (status != null && status != 'all') ||
+      category != null ||
+      tag != null ||
+      tracker != null;
+
+  QbitFiltersConfig withStatus(String? status) => QbitFiltersConfig(
+        status: status,
+        category: category,
+        tag: tag,
+        tracker: tracker,
+      );
+
+  QbitFiltersConfig withCategory(String? category) => QbitFiltersConfig(
+        status: status,
+        category: category,
+        tag: tag,
+        tracker: tracker,
+      );
+
+  QbitFiltersConfig withTag(String? tag) => QbitFiltersConfig(
+        status: status,
+        category: category,
+        tag: tag,
+        tracker: tracker,
+      );
+
+  QbitFiltersConfig withTracker(String? tracker) => QbitFiltersConfig(
+        status: status,
+        category: category,
+        tag: tag,
+        tracker: tracker,
+      );
+
+  /// JSON, so names carrying ':' or ',' survive whole - the sort's colon
+  /// delimiter would cut a category like `home:videos` in half.
+  String encode() => jsonEncode(<String, String?>{
+        'status': status,
+        'category': category,
+        'tag': tag,
+        'tracker': tracker,
+      });
+
+  /// Null when [raw] is not JSON of the expected shape, so a corrupted or
+  /// hand-edited entry falls back rather than wedging the list.
+  static QbitFiltersConfig? tryDecode(String raw) {
+    try {
+      final Object? decoded = jsonDecode(raw);
+      if (decoded is! Map<String, dynamic>) {
+        return null;
+      }
+      final Object? status = decoded['status'];
+      final Object? category = decoded['category'];
+      final Object? tag = decoded['tag'];
+      final Object? tracker = decoded['tracker'];
+      return QbitFiltersConfig(
+        // A status the drawer no longer offers names no bucket. The other
+        // three are server names, checked against the server when the pane
+        // opens (see [qbitReconcileFilters]) rather than here.
+        status: status is String && qbitStatusBuckets.contains(status)
+            ? status
+            : null,
+        category: category is String && category.isNotEmpty ? category : null,
+        tag: tag is String && tag.isNotEmpty ? tag : null,
+        tracker: tracker is String && tracker.isNotEmpty ? tracker : null,
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is QbitFiltersConfig &&
+      other.status == status &&
+      other.category == category &&
+      other.tag == tag &&
+      other.tracker == tracker;
+
+  @override
+  int get hashCode => Object.hash(status, category, tag, tracker);
+}
+
+final qbitFiltersProvider =
+    NotifierProvider.family<QbitFilters, QbitFiltersConfig, Instance>(
+  QbitFilters.new,
+);
+
+/// The filters a qBittorrent list is narrowed by, remembered across
+/// launches.
+///
+/// Issue #312, the filters half of what #143 did for sort: kept per
+/// instance, because someone running two servers is likely to watch a
+/// different slice of each, and held in the shared settings box, so the
+/// filter picked days ago is what the list shows when the pane is opened
+/// again. Where Hive was never booted (widget tests, for one) this simply
+/// behaves in memory and forgets, which is the old behaviour rather than
+/// a crash.
+class QbitFilters extends Notifier<QbitFiltersConfig> {
+  QbitFilters(this.instance);
+
+  final Instance instance;
+
+  /// What a list is narrowed by until someone says otherwise: nothing.
+  static const QbitFiltersConfig fallback = QbitFiltersConfig();
+
+  static String _keyFor(String instanceId) => 'qbit.filters.$instanceId';
+
+  Box<String>? get _box => Hive.isBoxOpen(AtriumBoxes.settings)
+      ? Hive.box<String>(AtriumBoxes.settings)
+      : null;
+
+  @override
+  QbitFiltersConfig build() {
+    final String? raw = _box?.get(_keyFor(instance.id));
+    if (raw == null || raw.isEmpty) {
+      return fallback;
+    }
+    // Stored by name, which survives the drawer's buckets gaining values in
+    // a later version where an index would not.
+    return QbitFiltersConfig.tryDecode(raw) ?? fallback;
+  }
+
+  Future<void> setStatus(String? status) => _write(state.withStatus(status));
+
+  Future<void> setCategory(String? category) =>
+      _write(state.withCategory(category));
+
+  Future<void> setTag(String? tag) => _write(state.withTag(tag));
+
+  Future<void> setTracker(String? tracker) =>
+      _write(state.withTracker(tracker));
+
+  Future<void> clearAll() => _write(fallback);
+
+  /// Drops remembered category and tag values the server no longer knows
+  /// about, so one deleted since the last visit falls back to All instead
+  /// of showing an empty list nobody can explain. Trackers are kept - see
+  /// [qbitReconcileFilters].
+  Future<void> reconcile({
+    Set<String>? knownCategories,
+    Set<String>? knownTags,
+  }) async {
+    final QbitFiltersConfig next = qbitReconcileFilters(
+      state,
+      knownCategories: knownCategories,
+      knownTags: knownTags,
+    );
+    // Two schedules landing in one frame collapse: the second finds the
+    // state already reconciled and writes nothing.
+    if (next == state) {
+      return;
+    }
+    await _write(next);
+  }
+
+  Future<void> _write(QbitFiltersConfig config) async {
+    state = config;
+    await _box?.put(_keyFor(instance.id), config.encode());
+  }
+}
+
+/// [config] with the category and tag values the server no longer reports
+/// dropped back to All.
+///
+/// [knownCategories] and [knownTags] carry what the server reports now -
+/// both come from endpoints listing every configured name, empty ones
+/// included, so an absence is proof. Null where that answer has not
+/// arrived yet: a failed or still-loading fetch is not proof the entity is
+/// gone, so the remembered value is kept. The client-side buckets -
+/// 'uncategorized' and 'untagged' - never came from the server and always
+/// survive.
+///
+/// Trackers are deliberately absent. `QbitTorrent.tracker` names the first
+/// working tracker, not every configured one, so a tracker that goes quiet
+/// for a moment vanishes from the torrent list while still being
+/// configured; nothing here lists configured trackers globally. A
+/// working-host snapshot is therefore not proof of deletion, and a
+/// remembered tracker is kept - the pane's badge, empty state and Clear
+/// filters button are what tell the user about it.
+QbitFiltersConfig qbitReconcileFilters(
+  QbitFiltersConfig config, {
+  Set<String>? knownCategories,
+  Set<String>? knownTags,
+}) {
+  String? keep(String? value, Set<String>? known, String bucket) {
+    if (value == null || value == bucket) {
+      return value;
+    }
+    if (known != null && !known.contains(value)) {
+      return null;
+    }
+    return value;
+  }
+
+  return QbitFiltersConfig(
+    status: config.status,
+    category: keep(config.category, knownCategories, 'uncategorized'),
+    tag: keep(config.tag, knownTags, 'untagged'),
+    tracker: config.tracker,
+  );
+}
 
 /// Whether a torrent belongs to the given status filter bucket.
 ///
@@ -451,11 +672,11 @@ final qbitTorrentsProvider = Provider.autoDispose
   final String searchQuery =
       ref.watch(qbitSearchProvider(instance)).toLowerCase();
 
-  final String? statusFilter = ref.watch(qbitFilterStatusProvider(instance));
-  final String? categoryFilter =
-      ref.watch(qbitFilterCategoryProvider(instance));
-  final String? tagFilter = ref.watch(qbitFilterTagProvider(instance));
-  final String? trackerFilter = ref.watch(qbitFilterTrackerProvider(instance));
+  final QbitFiltersConfig filters = ref.watch(qbitFiltersProvider(instance));
+  final String? statusFilter = filters.status;
+  final String? categoryFilter = filters.category;
+  final String? tagFilter = filters.tag;
+  final String? trackerFilter = filters.tracker;
 
   return rawAsync.whenData((List<QbitTorrent> raw) {
     final List<QbitTorrent> torrents = List<QbitTorrent>.of(raw);

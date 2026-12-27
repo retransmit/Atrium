@@ -224,6 +224,86 @@ void main() {
     });
   });
 
+  group('bookshelves', () {
+    test('collections() parses the shelf list', () async {
+      fake.on('GET', 'api/v1/collections', collectionsJson());
+
+      final List<BookOrbitCollection> collections = await api.collections();
+
+      expect(fake.calls, contains('GET api/v1/collections'));
+      expect(collections, hasLength(2));
+      expect(collections.first.id, 1);
+      expect(collections.first.name, 'Reading now');
+      expect(collections.first.bookCount, 2);
+      expect(collections.first.isPublic, isFalse);
+      expect(collections.last.isPublic, isTrue);
+    });
+
+    test('a collection missing optional fields reads as empty', () async {
+      fake.on('GET', 'api/v1/collections', <Map<String, dynamic>>[
+        <String, dynamic>{'id': 5, 'name': 'Sparse'},
+      ]);
+
+      final List<BookOrbitCollection> collections = await api.collections();
+
+      expect(collections.single.id, 5);
+      expect(collections.single.name, 'Sparse');
+      expect(collections.single.bookCount, 0);
+      expect(collections.single.icon, '');
+      expect(collections.single.description, '');
+    });
+
+    test('collectionBooks() asks the shelf route for the page', () async {
+      fake.on(
+        'GET',
+        'api/v1/collections/1/books',
+        booksQueryJson(items: <Map<String, dynamic>>[bookJson()]),
+      );
+
+      final BookOrbitBookPage page = await api.collectionBooks(1, page: 1);
+
+      expect(fake.calls, contains('GET api/v1/collections/1/books'));
+      expect(
+        fake.lastQuery['GET api/v1/collections/1/books'],
+        <String, String>{'page': '1', 'size': '20'},
+      );
+      expect(page.items.single.title, '11/22/63');
+      expect(page.total, 1);
+    });
+
+    test('collectionBooks() caps the page size', () async {
+      fake.on(
+        'GET',
+        'api/v1/collections/1/books',
+        booksQueryJson(items: <Map<String, dynamic>>[]),
+      );
+
+      await api.collectionBooks(1, size: 500);
+
+      expect(
+        fake.lastQuery['GET api/v1/collections/1/books'],
+        <String, String>{'page': '0', 'size': '${BookOrbitApi.maxPageSize}'},
+      );
+    });
+
+    test('a 200 that is not a book page fails instead of emptying the shelf',
+        () async {
+      // A forward-auth portal answers 200 with its own page; the shelf
+      // must report the failure, not clear the loaded books into an
+      // empty look.
+      fake.on(
+        'GET',
+        'api/v1/collections/1/books',
+        <String, dynamic>{'page': 'login'},
+      );
+
+      await expectLater(
+        api.collectionBooks(1),
+        throwsA(isA<DioException>()),
+      );
+    });
+  });
+
   test('request items carry the cover-fallback ids', () async {
     fake.on('GET', 'api/v1/book-requests', <String, dynamic>{
       'items': <Map<String, dynamic>>[

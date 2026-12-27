@@ -42,6 +42,17 @@ BookOrbitRequest _request({
       completedAt: completedAt,
     );
 
+BookOrbitBookSummary _book({
+  required int id,
+  required String title,
+  DateTime? addedAt,
+}) =>
+    BookOrbitBookSummary(
+      id: id,
+      title: title,
+      addedAt: addedAt,
+    );
+
 final DateTime _base = DateTime(2026, 12, 21, 12);
 
 final BookOrbitRequestPage _page = BookOrbitRequestPage(
@@ -73,17 +84,14 @@ final BookOrbitRequestPage _page = BookOrbitRequestPage(
   total: 3,
 );
 
-/// What the separate downloads query answers: the available rows only.
-final BookOrbitRequestPage _downloadsPage = BookOrbitRequestPage(
-  items: <BookOrbitRequest>[
-    _request(
-      id: '3',
+/// What the recently-added query answers: the library's newest additions,
+/// sourced from the book query rather than the request pipeline.
+final BookOrbitBookPage _addedPage = BookOrbitBookPage(
+  items: <BookOrbitBookSummary>[
+    _book(
+      id: 42,
       title: 'Pathfinder Box',
-      status: 'available',
-      mediaKind: 'audiobook',
-      matchedBookId: 42,
-      createdAt: _base.subtract(const Duration(days: 4)),
-      completedAt: _base.subtract(const Duration(hours: 5)),
+      addedAt: _base.subtract(const Duration(hours: 5)),
     ),
   ],
   total: 1,
@@ -106,29 +114,30 @@ Future<void> _pump(WidgetTester tester, ProviderContainer container) async {
 }
 
 void main() {
-  testWidgets('shows recent requests and recent downloads', (
+  testWidgets('shows recent requests and recently added books', (
     WidgetTester tester,
   ) async {
     final ProviderContainer container = ProviderContainer(
       overrides: <Override>[
         bookorbitRecentActivityProvider(_instance)
             .overrideWith((_) async => _page),
-        bookorbitRecentDownloadsProvider(_instance)
-            .overrideWith((_) async => _downloadsPage),
+        bookorbitRecentlyAddedProvider(_instance)
+            .overrideWith((_) async => _addedPage),
       ],
     );
     addTearDown(container.dispose);
     await _pump(tester, container);
 
     expect(find.text('Recent requests'), findsOneWidget);
-    expect(find.text('Recent downloads'), findsOneWidget);
+    expect(find.text('Recently added'), findsOneWidget);
     // Every request shows under Recent requests.
     expect(find.text('Chromebook 2'), findsOneWidget);
     expect(find.text('Break em Up'), findsOneWidget);
     // The poster line carries the status under Recent requests.
     expect(find.text('Downloading'), findsOneWidget);
     expect(find.text('Awaiting approval'), findsOneWidget);
-    // The available one also lands under Recent downloads.
+    // The available book also lands under Recently added, sourced from the
+    // library query rather than the request row.
     expect(find.text('Pathfinder Box'), findsNWidgets(2));
     expect(find.text('Available'), findsOneWidget);
     // A request carrying its own cover URL renders artwork (a matched book
@@ -137,7 +146,7 @@ void main() {
     expect(find.byType(AtriumNetworkImage), findsWidgets);
   });
 
-  testWidgets('says so when there are no requests', (
+  testWidgets('says so when there are no requests or books', (
     WidgetTester tester,
   ) async {
     final ProviderContainer container = ProviderContainer(
@@ -148,9 +157,9 @@ void main() {
             total: 0,
           ),
         ),
-        bookorbitRecentDownloadsProvider(_instance).overrideWith(
-          (_) async => BookOrbitRequestPage(
-            items: const <BookOrbitRequest>[],
+        bookorbitRecentlyAddedProvider(_instance).overrideWith(
+          (_) async => BookOrbitBookPage(
+            items: const <BookOrbitBookSummary>[],
             total: 0,
           ),
         ),
@@ -163,9 +172,8 @@ void main() {
   });
 
   testWidgets(
-      'recent downloads come from their own query, not the newest filings', (
-    WidgetTester tester,
-  ) async {
+      'recently added books come from their own query, not the newest '
+      'filings', (WidgetTester tester) async {
     final ProviderContainer container = ProviderContainer(
       overrides: <Override>[
         bookorbitRecentActivityProvider(_instance).overrideWith(
@@ -181,15 +189,13 @@ void main() {
             total: 1,
           ),
         ),
-        bookorbitRecentDownloadsProvider(_instance).overrideWith(
-          (_) async => BookOrbitRequestPage(
-            items: <BookOrbitRequest>[
-              _request(
-                id: '11',
-                title: 'Old Landing',
-                status: 'available',
-                createdAt: _base.subtract(const Duration(days: 9)),
-                completedAt: _base.subtract(const Duration(days: 8)),
+        bookorbitRecentlyAddedProvider(_instance).overrideWith(
+          (_) async => BookOrbitBookPage(
+            items: <BookOrbitBookSummary>[
+              _book(
+                id: 11,
+                title: 'Old Addition',
+                addedAt: _base.subtract(const Duration(days: 8)),
               ),
             ],
             total: 1,
@@ -200,12 +206,12 @@ void main() {
     addTearDown(container.dispose);
     await _pump(tester, container);
 
-    // The download landed days ago but still shows even though the newest
+    // The book was added days ago but still shows even though the newest
     // filings are all pending: the two sections query separately, so the
-    // page of newest requests cannot hide an older completion.
-    expect(find.text('Old Landing'), findsOneWidget);
+    // page of newest requests cannot hide an older addition.
+    expect(find.text('Old Addition'), findsOneWidget);
     expect(find.text('Fresh Pending'), findsOneWidget);
-    // Its poster line is the landing time, not a status label.
+    // Its poster line is the add time, not a status label.
     expect(find.text('Available'), findsNothing);
   });
 
@@ -219,21 +225,21 @@ void main() {
       overrides: <Override>[
         bookorbitRecentActivityProvider(_instance)
             .overrideWith((_) async => _page),
-        bookorbitRecentDownloadsProvider(_instance)
+        bookorbitRecentlyAddedProvider(_instance)
             .overrideWith((_) async => throw Exception('boom')),
       ],
     );
     addTearDown(container.dispose);
     await _pump(tester, container);
 
-    // The downloads collection shows its own error and retry instead of the
-    // misleading "Nothing downloaded yet", and the requests collection that
+    // The recently-added collection shows its own error and retry instead of
+    // the misleading "Nothing added yet", and the requests collection that
     // loaded fine stays visible beside it.
     expect(find.text('Exception: boom'), findsOneWidget);
     expect(find.text('Retry'), findsOneWidget);
-    expect(find.text('Nothing downloaded yet'), findsNothing);
+    expect(find.text('Nothing added yet'), findsNothing);
     expect(find.text('Chromebook 2'), findsOneWidget);
-    expect(find.text('Recent downloads'), findsOneWidget);
+    expect(find.text('Recently added'), findsOneWidget);
   });
 
   testWidgets('an empty collection beside a failed one shows both states', (
@@ -250,7 +256,7 @@ void main() {
             total: 0,
           ),
         ),
-        bookorbitRecentDownloadsProvider(_instance).overrideWith(
+        bookorbitRecentlyAddedProvider(_instance).overrideWith(
           (_) async => throw Exception('boom'),
         ),
       ],
@@ -259,15 +265,16 @@ void main() {
     await _pump(tester, container);
 
     // Both lists are empty, but the states differ: the requests collection
-    // settled empty and says so on its own line, while the failed downloads
-    // collection shows its error and retry. One global error must not stand
-    // in for both, and the empty collection must not masquerade as failed.
+    // settled empty and says so on its own line, while the failed
+    // recently-added collection shows its error and retry. One global error
+    // must not stand in for both, and the empty collection must not
+    // masquerade as failed.
     expect(find.text('No book requests yet'), findsOneWidget);
     expect(find.text('Exception: boom'), findsOneWidget);
     expect(find.text('Retry'), findsOneWidget);
-    expect(find.text('Nothing downloaded yet'), findsNothing);
+    expect(find.text('Nothing added yet'), findsNothing);
     expect(find.text('Recent requests'), findsOneWidget);
-    expect(find.text('Recent downloads'), findsOneWidget);
+    expect(find.text('Recently added'), findsOneWidget);
   });
 
   testWidgets('a loading collection does not hide the other collection', (
@@ -282,7 +289,7 @@ void main() {
         bookorbitRecentActivityProvider(_instance).overrideWith(
           (_) => Completer<BookOrbitRequestPage>().future,
         ),
-        bookorbitRecentDownloadsProvider(_instance).overrideWith(
+        bookorbitRecentlyAddedProvider(_instance).overrideWith(
           (_) async => throw Exception('boom'),
         ),
       ],
@@ -317,11 +324,11 @@ void main() {
         // Instance A answers both collections; instance B fails both.
         bookorbitRecentActivityProvider(_instance)
             .overrideWith((_) async => _page),
-        bookorbitRecentDownloadsProvider(_instance)
-            .overrideWith((_) async => _downloadsPage),
+        bookorbitRecentlyAddedProvider(_instance)
+            .overrideWith((_) async => _addedPage),
         bookorbitRecentActivityProvider(second)
             .overrideWith((_) async => throw Exception('boom')),
-        bookorbitRecentDownloadsProvider(second)
+        bookorbitRecentlyAddedProvider(second)
             .overrideWith((_) async => throw Exception('boom')),
       ],
     );
@@ -351,7 +358,7 @@ void main() {
     // Both collections keep A's posters beside the error row B earned -
     // the failure narrows the view instead of replacing healthy content.
     expect(find.text('Chromebook 2'), findsOneWidget);
-    // Pathfinder Box is an activity row AND the download: it shows under
+    // Pathfinder Box is an activity row AND an added book: it shows under
     // both collections, exactly as the first test pins.
     expect(find.text('Pathfinder Box'), findsNWidgets(2));
     expect(find.text('Exception: boom'), findsNWidgets(2));
@@ -359,9 +366,8 @@ void main() {
   });
 
   testWidgets(
-      'retrying a failed collection shows the spinner, not the stale error', (
-    WidgetTester tester,
-  ) async {
+      'retrying a failed collection shows the spinner, not the stale error',
+      (WidgetTester tester) async {
     final Completer<BookOrbitRequestPage> gate =
         Completer<BookOrbitRequestPage>();
     bool firstAttempt = true;
@@ -379,8 +385,8 @@ void main() {
             return gate.future;
           },
         ),
-        bookorbitRecentDownloadsProvider(_instance)
-            .overrideWith((_) async => _downloadsPage),
+        bookorbitRecentlyAddedProvider(_instance)
+            .overrideWith((_) async => _addedPage),
       ],
     );
     addTearDown(container.dispose);
@@ -423,8 +429,8 @@ void main() {
           }
           return gates[attempt - 2].future;
         }),
-        bookorbitRecentDownloadsProvider(_instance)
-            .overrideWith((_) async => _downloadsPage),
+        bookorbitRecentlyAddedProvider(_instance)
+            .overrideWith((_) async => _addedPage),
       ],
     );
     addTearDown(container.dispose);
@@ -481,10 +487,10 @@ void main() {
         bookorbitRecentActivityProvider(second).overrideWith(
           (_) async => throw Exception('boom'),
         ),
-        bookorbitRecentDownloadsProvider(_instance)
-            .overrideWith((_) async => _downloadsPage),
-        bookorbitRecentDownloadsProvider(second)
-            .overrideWith((_) async => _downloadsPage),
+        bookorbitRecentlyAddedProvider(_instance)
+            .overrideWith((_) async => _addedPage),
+        bookorbitRecentlyAddedProvider(second)
+            .overrideWith((_) async => _addedPage),
       ],
     );
     addTearDown(container.dispose);
@@ -540,9 +546,9 @@ void main() {
           }
           return gate.future;
         }),
-        bookorbitRecentDownloadsProvider(_instance).overrideWith(
-          (_) async => BookOrbitRequestPage(
-            items: const <BookOrbitRequest>[],
+        bookorbitRecentlyAddedProvider(_instance).overrideWith(
+          (_) async => BookOrbitBookPage(
+            items: const <BookOrbitBookSummary>[],
             total: 0,
           ),
         ),
@@ -552,7 +558,7 @@ void main() {
     await _pump(tester, container);
     // Both collections settled empty: the single idle row.
     expect(find.text('No book requests yet'), findsOneWidget);
-    expect(find.text('Nothing downloaded yet'), findsNothing);
+    expect(find.text('Nothing added yet'), findsNothing);
 
     // A board refresh reloads the requests collection: it has not settled,
     // so the spinner replaces the idle row instead of the row pretending
@@ -562,7 +568,7 @@ void main() {
     await tester.pump();
     expect(find.byType(CircularProgressIndicator), findsOneWidget);
     expect(find.text('No book requests yet'), findsNothing);
-    expect(find.text('Nothing downloaded yet'), findsOneWidget);
+    expect(find.text('Nothing added yet'), findsOneWidget);
 
     gate.complete(BookOrbitRequestPage(
       items: const <BookOrbitRequest>[],
@@ -571,6 +577,119 @@ void main() {
     await tester.pump();
     await tester.pumpAndSettle();
     expect(find.text('No book requests yet'), findsOneWidget);
-    expect(find.text('Nothing downloaded yet'), findsNothing);
+    expect(find.text('Nothing added yet'), findsNothing);
+  });
+
+  group('two instances', () {
+    BookOrbitRequestPage emptyRequests() =>
+        const BookOrbitRequestPage(items: <BookOrbitRequest>[], total: 0);
+
+    Future<void> pumpPair(WidgetTester tester, Instance second) async {
+      final ProviderContainer container = ProviderContainer(
+        overrides: <Override>[
+          for (final Instance i in <Instance>[_instance, second]) ...<Override>[
+            bookorbitRecentActivityProvider(i)
+                .overrideWith((_) async => emptyRequests()),
+            bookorbitRecentlyAddedProvider(i)
+                .overrideWith((_) async => _addedPage),
+          ],
+        ],
+      );
+      addTearDown(container.dispose);
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: MaterialApp(
+            home: Scaffold(
+              body: ListView(
+                children: <Widget>[
+                  DashboardBookOrbitWidget(
+                    instances: <Instance>[_instance, second],
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump();
+    }
+
+    testWidgets('on one server list each added book once', (
+      WidgetTester tester,
+    ) async {
+      // Two accounts on the same server (a password login beside an API
+      // key) both see the shared library: one book, one poster.
+      await pumpPair(
+        tester,
+        _instance.copyWith(
+          id: 'bookorbit-1-key',
+          auth: const InstanceAuth.userPass(username: 'me', password: 'pw'),
+        ),
+      );
+      expect(find.text('Pathfinder Box'), findsOneWidget);
+    });
+
+    testWidgets('on two servers keep the same book id apart', (
+      WidgetTester tester,
+    ) async {
+      // Book ids are per server: id 42 on another server is another book.
+      await pumpPair(
+        tester,
+        _instance.copyWith(
+          id: 'bookorbit-2',
+          localUrl: 'https://books.example.test',
+        ),
+      );
+      expect(find.text('Pathfinder Box'), findsNWidgets(2));
+    });
+
+    testWidgets('sharing a LAN address but not a server keep their books', (
+      WidgetTester tester,
+    ) async {
+      // Two sites can reuse one private address while the app reaches each
+      // through its own external URL: those are two servers, not one.
+      await pumpPair(
+        tester,
+        _instance.copyWith(
+          id: 'bookorbit-away',
+          externalUrl: 'https://books.away.example',
+          urlMode: UrlMode.forceExternal,
+        ),
+      );
+      expect(find.text('Pathfinder Box'), findsNWidgets(2));
+    });
+  });
+
+  testWidgets('the Recently added Retry asks the library again', (
+    WidgetTester tester,
+  ) async {
+    bool firstAttempt = true;
+    final ProviderContainer container = ProviderContainer(
+      retry: (int retryCount, Object error) => null,
+      overrides: <Override>[
+        bookorbitRecentActivityProvider(_instance).overrideWith(
+          (_) async =>
+              const BookOrbitRequestPage(items: <BookOrbitRequest>[], total: 0),
+        ),
+        bookorbitRecentlyAddedProvider(_instance).overrideWith((_) async {
+          if (firstAttempt) {
+            firstAttempt = false;
+            throw Exception('boom');
+          }
+          return _addedPage;
+        }),
+      ],
+    );
+    addTearDown(container.dispose);
+    await _pump(tester, container);
+    expect(find.text('Pathfinder Box'), findsNothing);
+
+    await tester.tap(find.text('Retry'));
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('Pathfinder Box'), findsOneWidget);
+    expect(find.text('Retry'), findsNothing);
   });
 }

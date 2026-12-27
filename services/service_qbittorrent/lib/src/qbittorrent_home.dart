@@ -306,6 +306,49 @@ class _TorrentsTabState extends ConsumerState<_TorrentsTab> {
 
     final AsyncValue<List<QbitTorrent>> torrents =
         ref.watch(qbitTorrentsProvider(instance));
+    final AsyncValue<List<QbitTorrent>> rawAsync =
+        ref.watch(qbitRawTorrentsProvider(instance));
+    final List<QbitTorrent> rawList = rawAsync.value ?? const <QbitTorrent>[];
+    final QbitFiltersConfig filters = ref.watch(qbitFiltersProvider(instance));
+
+    // A remembered filter can name something the server no longer has: a
+    // category or tag deleted since the last visit. Checked against what
+    // the server reports now and dropped back to All when it is gone, so
+    // the list never sits empty on a filter nobody can see. Trackers are
+    // never dropped: a working-tracker snapshot is not proof of deletion
+    // (see [qbitReconcileFilters]). The server lists are fetched only
+    // while a stored filter could be stale.
+    final bool couldBeStale = filters.category != null || filters.tag != null;
+    if (couldBeStale) {
+      final AsyncValue<List<String>> categoriesAsync =
+          ref.watch(qbitCategoriesProvider(instance));
+      final AsyncValue<List<String>> tagsAsync =
+          ref.watch(qbitTagsProvider(instance));
+      final Set<String>? knownCategories = categoriesAsync.hasValue
+          ? categoriesAsync.requireValue.toSet()
+          : null;
+      final Set<String>? knownTags =
+          tagsAsync.hasValue ? tagsAsync.requireValue.toSet() : null;
+      if (qbitReconcileFilters(
+            filters,
+            knownCategories: knownCategories,
+            knownTags: knownTags,
+          ) !=
+          filters) {
+        // Mutating a provider from build is illegal, so the write lands
+        // after the frame; reconcile() no-ops when the state already
+        // matches, so two schedules in one frame collapse into one write.
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted) {
+            return;
+          }
+          ref.read(qbitFiltersProvider(instance).notifier).reconcile(
+                knownCategories: knownCategories,
+                knownTags: knownTags,
+              );
+        });
+      }
+    }
 
     return Scaffold(
       appBar: AppBar(
@@ -347,15 +390,33 @@ class _TorrentsTabState extends ConsumerState<_TorrentsTab> {
                   child: _TopControlBar(instance: instance),
                 ),
                 if (list.isEmpty)
-                  const SliverToBoxAdapter(
+                  SliverToBoxAdapter(
                     child: Padding(
-                      padding: EdgeInsets.only(top: 60),
-                      child: EmptyView(
-                        icon: Icons.cloud_download_outlined,
-                        title: 'No torrents',
-                        message:
-                            'Tap + to add a magnet, URL, or .torrent file.',
-                      ),
+                      padding: const EdgeInsets.only(top: 60),
+                      // "No torrents" while a filter is on is a lie: there
+                      // may be plenty, just not in the list's current
+                      // slice. Same reasoning as the Transmission tab.
+                      child: filters.isActive && rawList.isNotEmpty
+                          ? EmptyView(
+                              icon: Icons.filter_alt_off_outlined,
+                              title: 'No torrents match',
+                              message: 'Nothing matches the filters right now.',
+                              action: FilledButton.tonalIcon(
+                                onPressed: () => ref
+                                    .read(
+                                      qbitFiltersProvider(instance).notifier,
+                                    )
+                                    .clearAll(),
+                                icon: const Icon(Icons.filter_alt_off),
+                                label: const Text('Clear filters'),
+                              ),
+                            )
+                          : const EmptyView(
+                              icon: Icons.cloud_download_outlined,
+                              title: 'No torrents',
+                              message:
+                                  'Tap + to add a magnet, URL, or .torrent file.',
+                            ),
                     ),
                   )
                 else
@@ -792,6 +853,10 @@ class QbittorrentAppBarActions extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final Set<String> selectedHashes =
         ref.watch(qbitSelectionProvider(instance));
+    // A remembered filter can be days old; the dot says the list is
+    // narrowed before the drawer is opened to find out.
+    final bool filtersActive =
+        ref.watch(qbitFiltersProvider(instance)).isActive;
 
     if (selectedHashes.isEmpty) {
       return Row(
@@ -799,7 +864,13 @@ class QbittorrentAppBarActions extends ConsumerWidget {
         children: <Widget>[
           IconButton(
             tooltip: 'Filter Torrents',
-            icon: const Icon(Icons.filter_list),
+            icon: Badge(
+              // Primary, not the default error red: a filter being on is
+              // not something went wrong.
+              backgroundColor: Theme.of(context).colorScheme.primary,
+              isLabelVisible: filtersActive,
+              child: const Icon(Icons.filter_list),
+            ),
             onPressed: onFilter ?? () => Scaffold.of(context).openEndDrawer(),
           ),
           IconButton(

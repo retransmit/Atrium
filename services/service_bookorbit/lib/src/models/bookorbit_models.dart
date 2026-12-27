@@ -88,6 +88,47 @@ class BookOrbitLibrary {
       );
 }
 
+/// A BookOrbit bookshelf (collection): a user-curated list of books.
+///
+/// The server sends id, name, icon, description, isPublic, isOwner,
+/// displayOrder and bookCount; the optional workCount/memberCount and
+/// timestamps are not needed by the tile. Fields the server does not send
+/// read as empty, so a version skew degrades the shelf tile rather than
+/// breaking it.
+class BookOrbitCollection {
+  const BookOrbitCollection({
+    required this.id,
+    required this.name,
+    this.icon = '',
+    this.description = '',
+    this.isPublic = false,
+    this.isOwner = false,
+    this.displayOrder = 0,
+    this.bookCount = 0,
+  });
+
+  final int id;
+  final String name;
+  final String icon;
+  final String description;
+  final bool isPublic;
+  final bool isOwner;
+  final int displayOrder;
+  final int bookCount;
+
+  factory BookOrbitCollection.fromJson(Map<String, dynamic> json) =>
+      BookOrbitCollection(
+        id: _asInt(json['id']) ?? 0,
+        name: _text(json['name']),
+        icon: _text(json['icon']),
+        description: _text(json['description']),
+        isPublic: _asBool(json['isPublic']),
+        isOwner: _asBool(json['isOwner']),
+        displayOrder: _asInt(json['displayOrder']) ?? 0,
+        bookCount: _asInt(json['bookCount']) ?? 0,
+      );
+}
+
 /// A book as the query and search endpoints return it.
 class BookOrbitBookSummary {
   const BookOrbitBookSummary({

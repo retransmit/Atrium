@@ -25,6 +25,7 @@ export const servicesList = [
   'lidarr',
   'ombi',
   'navidrome',
+  'bookorbit',
   'myspeed',
   'beszel',
   'dashdot',
@@ -527,6 +528,19 @@ export const servicesData = {
       'Load Older Messages on Demand',
       'Delete One or Clear a Feed',
       'Dashboard Widget'
+    ]
+  },
+  bookorbit: {
+    name: 'BookOrbit',
+    category: 'Media Servers',
+    icon: asset('assets/service_icons/bookorbit.png'),
+    screenshots: [],
+    description: 'Browse your BookOrbit libraries and bookshelves, and request the books and audiobooks you want next.',
+    features: [
+      'Libraries & Bookshelves as Cover Grids',
+      'Search, Sort & Library Filter',
+      'Book & Audiobook Requests with a Destination Library',
+      'Dashboard Widget with Requests & Recently Added'
     ]
   },
   unraid: {

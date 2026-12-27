@@ -1,0 +1,9 @@
+New: BookOrbit (beta), with bookshelves and a dashboard widget.
+
+Upcoming home screen widgets, as a list or as posters.
+
+Client certificates (mTLS) and a SOCKS5/HTTP proxy for external URLs.
+
+Saved addresses fill in new services' URLs.
+
+Seerr watchlist, and qBittorrent remembers its filters.
