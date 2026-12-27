@@ -40,12 +40,17 @@ final aurralClientProvider = FutureProvider.family<AurralClient, Instance>(
   );
 });
 
-/// One page of the instance's Aurral request queue.
-final aurralQueueProvider = FutureProvider.family<AurralQueuePage, Instance>(
-    (Ref ref, Instance instance) async {
+/// One page of the instance's Aurral request queue. [args] carries the
+/// instance and the active filter chip id — empty string is the unfiltered
+/// queue, otherwise the server narrows to that filter (searching,
+/// downloading, queued).
+final aurralQueueProvider =
+    FutureProvider.family<AurralQueuePage, (Instance, String)>(
+        (Ref ref, (Instance, String) args) async {
+  final (Instance instance, String filter) = args;
   final AurralClient client =
       await ref.watch(aurralClientProvider(instance).future);
-  return client.requestsQueue();
+  return client.requestsQueue(filter: filter.isEmpty ? null : filter);
 });
 
 /// The artists the user follows (monitors) on this instance.
@@ -55,4 +60,29 @@ final aurralFollowedArtistsProvider =
   final AurralClient client =
       await ref.watch(aurralClientProvider(instance).future);
   return client.followedArtists();
+});
+
+/// Aurral's unified search for one instance plus query string. The UI only
+/// watches this once the query is non-empty and submitted, so an idle search
+/// box never fires a request. Tracks in the result that are not yet in the
+/// library are the ones the request option can act on.
+final aurralSearchProvider =
+    FutureProvider.family<AurralSearchResponse, (Instance, String)>(
+        (Ref ref, (Instance, String) args) async {
+  final (Instance instance, String query) = args;
+  final AurralClient client =
+      await ref.watch(aurralClientProvider(instance).future);
+  return client.search(query);
+});
+
+/// An artist's Aurral monitoring state, by MusicBrainz id. The artist and
+/// album screens watch this to show — and change — whether Aurral follows
+/// the artist for new releases.
+final aurralArtistMonitoringProvider =
+    FutureProvider.family<AurralArtistMonitoring, (Instance, String)>(
+        (Ref ref, (Instance, String) args) async {
+  final (Instance instance, String mbid) = args;
+  final AurralClient client =
+      await ref.watch(aurralClientProvider(instance).future);
+  return client.artistMonitoring(mbid);
 });
