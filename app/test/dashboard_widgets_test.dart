@@ -11,12 +11,14 @@ import 'package:atrium/src/screens/calendar_screen.dart';
 import 'package:core_models/core_models.dart';
 import 'package:core_profile/core_profile.dart';
 import 'package:core_ui/core_ui.dart';
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:service_jellyfin/service_jellyfin.dart' as jf;
 import 'package:service_glances/service_glances.dart';
+import 'package:service_navidrome/service_navidrome.dart';
 import 'package:service_nzbget/service_nzbget.dart';
 import 'package:service_ombi/service_ombi.dart';
 import 'package:service_qbittorrent/service_qbittorrent.dart';
@@ -243,7 +245,8 @@ void main() {
       tester,
       <Override>[
         for (final DateTime m in upcomingWindowMonths(DateTime.now()))
-          globalCalendarProvider((m, false)).overrideWith((Ref ref) async => events),
+          globalCalendarProvider((m, false))
+              .overrideWith((Ref ref) async => events),
       ],
       const DashboardUpcomingWidget(),
     );
@@ -481,7 +484,8 @@ void main() {
     expect(find.text('Processing'), findsNothing);
   });
 
-  testWidgets('DashboardServerInfoWidget shows CPU, memory, GPU and storage tiles',
+  testWidgets(
+      'DashboardServerInfoWidget shows CPU, memory, GPU and storage tiles',
       (WidgetTester tester) async {
     final Instance glances = makeInstance(ServiceKind.glances);
     await pumpBody(
@@ -747,5 +751,56 @@ void main() {
       matching: find.widgetWithIcon(IconButton, Icons.add_circle_outline),
     );
     expect(tester.widget<IconButton>(show).onPressed, isNotNull);
+  });
+
+  testWidgets(
+      'DashboardBoard keeps distinct Navidrome accounts on one endpoint',
+      (WidgetTester tester) async {
+    // Two accounts on one server can hold different library access, so the
+    // board must not collapse them by endpoint alone.
+    Instance navInstance(String id, String user) => Instance(
+          id: id,
+          name: 'Music $id',
+          kind: ServiceKind.navidrome,
+          localUrl: 'http://localhost',
+          externalUrl: '',
+          urlMode: UrlMode.auto,
+          auth: InstanceAuth.userPass(username: user, password: 'p'),
+        );
+    final Instance first = navInstance('nav-a', 'a');
+    final Instance second = navInstance('nav-b', 'b');
+    await pumpBody(
+      tester,
+      <Override>[
+        activeInstancesProvider.overrideWithValue(<Instance>[first, second]),
+        navidromeAlbumsProvider((first, 'newest')).overrideWith(
+          (Ref ref) async => <NavidromeAlbum>[
+            NavidromeAlbum(id: 'a1', name: 'From Account A'),
+          ],
+        ),
+        navidromeAlbumsProvider((second, 'newest')).overrideWith(
+          (Ref ref) async => <NavidromeAlbum>[
+            NavidromeAlbum(id: 'b1', name: 'From Account B'),
+          ],
+        ),
+        navidromeClientProvider(first).overrideWith(
+          (Ref ref) async => NavidromeClient(
+            instance: first,
+            dio: Dio(BaseOptions(baseUrl: 'http://localhost')),
+          ),
+        ),
+        navidromeClientProvider(second).overrideWith(
+          (Ref ref) async => NavidromeClient(
+            instance: second,
+            dio: Dio(BaseOptions(baseUrl: 'http://localhost')),
+          ),
+        ),
+      ],
+      const DashboardBoard(),
+      pumps: 3,
+    );
+
+    expect(find.text('From Account A'), findsOneWidget);
+    expect(find.text('From Account B'), findsOneWidget);
   });
 }

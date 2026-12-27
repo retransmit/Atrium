@@ -12,6 +12,7 @@ import 'package:service_glances/service_glances.dart';
 import 'package:service_gotify/service_gotify.dart';
 import 'package:service_jellyfin/service_jellyfin.dart' as jf;
 import 'package:service_deluge/service_deluge.dart';
+import 'package:service_navidrome/service_navidrome.dart';
 import 'package:service_nzbget/service_nzbget.dart';
 import 'package:service_ombi/service_ombi.dart';
 import 'package:service_qbittorrent/service_qbittorrent.dart';
@@ -44,6 +45,7 @@ import 'widgets/downloads_widget.dart';
 import 'widgets/gluetun_status_widget.dart';
 import 'widgets/gotify_widget.dart';
 import 'widgets/myspeed_widget.dart';
+import 'widgets/recent_albums_widget.dart';
 import 'widgets/recently_added_widget.dart';
 import 'widgets/recently_downloaded_widget.dart';
 import 'widgets/requests_widget.dart';
@@ -148,9 +150,10 @@ class DashboardBoard extends ConsumerWidget {
     // Two instances at one endpoint are the same server for every kind whose
     // widget shows server-wide content - NZBGet's control and restricted
     // users read the same queue, so collapsing those on the endpoint is
-    // right. BookOrbit is the exception: its request queue is viewer-scoped,
-    // so distinct accounts on one server see distinct rows and must not
-    // collapse. Only BookOrbit dedupes by credentials.
+    // right. BookOrbit and Navidrome are the exceptions: their content is
+    // viewer-scoped (a request queue; per-user library grants), so distinct
+    // accounts on one server see distinct rows and albums and must not
+    // collapse. Only those dedupe by credentials.
     final Set<(String, InstanceAuth?)> seenEndpoints =
         <(String, InstanceAuth?)>{};
     final List<Instance> out = <Instance>[];
@@ -160,7 +163,9 @@ class DashboardBoard extends ConsumerWidget {
       final String endpoint =
           i.localUrl.isNotEmpty ? i.localUrl : i.externalUrl;
       final InstanceAuth? accountKey =
-          kind == ServiceKind.bookorbit ? i.auth : null;
+          kind == ServiceKind.bookorbit || kind == ServiceKind.navidrome
+              ? i.auth
+              : null;
       if (endpoint.isNotEmpty && !seenEndpoints.add((endpoint, accountKey))) {
         continue;
       }
@@ -246,6 +251,10 @@ class DashboardBoard extends ConsumerWidget {
       case DashboardWidgetKind.bookorbit:
         return DashboardBookOrbitWidget(
           instances: _byKind(instances, ServiceKind.bookorbit),
+        );
+      case DashboardWidgetKind.recentAlbums:
+        return DashboardRecentAlbumsWidget(
+          instances: _byKind(instances, ServiceKind.navidrome),
         );
       case DashboardWidgetKind.wakeOnLan:
         return const DashboardWakeOnLanWidget();
@@ -337,6 +346,10 @@ class DashboardBoard extends ConsumerWidget {
         case ServiceKind.bookorbit:
           ref.invalidate(bookorbitRecentActivityProvider(i));
           ref.invalidate(bookorbitRecentlyAddedProvider(i));
+        case ServiceKind.navidrome:
+          // The whole family: the widget asks for 'newest', and every other
+          // category rides the same refresh the service screen pulls.
+          ref.invalidate(navidromeAlbumsProvider);
         default:
           break;
       }
