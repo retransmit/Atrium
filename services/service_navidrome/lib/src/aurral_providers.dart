@@ -14,7 +14,10 @@ import 'models/aurral_models.dart';
 /// empty string means "no Aurral surface here".
 String aurralApiKey(Instance instance) {
   final InstanceAuth auth = instance.auth;
-  if (auth is InstanceAuthUserPass) return auth.apiKey;
+  // Trimmed so a whitespace-only key — an imported profile can carry one —
+  // counts as absent here too. The connection tester already trims, and
+  // both must agree on what "configured" means.
+  if (auth is InstanceAuthUserPass) return auth.apiKey.trim();
   return '';
 }
 
