@@ -116,7 +116,7 @@ Future<void> _pump(
 }
 
 void main() {
-  testWidgets('shows the newest albums with artist and year', (
+  testWidgets('shows the newest albums labeled Album with artist and year', (
     WidgetTester tester,
   ) async {
     final ProviderContainer container = ProviderContainer(
@@ -127,7 +127,8 @@ void main() {
 
     expect(find.text('Recent albums'), findsOneWidget);
     expect(find.text('Stranger to Stranger'), findsOneWidget);
-    expect(find.text('Paul Simon · 2016'), findsOneWidget);
+    expect(find.text('Album · Paul Simon · 2016'), findsOneWidget);
+    expect(find.text('Album · Unknown Artist'), findsOneWidget);
     expect(find.text('Broken Record'), findsOneWidget);
     // Covers with an identity render artwork; the rest fall back to the
     // album icon.

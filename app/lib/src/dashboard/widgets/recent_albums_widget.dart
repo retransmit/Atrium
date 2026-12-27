@@ -184,10 +184,14 @@ class _AlbumTile extends StatelessWidget {
     final ColorScheme cs = theme.colorScheme;
     final NavidromeAlbum album = item.album;
     final String? cover = item.coverUrl;
+    // The board's video rows label each tile with its kind first (Movie,
+    // Series); the album row carries the same label, then the artist and
+    // year the album summary has.
     final String subtitle = <String>[
+      'Album',
       album.artist,
       if (album.year != null) '${album.year}',
-    ].join(' · ');
+    ].where((String part) => part.isNotEmpty).join(' · ');
 
     return SizedBox(
       width: 104,
