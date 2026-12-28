@@ -3,6 +3,7 @@ import 'package:atrium/src/dashboard/dashboard_widget_card.dart';
 import 'package:atrium/src/dashboard/dashboard_widget_kind.dart';
 import 'package:atrium/src/dashboard/widgets/downloads_widget.dart';
 import 'package:atrium/src/dashboard/widgets/recently_added_widget.dart';
+import 'package:atrium/src/dashboard/widgets/recently_downloaded_widget.dart';
 import 'package:atrium/src/dashboard/widgets/requests_widget.dart';
 import 'package:atrium/src/dashboard/widgets/server_info_widget.dart';
 import 'package:atrium/src/dashboard/widgets/streams_widget.dart';
@@ -22,6 +23,7 @@ import 'package:service_ombi/service_ombi.dart';
 import 'package:service_qbittorrent/service_qbittorrent.dart';
 import 'package:service_radarr/service_radarr.dart';
 import 'package:service_seerr/service_seerr.dart';
+import 'package:service_silo/service_silo.dart';
 import 'package:service_sabnzbd/service_sabnzbd.dart';
 import 'package:service_sonarr/service_sonarr.dart';
 import 'package:service_tautulli/service_tautulli.dart';
@@ -326,6 +328,7 @@ void main() {
       DashboardRecentlyAddedWidget(
         sonarrInstances: <Instance>[sonarr],
         radarrInstances: <Instance>[radarr],
+        siloInstances: const <Instance>[],
       ),
       pumps: 3,
     );
@@ -333,6 +336,105 @@ void main() {
     expect(find.text('New Movie'), findsOneWidget);
     expect(find.text('New Show'), findsOneWidget);
     expect(find.text('Movie · 2025'), findsOneWidget);
+  });
+
+  testWidgets('DashboardRecentlyAddedWidget shows Silo library recents',
+      (WidgetTester tester) async {
+    final Instance silo = makeInstance(ServiceKind.silo);
+    await pumpBody(
+      tester,
+      <Override>[
+        // The client is not under test here: keeping it valueless leaves
+        // posters at their fallback, the way the arr arms' tests do.
+        jf.jellyfinClientProvider(silo).overrideWith(
+              (Ref ref) async => throw StateError('client not under test'),
+            ),
+        jf.jellyfinLatestDatedItemsProvider(silo).overrideWith(
+              (Ref ref) async => <jf.JellyfinItem>[
+                jf.JellyfinItem(
+                  id: 'j1',
+                  name: 'Dune',
+                  type: 'Movie',
+                  productionYear: 2021,
+                  dateCreated: DateTime.utc(2026, 7, 12),
+                ),
+                jf.JellyfinItem(
+                  id: 'j2',
+                  name: 'Undated Item',
+                  type: 'Movie',
+                ),
+              ],
+            ),
+      ],
+      DashboardRecentlyAddedWidget(
+        sonarrInstances: const <Instance>[],
+        radarrInstances: const <Instance>[],
+        siloInstances: <Instance>[silo],
+      ),
+      pumps: 3,
+    );
+    expect(find.text('Dune'), findsOneWidget);
+    expect(find.text('Movie · 2021'), findsOneWidget);
+    // An item whose details never answered carries no date: it stays out
+    // of the row rather than guessing at one.
+    expect(find.text('Undated Item'), findsNothing);
+  });
+
+  testWidgets('DashboardRecentlyDownloadedWidget shows Silo acquired requests',
+      (WidgetTester tester) async {
+    final Instance silo = makeInstance(ServiceKind.silo);
+    await pumpBody(
+      tester,
+      <Override>[
+        siloRequestsConfiguredProvider(silo).overrideWith((Ref ref) => true),
+        siloRequestsProvider((silo, '')).overrideWith(
+          (Ref ref) async => SiloRequestPage(
+            items: <SiloRequestItem>[
+              SiloRequestItem(
+                id: 'r1',
+                title: 'Foundation',
+                year: 2021,
+                mediaType: 'series',
+                state: 'available',
+                status: 'completed',
+                outcome: 'active',
+                source: '',
+                provider: '',
+                isAnime: false,
+                seasons: <int>[1],
+                createdAt: DateTime.utc(2026, 7, 1),
+                updatedAt: DateTime.utc(2026, 7, 10),
+              ),
+              SiloRequestItem(
+                id: 'r2',
+                title: 'Still Downloading',
+                mediaType: 'movie',
+                state: 'processing',
+                status: 'downloading',
+                outcome: 'active',
+                source: '',
+                provider: '',
+                isAnime: false,
+                seasons: <int>[],
+                createdAt: DateTime.utc(2026, 7, 2),
+                updatedAt: DateTime.utc(2026, 7, 11),
+              ),
+            ],
+          ),
+        ),
+      ],
+      DashboardRecentlyDownloadedWidget(
+        sonarrInstances: const <Instance>[],
+        radarrInstances: const <Instance>[],
+        siloInstances: <Instance>[silo],
+      ),
+      pumps: 3,
+    );
+    // The acquired request joins the row; the pipeline one stays with the
+    // stripe, which keeps pending/approved/processing.
+    expect(find.text('Foundation'), findsOneWidget);
+    expect(find.text('2021'), findsOneWidget);
+    expect(find.text('Still Downloading'), findsNothing);
   });
 
   testWidgets('DashboardRequestsWidget shows pending count and newest title',
@@ -677,8 +779,9 @@ void main() {
     // Either request service can fill it.
     expect(find.text('Needs Seerr or Ombi'), findsOneWidget);
     expect(find.text('Needs Speedtest Tracker'), findsOneWidget);
-    // Upcoming, recently added and recently downloaded all want the same pair.
-    expect(find.text('Needs Sonarr or Radarr'), findsNWidgets(3));
+    // Upcoming wants the pair; the two recents rows take Silo too.
+    expect(find.text('Needs Sonarr or Radarr'), findsOneWidget);
+    expect(find.text('Needs Sonarr, Radarr or Silo'), findsNWidgets(2));
     expect(find.text('Needs Tautulli, Jellyfin, Emby or Silo'), findsOneWidget);
     expect(find.text('Not configured'), findsNothing);
   });

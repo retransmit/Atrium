@@ -199,11 +199,13 @@ class DashboardBoard extends ConsumerWidget {
         return DashboardRecentlyAddedWidget(
           sonarrInstances: _byKind(instances, ServiceKind.sonarr),
           radarrInstances: _byKind(instances, ServiceKind.radarr),
+          siloInstances: _byKind(instances, ServiceKind.silo),
         );
       case DashboardWidgetKind.recentlyDownloaded:
         return DashboardRecentlyDownloadedWidget(
           sonarrInstances: _byKind(instances, ServiceKind.sonarr),
           radarrInstances: _byKind(instances, ServiceKind.radarr),
+          siloInstances: _byKind(instances, ServiceKind.silo),
         );
       case DashboardWidgetKind.requests:
         return DashboardRequestsWidget(
@@ -293,6 +295,7 @@ class DashboardBoard extends ConsumerWidget {
           ref.invalidate(jf.jellyfinSessionsProvider(i));
         case ServiceKind.silo:
           ref.invalidate(jf.jellyfinSessionsProvider(i));
+          ref.invalidate(jf.jellyfinLatestDatedItemsProvider(i));
           ref.invalidate(siloRequestsProvider((i, '')));
         case ServiceKind.emby:
           ref.invalidate(emby.embySessionsProvider(i));

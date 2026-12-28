@@ -87,11 +87,17 @@ extension DashboardWidgetKindX on DashboardWidgetKind {
           ],
         DashboardWidgetKind.recentlyAdded => const <ServiceKind>[
             ServiceKind.sonarr,
-            ServiceKind.radarr
+            ServiceKind.radarr,
+            // Silo's Jellyfin-compatible surface carries library recents
+            // the same way Jellyfin's does.
+            ServiceKind.silo,
           ],
         DashboardWidgetKind.recentlyDownloaded => const <ServiceKind>[
             ServiceKind.sonarr,
-            ServiceKind.radarr
+            ServiceKind.radarr,
+            // Silo's acquired requests join the feed; the requests stripe
+            // keeps the pipeline and the approval queue.
+            ServiceKind.silo,
           ],
         DashboardWidgetKind.requests => const <ServiceKind>[
             ServiceKind.seerr,
