@@ -78,3 +78,35 @@ final siloRequestSearchProvider =
   final SiloClient client = ref.watch(siloClientProvider(instance));
   return client.requestSearch(query);
 });
+
+/// The native artwork route an item carries, resolved against the
+/// instance's native address. The calendar's routes are pre-signed by the
+/// server - an expiry and a signature, not credentials - so they load in
+/// a plain image widget with none of our headers attached.
+String? siloNativeArtworkUrl(Instance instance, String? path) {
+  final String p = path?.trim() ?? '';
+  if (p.isEmpty) return null;
+  if (p.startsWith('http://') || p.startsWith('https://')) return p;
+  final String base = siloNativeUrl(instance);
+  if (base.isEmpty) return null;
+  final String trimmed =
+      base.endsWith('/') ? base.substring(0, base.length - 1) : base;
+  return '$trimmed${p.startsWith('/') ? p : '/$p'}';
+}
+
+/// One month of the instance's calendar: the episodes and movies Silo has
+/// scheduled to land in the key's month. The third slot (the arr calendar
+/// providers' monitored-only toggle) has no meaning here - the calendar is
+/// the server's own curated window - and is kept only for symmetry. An
+/// instance without a Silo surface contributes nothing instead of erroring.
+final siloCalendarProvider = FutureProvider.autoDispose
+    .family<List<SiloCalendarItem>, (Instance, DateTime, bool)>(
+        (Ref ref, (Instance, DateTime, bool) key) async {
+  final (Instance instance, DateTime month, bool _) = key;
+  if (!siloRequestsConfigured(instance)) return const <SiloCalendarItem>[];
+  final SiloClient client = ref.watch(siloClientProvider(instance));
+  return client.calendar(
+    DateTime(month.year, month.month),
+    DateTime(month.year, month.month + 1, 0),
+  );
+});

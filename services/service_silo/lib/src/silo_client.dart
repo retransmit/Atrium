@@ -105,6 +105,45 @@ class SiloClient {
     throw SiloApiShapeException('api/v2/requests/mine');
   }
 
+  /// The calendar window [start]..[end] (inclusive local days): the
+  /// episodes and movies Silo has scheduled to land, day-grouped on the
+  /// wire and flattened here. The server takes at most 30 days per call,
+  /// which is exactly what one month needs.
+  Future<List<SiloCalendarItem>> calendar(DateTime start, DateTime end) async {
+    final String profile = await _profile();
+    final Response<dynamic> response = await _dio.get<dynamic>(
+      'api/v2/calendar',
+      queryParameters: <String, dynamic>{
+        'start': _day(start),
+        'end': _day(end),
+      },
+      options: _authFor(profile),
+    );
+    final Object? data = response.data;
+    if (data is Map) {
+      final Object? days = data['events'];
+      if (days is List) {
+        final List<SiloCalendarItem> items = <SiloCalendarItem>[];
+        for (final Object? day in days) {
+          if (day is! Map) continue;
+          final Object? dayItems = day['items'];
+          if (dayItems is! List) continue;
+          for (final Object? raw in dayItems) {
+            if (raw is Map) {
+              items.add(SiloCalendarItem.fromJson(raw.cast<String, dynamic>()));
+            }
+          }
+        }
+        return items;
+      }
+    }
+    throw SiloApiShapeException('api/v2/calendar');
+  }
+
+  String _day(DateTime d) => '${d.year.toString().padLeft(4, '0')}-'
+      '${d.month.toString().padLeft(2, '0')}-'
+      '${d.day.toString().padLeft(2, '0')}';
+
   /// One page of Silo's catalog search for the request flow: every title
   /// the server knows for [query], each carrying its availability and the
   /// server's verdict on whether the viewer may request it now.

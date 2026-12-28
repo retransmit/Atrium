@@ -446,7 +446,106 @@ void main() {
       );
     });
   });
+
+  group('SiloClient.calendar', () {
+    test('flattens the day-grouped calendar and asks for the window', () async {
+      const String fixtureKey = 'silo-' 'key-9';
+      final _FakeAdapter adapter = _FakeAdapter(
+        jsonEncode(<String, dynamic>{
+          'events': <Map<String, dynamic>>[
+            <String, dynamic>{
+              'date': '2026-12-28',
+              'items': <Map<String, dynamic>>[_episodeJson, _movieJson],
+            },
+          ],
+        }),
+      );
+      final SiloClient client = SiloClient(
+        baseUrl: 'https://silo.example.test',
+        apiKey: fixtureKey,
+        profileId: 'prof-1',
+        dio: Dio(BaseOptions(baseUrl: 'https://silo.example.test/'))
+          ..httpClientAdapter = adapter,
+      );
+
+      final List<SiloCalendarItem> items = await client.calendar(
+        DateTime(2026, 12),
+        DateTime(2026, 12, 31),
+      );
+
+      expect(items, hasLength(2));
+      final SiloCalendarItem ep = items.first;
+      expect(ep.contentId, 'episode-tvdb-426957-3-13');
+      expect(ep.type, 'episode');
+      expect(ep.title, 'Universal Basic Guys');
+      expect(ep.episodeTitle, 'Ring of Dreams');
+      expect(ep.seriesId, 'series-tvdb-426957');
+      expect(ep.seasonNumber, 3);
+      expect(ep.episodeNumber, 13);
+      expect(ep.localAirDate, '2026-12-28');
+      expect(ep.airAt, DateTime.utc(2026, 12, 28, 2));
+      expect(ep.watched, isFalse);
+      expect(ep.badges, isEmpty);
+      final SiloCalendarItem mv = items[1];
+      expect(mv.type, 'movie');
+      expect(mv.title, 'Whalefall');
+      expect(mv.badges, <String>['digital']);
+      // The window rides as the server's YYYY-MM-DD pair.
+      expect(adapter.lastRequest?.uri.queryParameters['start'], '2026-12-01');
+      expect(adapter.lastRequest?.uri.queryParameters['end'], '2026-12-31');
+    });
+
+    test('throws when the answer is not the API shape', () async {
+      const String fixtureKey = 'silo-' 'key-9';
+      final _FakeAdapter adapter =
+          _FakeAdapter('<html></html>', contentType: 'text/html');
+      final SiloClient client = SiloClient(
+        baseUrl: 'https://silo.example.test',
+        apiKey: fixtureKey,
+        profileId: 'prof-1',
+        dio: Dio(BaseOptions(baseUrl: 'https://silo.example.test/'))
+          ..httpClientAdapter = adapter,
+      );
+
+      expect(
+        client.calendar(DateTime(2026, 12), DateTime(2026, 12, 31)),
+        throwsA(isA<SiloApiShapeException>()),
+      );
+    });
+  });
 }
+
+/// Wire-shaped calendar entries, taken from a live Silo v2 calendar answer.
+const Map<String, dynamic> _episodeJson = <String, dynamic>{
+  'content_id': 'episode-tvdb-426957-3-13',
+  'type': 'episode',
+  'title': 'Universal Basic Guys',
+  'episode_title': 'Ring of Dreams',
+  'series_id': 'series-tvdb-426957',
+  'season_number': 3,
+  'episode_number': 13,
+  'air_date': '2026-12-27',
+  'air_time': '21:00',
+  'air_at': '2026-12-28T02:00:00.000Z',
+  'air_timezone': 'America/New_York',
+  'local_air_date': '2026-12-28',
+  'poster_url':
+      '/api/v2/artwork/local/series/series-tvdb-426957/abc/poster/w300.def.webp?exp=1&sig=ghi',
+  'watched': false,
+  'badges': <String>[],
+};
+
+const Map<String, dynamic> _movieJson = <String, dynamic>{
+  'content_id': 'movie-tmdb-1255833',
+  'type': 'movie',
+  'title': 'Whalefall',
+  'air_date': '2026-12-01',
+  'local_air_date': '2026-12-01',
+  'poster_url':
+      '/api/v2/artwork/local/movies/movie-tmdb-1255833/jkl/poster/w300.mno.webp?exp=1&sig=pqr',
+  'watched': false,
+  'badges': <String>['digital'],
+};
 
 /// A dio adapter answering every request with one canned body, keeping the
 /// last [RequestOptions] for assertions. [byPath] answers matching paths

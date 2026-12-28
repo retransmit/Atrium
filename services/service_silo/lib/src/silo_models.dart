@@ -243,3 +243,76 @@ class SiloRequestSearchPage {
     );
   }
 }
+
+/// One entry on Silo's calendar: an episode about to air, or a movie about
+/// to be released. The calendar is the server's own answer to "what lands
+/// next", windowed by the days asked for.
+class SiloCalendarItem {
+  const SiloCalendarItem({
+    required this.contentId,
+    required this.type,
+    required this.title,
+    this.episodeTitle,
+    this.seriesId,
+    this.seasonNumber,
+    this.episodeNumber,
+    this.airDate,
+    this.localAirDate,
+    this.airAt,
+    this.posterUrl,
+    this.watched = false,
+    this.badges = const <String>[],
+  });
+
+  final String contentId;
+
+  /// 'episode' or 'movie'.
+  final String type;
+
+  /// The series name for an episode, the title for a movie.
+  final String title;
+
+  final String? episodeTitle;
+  final String? seriesId;
+  final int? seasonNumber;
+  final int? episodeNumber;
+
+  /// The air/release day as the server wrote it (YYYY-MM-DD), and the same
+  /// day read back in the viewer's zone when the two differ.
+  final String? airDate;
+  final String? localAirDate;
+
+  /// The air moment with its zone, when the server carries one.
+  final DateTime? airAt;
+
+  /// The item's pre-signed native artwork route (/api/v2/artwork/... with
+  /// an expiry and a signature); prepend the instance's native address to
+  /// load it.
+  final String? posterUrl;
+
+  /// Whether the viewer has watched it - a viewing state, not a file's.
+  final bool watched;
+
+  /// Server markers such as 'digital'.
+  final List<String> badges;
+
+  factory SiloCalendarItem.fromJson(Map<String, dynamic> json) {
+    return SiloCalendarItem(
+      contentId: json['content_id'] as String? ?? '',
+      type: json['type'] as String? ?? '',
+      title: json['title'] as String? ?? '',
+      episodeTitle: json['episode_title'] as String?,
+      seriesId: json['series_id'] as String?,
+      seasonNumber: json['season_number'] as int?,
+      episodeNumber: json['episode_number'] as int?,
+      airDate: json['air_date'] as String?,
+      localAirDate: json['local_air_date'] as String?,
+      airAt: DateTime.tryParse(json['air_at'] as String? ?? ''),
+      posterUrl: json['poster_url'] as String?,
+      watched: json['watched'] as bool? ?? false,
+      badges: (json['badges'] as List<dynamic>? ?? const <dynamic>[])
+          .whereType<String>()
+          .toList(),
+    );
+  }
+}

@@ -1,0 +1,197 @@
+import 'package:atrium/src/dashboard/widgets/upcoming_widget.dart';
+import 'package:atrium/src/screens/calendar_groups.dart';
+import 'package:atrium/src/screens/calendar_screen.dart';
+import 'package:core_models/core_models.dart';
+import 'package:core_profile/core_profile.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:service_silo/service_silo.dart';
+
+Instance makeSilo() {
+  const String fixtureKey = 'silo-' 'key';
+  return Instance(
+    id: 'silo-1',
+    name: 'Silo',
+    kind: ServiceKind.silo,
+    localUrl: 'http://silo.test',
+    externalUrl: '',
+    urlMode: UrlMode.auto,
+    auth: InstanceAuth.apiKey(apiKey: fixtureKey),
+  );
+}
+
+SiloCalendarItem episode({
+  String contentId = 'ep-1',
+  String seriesId = 'series-1',
+  int season = 1,
+  int number = 1,
+  String? episodeTitle = 'Pilot',
+  String? localAirDate = '2026-12-28',
+  String? airDate,
+}) =>
+    SiloCalendarItem(
+      contentId: contentId,
+      type: 'episode',
+      title: 'Test Show',
+      episodeTitle: episodeTitle,
+      seriesId: seriesId,
+      seasonNumber: season,
+      episodeNumber: number,
+      localAirDate: localAirDate,
+      airDate: airDate,
+      posterUrl: '/api/v2/artwork/x.webp?exp=1&sig=b',
+    );
+
+SiloCalendarItem movie({
+  String contentId = 'movie-1',
+  String title = 'Test Movie',
+  List<String> badges = const <String>[],
+}) =>
+    SiloCalendarItem(
+      contentId: contentId,
+      type: 'movie',
+      title: title,
+      localAirDate: '2026-12-25',
+      badges: badges,
+    );
+
+void main() {
+  group('SiloCalendarEvent wording', () {
+    test('an episode names its series and code', () {
+      final SiloCalendarEvent e = SiloCalendarEvent(episode(), makeSilo());
+      expect(e.title, 'Test Show - S01E01');
+      expect(e.subtitle, 'S01E01 - Pilot');
+      expect(e.primaryTitle, 'Test Show');
+      expect(e.hasFile, isFalse);
+      expect(e.monitored, isTrue);
+      expect(e.date, DateTime(2026, 12, 28));
+    });
+
+    test('an episode without a title rides the bare code', () {
+      final SiloCalendarEvent e =
+          SiloCalendarEvent(episode(episodeTitle: null), makeSilo());
+      expect(e.subtitle, 'S01E01');
+    });
+
+    test('a movie rides its badges, capitalized', () {
+      final SiloCalendarEvent badged =
+          SiloCalendarEvent(movie(badges: <String>['digital']), makeSilo());
+      expect(badged.title, 'Test Movie');
+      expect(badged.subtitle, 'Digital');
+      final SiloCalendarEvent plain = SiloCalendarEvent(movie(), makeSilo());
+      expect(plain.subtitle, 'Movie');
+    });
+
+    test('the date falls back to the server day', () {
+      final SiloCalendarEvent e = SiloCalendarEvent(
+        episode(localAirDate: null, airDate: '2026-12-25'),
+        makeSilo(),
+      );
+      expect(e.date, DateTime(2026, 12, 25));
+    });
+
+    test('the artwork route resolves against the native address', () {
+      final SiloCalendarEvent e = siloCalendarEvent(makeSilo(), episode());
+      expect(
+        e.posterUrl,
+        'http://silo.test/api/v2/artwork/x.webp?exp=1&sig=b',
+      );
+    });
+  });
+
+  group('globalCalendarProvider folds Silo in', () {
+    test('the instance calendar rides the month key', () async {
+      final Instance silo = makeSilo();
+      final DateTime month = DateTime(2026, 12);
+      final ProviderContainer container = ProviderContainer(
+        overrides: <Override>[
+          activeInstancesProvider.overrideWithValue(<Instance>[silo]),
+          siloCalendarProvider((silo, month, false)).overrideWith(
+            (Ref ref) async => <SiloCalendarItem>[episode(), movie()],
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+      // Keep the autoDispose provider alive across the async gap: a read
+      // with no listener disposes it mid-load and the pending future then
+      // completes into a disposed element.
+      container.listen(globalCalendarProvider((month, false)), (_, __) {});
+
+      final List<CalendarEvent> events =
+          await container.read(globalCalendarProvider((month, false)).future);
+
+      expect(events, hasLength(2));
+      expect(
+        events.every((CalendarEvent e) => e is SiloCalendarEvent),
+        isTrue,
+      );
+      expect(events.first.date, DateTime(2026, 12, 28));
+    });
+  });
+
+  group('groupCalendarEvents folds silo rows', () {
+    test('episodes of one series on one day share a row', () {
+      final Instance silo = makeSilo();
+      final List<CalendarGroup> groups = groupCalendarEvents(<CalendarEvent>[
+        siloCalendarEvent(silo, episode(contentId: 'ep-1')),
+        siloCalendarEvent(silo, episode(contentId: 'ep-2', number: 2)),
+      ]);
+      expect(groups, hasLength(1));
+      expect(groups.single.more, 1);
+      expect(groups.single.first.primaryTitle, 'Test Show');
+    });
+
+    test('another series is another row; a movie keeps its own', () {
+      final Instance silo = makeSilo();
+      final List<CalendarGroup> groups = groupCalendarEvents(<CalendarEvent>[
+        siloCalendarEvent(silo, episode()),
+        siloCalendarEvent(
+            silo, episode(seriesId: 'series-2', contentId: 'ep-2')),
+        siloCalendarEvent(silo, movie()),
+      ]);
+      expect(groups, hasLength(3));
+    });
+
+    test('an episode arriving twice counts once', () {
+      final Instance silo = makeSilo();
+      final SiloCalendarEvent e = siloCalendarEvent(silo, episode());
+      final List<CalendarGroup> groups =
+          groupCalendarEvents(<CalendarEvent>[e, e]);
+      expect(groups, hasLength(1));
+      expect(groups.single.more, 0);
+    });
+  });
+
+  testWidgets('DashboardUpcomingWidget shows silo releases',
+      (WidgetTester tester) async {
+    final Instance silo = makeSilo();
+    final DateTime tomorrow = DateTime.now().add(const Duration(days: 1));
+    String day(DateTime d) => '${d.year.toString().padLeft(4, '0')}-'
+        '${d.month.toString().padLeft(2, '0')}-'
+        '${d.day.toString().padLeft(2, '0')}';
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: <Override>[
+          for (final DateTime m in upcomingWindowMonths(DateTime.now()))
+            globalCalendarProvider((m, false))
+                .overrideWith((Ref ref) async => <CalendarEvent>[
+                      siloCalendarEvent(
+                        silo,
+                        episode(localAirDate: day(tomorrow)),
+                      ),
+                    ]),
+        ],
+        child: const MaterialApp(
+          home: Scaffold(body: DashboardUpcomingWidget()),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('Upcoming releases'), findsOneWidget);
+    expect(find.textContaining('Test Show'), findsOneWidget);
+  });
+}

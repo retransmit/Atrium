@@ -165,6 +165,8 @@ String upcomingRowLink(CalendarEvent e) {
       ),
     LidarrCalendarEvent() =>
       Uri(scheme: 'atrium', host: 'lidarr', queryParameters: instance),
+    SiloCalendarEvent() =>
+      Uri(scheme: 'atrium', host: 'silo', queryParameters: instance),
   };
   return uri.toString();
 }

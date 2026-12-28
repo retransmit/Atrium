@@ -19,8 +19,9 @@ List<DateTime> upcomingWindowMonths(DateTime now) {
   return <DateTime>[start, if (endMonth != start) endMonth];
 }
 
-/// The next 7 days of Sonarr/Radarr releases as day-grouped artwork banners:
-/// poster thumb, backdrop background, and a downloaded/pending status icon.
+/// The next 7 days of the aggregated calendar's releases as day-grouped
+/// artwork banners: poster thumb, backdrop background, and a
+/// downloaded/pending status icon.
 class DashboardUpcomingWidget extends ConsumerWidget {
   const DashboardUpcomingWidget({super.key});
 
@@ -191,7 +192,6 @@ class _ReleaseBanner extends StatelessWidget {
     final String? airTime = event is SonarrCalendarEvent
         ? DateFormat.jm().format(group.date.toLocal())
         : null;
-
 
     return ClipRRect(
       borderRadius: BorderRadius.circular(16),

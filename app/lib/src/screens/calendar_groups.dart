@@ -62,6 +62,7 @@ class CalendarGroup {
 List<CalendarGroup> groupCalendarEvents(Iterable<CalendarEvent> events) {
   final Map<Object, List<CalendarEvent>> byKey = <Object, List<CalendarEvent>>{};
   final Set<(String, int)> seenEpisodes = <(String, int)>{};
+  final Set<(String, String)> seenSiloEpisodes = <(String, String)>{};
   for (final CalendarEvent e in events) {
     final DateTime local = e.date.toLocal();
     final DateTime day = DateTime(local.year, local.month, local.day);
@@ -69,9 +70,21 @@ List<CalendarGroup> groupCalendarEvents(Iterable<CalendarEvent> events) {
       SonarrCalendarEvent() => ('episodes', e.instance.id, e.episode.seriesId, day),
       RadarrCalendarEvent() => ('movie', e.instance.id, e.movie.id, day),
       LidarrCalendarEvent() => ('album', e.instance.id, e.album.id, day),
+      SiloCalendarEvent() => e.item.type == 'episode'
+          ? (
+              'episodes',
+              e.instance.id,
+              e.item.seriesId ?? e.item.contentId,
+              day
+            )
+          : ('movie', e.instance.id, e.item.contentId, day),
     };
     if (e is SonarrCalendarEvent &&
         !seenEpisodes.add((e.instance.id, e.episode.id))) {
+      continue;
+    }
+    if (e is SiloCalendarEvent &&
+        !seenSiloEpisodes.add((e.instance.id, e.item.contentId))) {
       continue;
     }
     byKey.putIfAbsent(key, () => <CalendarEvent>[]).add(e);
@@ -89,6 +102,12 @@ int _episodeOrder(CalendarEvent a, CalendarEvent b) {
         a.episode.seasonNumber.compareTo(b.episode.seasonNumber);
     if (bySeason != 0) return bySeason;
     return a.episode.episodeNumber.compareTo(b.episode.episodeNumber);
+  }
+  if (a is SiloCalendarEvent && b is SiloCalendarEvent) {
+    final int bySeason = (a.item.seasonNumber ?? 0)
+        .compareTo(b.item.seasonNumber ?? 0);
+    if (bySeason != 0) return bySeason;
+    return (a.item.episodeNumber ?? 0).compareTo(b.item.episodeNumber ?? 0);
   }
   return a.date.compareTo(b.date);
 }
