@@ -98,12 +98,13 @@ class SiloClient {
   /// one, else the first the key can see, resolved once and cached. Only
   /// a valid profiles envelope settles the answer: a response that is not
   /// a map, carries a missing or non-list `items`, or a non-empty list
-  /// whose first entry is not a map or carries no usable id is rejected
-  /// before the cache, so a malformed answer - a portal or SPA fallback
-  /// 200ing HTML, or a truncated envelope - does not stick as "no
-  /// profile" for this client's lifetime: a retry can rediscover the
-  /// profile once the server answers in shape. A valid empty list is the
-  /// honest "the key sees no profiles" answer and is cached as such.
+  /// whose first entry is not a map or carries no usable id (empty or
+  /// whitespace-only) is rejected before the cache, so a malformed answer
+  /// - a portal or SPA fallback 200ing HTML, or a truncated envelope -
+  /// does not stick as "no profile" for this client's lifetime: a retry
+  /// can rediscover the profile once the server answers in shape. A valid
+  /// empty list is the honest "the key sees no profiles" answer and is
+  /// cached as such.
   Future<String> _profile() async {
     if (_profileId.isNotEmpty) return _profileId;
     final String? cached = _resolvedProfileId;
@@ -124,7 +125,7 @@ class SiloClient {
       if (first is! Map) {
         throw SiloApiShapeException('api/v2/profiles');
       }
-      resolved = first['id']?.toString() ?? '';
+      resolved = (first['id']?.toString() ?? '').trim();
       if (resolved.isEmpty) {
         throw SiloApiShapeException('api/v2/profiles');
       }

@@ -549,6 +549,39 @@ void main() {
       );
     });
 
+    test('a whitespace-only profile id is not cached', () async {
+      // An id that is only whitespace passes isEmpty yet is not a usable
+      // profile: caching it would send a blank-ish header on every later
+      // request and skip discovery, the same poison a malformed answer
+      // leaves. Trim before the emptiness check so a whitespace-only id
+      // is rejected, and a retry must rediscover.
+      final _FlakyProfilesAdapter adapter = _FlakyProfilesAdapter(
+        firstBody: jsonEncode(<String, dynamic>{
+          'items': <Map<String, dynamic>>[
+            <String, dynamic>{'id': '   ', 'name': 'Greg'},
+          ],
+        }),
+        firstContentType: 'application/json',
+      );
+      final SiloClient client = SiloClient(
+        baseUrl: 'https://silo.example.test',
+        apiKey: 'silo-key-9',
+        dio: Dio(BaseOptions(baseUrl: 'https://silo.example.test/'))
+          ..httpClientAdapter = adapter,
+      );
+
+      await expectLater(
+        client.requests(),
+        throwsA(isA<SiloApiShapeException>()),
+      );
+      expect(adapter.profileCalls, 1);
+
+      final SiloRequestPage page = await client.requests();
+      expect(page.items.single.title, 'Ordem Paranormal');
+      expect(adapter.profileCalls, 2);
+      expect(adapter.lastRequest!.headers['X-Profile-Id'], 'prof-recovered');
+    });
+
     test('verify asks who the key belongs to', () async {
       final _FakeAdapter adapter = _FakeAdapter(
         jsonEncode(<String, dynamic>{'id': '19', 'displayName': 'Greg'}),
