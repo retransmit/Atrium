@@ -582,6 +582,40 @@ void main() {
       expect(adapter.lastRequest!.headers['X-Profile-Id'], 'prof-recovered');
     });
 
+    test('a profile id that is not a string is not cached', () async {
+      // A JSON object or list where a string id belongs stringifies through
+      // toString() to a non-empty value that passes the emptiness check,
+      // so it would be cached and sent as X-Profile-Id on every later
+      // request until the client is rebuilt. The id must be a String -
+      // the shape the server answers - and a retry must rediscover.
+      final Map<String, dynamic> malformedId = <String, dynamic>{'x': 1};
+      final _FlakyProfilesAdapter adapter = _FlakyProfilesAdapter(
+        firstBody: jsonEncode(<String, dynamic>{
+          'items': <Map<String, dynamic>>[
+            <String, dynamic>{'id': malformedId, 'name': 'Greg'},
+          ],
+        }),
+        firstContentType: 'application/json',
+      );
+      final SiloClient client = SiloClient(
+        baseUrl: 'https://silo.example.test',
+        apiKey: 'silo-key-9',
+        dio: Dio(BaseOptions(baseUrl: 'https://silo.example.test/'))
+          ..httpClientAdapter = adapter,
+      );
+
+      await expectLater(
+        client.requests(),
+        throwsA(isA<SiloApiShapeException>()),
+      );
+      expect(adapter.profileCalls, 1);
+
+      final SiloRequestPage page = await client.requests();
+      expect(page.items.single.title, 'Ordem Paranormal');
+      expect(adapter.profileCalls, 2);
+      expect(adapter.lastRequest!.headers['X-Profile-Id'], 'prof-recovered');
+    });
+
     test('verify asks who the key belongs to', () async {
       final _FakeAdapter adapter = _FakeAdapter(
         jsonEncode(<String, dynamic>{'id': '19', 'displayName': 'Greg'}),
