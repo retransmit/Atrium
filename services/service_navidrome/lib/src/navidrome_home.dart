@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import 'aurral_providers.dart';
 import 'navidrome_api.dart';
 import 'navidrome_providers.dart';
 import 'screens/navidrome_album_screen.dart';
@@ -14,6 +15,7 @@ import 'screens/navidrome_search_screen.dart';
 import 'widgets/navidrome_artists_tab.dart';
 import 'widgets/navidrome_overview_tab.dart';
 import 'widgets/navidrome_playlist_dialogs.dart';
+import 'widgets/navidrome_requests_tab.dart';
 
 /// Filter categories for the Albums tab.
 enum NavidromeAlbumCategory {
@@ -36,6 +38,7 @@ class NavidromeHome extends ConsumerStatefulWidget {
     required this.instance,
     this.onEdit,
     this.drawer,
+    this.openRequests = false,
     super.key,
   });
 
@@ -43,11 +46,27 @@ class NavidromeHome extends ConsumerStatefulWidget {
   final VoidCallback? onEdit;
   final Widget? drawer;
 
+  /// Opens the gated Requests tab on arrival when the instance carries an
+  /// Aurral key (the route carries `?tab=requests`). One-shot: the
+  /// persisted tab index stays the user's to keep.
+  final bool openRequests;
+
   @override
   ConsumerState<NavidromeHome> createState() => _NavidromeHomeState();
 }
 
 class _NavidromeHomeState extends ConsumerState<NavidromeHome> {
+  // Set when the route asked for the Requests tab and the instance can
+  // actually show it; consumed by the first build below.
+  bool _openRequestsTab = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _openRequestsTab = widget.openRequests &&
+        ref.read(aurralRequestsConfiguredProvider(widget.instance));
+  }
+
   String _selectedAlbumCategory = NavidromeAlbumCategory.all.type;
 
   Future<void> _launchWeb(BuildContext context) async {
@@ -109,12 +128,29 @@ class _NavidromeHomeState extends ConsumerState<NavidromeHome> {
         ref.watch(navidromeClientProvider(widget.instance));
     final NavidromeClient? client = clientAsync.value;
 
+    // The Requests tab only exists for instances carrying an Aurral API key;
+    // a plain Navidrome server never sees a tab that would only error.
+    final bool hasAurral =
+        ref.watch(aurralRequestsConfiguredProvider(widget.instance));
     final List<Widget> tabs = <Widget>[
       _buildAlbumsTab(theme, cs, client),
       NavidromeArtistsTab(instance: widget.instance),
       _buildPlaylistsTab(theme, cs, client),
       NavidromeOverviewTab(instance: widget.instance),
+      if (hasAurral) NavidromeRequestsTab(instance: widget.instance),
     ];
+    // A stale persisted index (Requests selected, then the key removed) must
+    // not point past the end of the now-shorter tab list.
+    int effectiveIndex =
+        currentIndex < tabs.length ? currentIndex : tabs.length - 1;
+    // The deep-link hint applies once: it opens the Requests tab without
+    // rewriting the persisted index, and must not fight the user's next
+    // tap on another tab.
+    final bool openRequestsNow = _openRequestsTab && hasAurral;
+    if (openRequestsNow) {
+      _openRequestsTab = false;
+      effectiveIndex = tabs.length - 1;
+    }
 
     return Scaffold(
       drawerEdgeDragWidth: widget.drawer != null
@@ -245,7 +281,7 @@ class _NavidromeHomeState extends ConsumerState<NavidromeHome> {
                 GoRouter.of(context).go(AtriumRoutes.dashboard);
               },
               child: IndexedStack(
-                index: currentIndex,
+                index: effectiveIndex,
                 children: tabs,
               ),
             );
@@ -260,7 +296,7 @@ class _NavidromeHomeState extends ConsumerState<NavidromeHome> {
           child: SizedBox(
             height: 80,
             child: NavigationBar(
-              selectedIndex: currentIndex,
+              selectedIndex: effectiveIndex,
               onDestinationSelected: (int index) {
                 ref
                     .read(
@@ -268,33 +304,39 @@ class _NavidromeHomeState extends ConsumerState<NavidromeHome> {
                     )
                     .state = index;
               },
-              destinations: const <NavigationDestination>[
-                NavigationDestination(
+              destinations: <NavigationDestination>[
+                const NavigationDestination(
                   icon: Icon(Icons.album_outlined),
                   selectedIcon: Icon(Icons.album),
                   label: 'Albums',
                 ),
-                NavigationDestination(
+                const NavigationDestination(
                   icon: Icon(Icons.person_outlined),
                   selectedIcon: Icon(Icons.person),
                   label: 'Artists',
                 ),
-                NavigationDestination(
+                const NavigationDestination(
                   icon: Icon(Icons.queue_music_outlined),
                   selectedIcon: Icon(Icons.queue_music),
                   label: 'Playlists',
                 ),
-                NavigationDestination(
+                const NavigationDestination(
                   icon: Icon(Icons.insights_outlined),
                   selectedIcon: Icon(Icons.insights_rounded),
                   label: 'Overview',
                 ),
+                if (hasAurral)
+                  const NavigationDestination(
+                    icon: Icon(Icons.download_outlined),
+                    selectedIcon: Icon(Icons.download),
+                    label: 'Requests',
+                  ),
               ],
             ),
           ),
         ),
       ),
-      floatingActionButton: currentIndex == 2
+      floatingActionButton: effectiveIndex == 2
           ? FloatingActionButton(
               tooltip: 'Create Playlist',
               onPressed: () => showNavidromeCreatePlaylistDialog(

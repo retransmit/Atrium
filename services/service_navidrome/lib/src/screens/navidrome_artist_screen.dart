@@ -3,8 +3,10 @@ import 'package:core_ui/core_ui.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../aurral_providers.dart';
 import '../navidrome_api.dart';
 import '../navidrome_providers.dart';
+import '../widgets/aurral_monitoring_control.dart';
 import '../widgets/navidrome_rating_bar.dart';
 import 'navidrome_album_screen.dart';
 
@@ -31,6 +33,9 @@ class NavidromeArtistScreen extends ConsumerWidget {
         ref.watch(navidromeClientProvider(instance));
     final NavidromeClient? client = clientAsync.value;
 
+    final bool aurralConfigured =
+        ref.watch(aurralRequestsConfiguredProvider(instance));
+
     final NavidromeArtist? artist = detailAsync.value?.artist;
 
     return Scaffold(
@@ -40,7 +45,10 @@ class NavidromeArtistScreen extends ConsumerWidget {
         elevation: 0,
         scrolledUnderElevation: 0,
         actions: <Widget>[
-          if (artist != null) ...<Widget>[
+          // Rating and favourites are Subsonic writes with no native Aurral
+          // equivalent; an Aurral instance - driven by its key alone - hides
+          // them rather than reaching for a u/p pair it may not have.
+          if (artist != null && !usesNativeLibrary(instance)) ...<Widget>[
             IconButton(
               icon: Icon(
                 (artist.userRating != null && artist.userRating! > 0)
@@ -258,6 +266,15 @@ class NavidromeArtistScreen extends ConsumerWidget {
                   ),
                 ),
               ),
+              if (aurralConfigured &&
+                  detail.info?.musicBrainzId != null &&
+                  detail.info!.musicBrainzId!.isNotEmpty)
+                SliverToBoxAdapter(
+                  child: AurralMonitoringControl(
+                    instance: instance,
+                    artistMbid: detail.info!.musicBrainzId!,
+                  ),
+                ),
               if (detail.info?.biography != null &&
                   detail.info!.biography!.trim().isNotEmpty) ...<Widget>[
                 SliverPadding(

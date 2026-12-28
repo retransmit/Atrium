@@ -36,16 +36,15 @@ enum ServiceKind {
   slskd,
   gotify,
   technitium,
-  bookorbit;
+  bookorbit,
+  aurral;
 
   /// All [ServiceKind] entries sorted alphabetically by their display name.
-  static List<ServiceKind> get sortedValues =>
-      ServiceKind.values.toList()
-        ..sort(
-          (ServiceKind a, ServiceKind b) => a.displayName
-              .toLowerCase()
-              .compareTo(b.displayName.toLowerCase()),
-        );
+  static List<ServiceKind> get sortedValues => ServiceKind.values.toList()
+    ..sort(
+      (ServiceKind a, ServiceKind b) =>
+          a.displayName.toLowerCase().compareTo(b.displayName.toLowerCase()),
+    );
 }
 
 /// Static metadata about a [ServiceKind] - display name, default port, the
@@ -88,6 +87,7 @@ extension ServiceKindX on ServiceKind {
         ServiceKind.gotify => 'Gotify',
         ServiceKind.technitium => 'Technitium DNS',
         ServiceKind.bookorbit => 'BookOrbit',
+        ServiceKind.aurral => 'Aurral',
       };
 
   /// One-line role description.
@@ -125,6 +125,9 @@ extension ServiceKindX on ServiceKind {
         ServiceKind.gotify => 'Notifications',
         ServiceKind.technitium => 'Network-wide DNS & ad blocking',
         ServiceKind.bookorbit => 'Books & audiobooks',
+        // Aurral is a music server in its own right; the tagline says what
+        // its request surface adds on top.
+        ServiceKind.aurral => 'Music server & requests',
       };
 
   /// Whether this service's integration is still in beta. Surfaced as a
@@ -138,7 +141,8 @@ extension ServiceKindX on ServiceKind {
         ServiceKind.slskd ||
         ServiceKind.gotify ||
         ServiceKind.technitium ||
-        ServiceKind.bookorbit =>
+        ServiceKind.bookorbit ||
+        ServiceKind.aurral =>
           true,
         _ => false,
       };
@@ -191,6 +195,8 @@ extension ServiceKindX on ServiceKind {
         ServiceKind.technitium => 5380,
         // BookOrbit's own Docker image listens on 3000.
         ServiceKind.bookorbit => 3000,
+        // Aurral's Docker image EXPOSEs 3001.
+        ServiceKind.aurral => 3001,
       };
 
   /// What auth flow the service uses by default. Some services (Jellyfin) can
@@ -218,9 +224,7 @@ extension ServiceKindX on ServiceKind {
         // first RPC parameter rather than as a header. It is optional - a
         // daemon with no secret answers anyone - so the form must not
         // demand one.
-        ServiceKind.aria2 ||
-        ServiceKind.slskd =>
-          AuthStyle.apiKey,
+        ServiceKind.aria2 || ServiceKind.slskd => AuthStyle.apiKey,
         // Transmission and rTorrent both use HTTP Basic, and for both it is
         // *optional* - rTorrent's XML-RPC has no auth of its own and is only
         // protected when someone puts a proxy in front - so the form must not
@@ -231,6 +235,9 @@ extension ServiceKindX on ServiceKind {
         ServiceKind.transmission ||
         ServiceKind.rtorrent ||
         ServiceKind.navidrome ||
+        // Aurral speaks Subsonic itself; the form collects the account
+        // like Navidrome's, plus its private-API key.
+        ServiceKind.aurral ||
         // BookOrbit's login hands out a short-lived JWT that the service
         // module keeps fresh; the form collects the account like Jellyfin's.
         ServiceKind.bookorbit =>
@@ -266,6 +273,7 @@ extension ServiceKindX on ServiceKind {
         ServiceKind.emby ||
         ServiceKind.plex ||
         ServiceKind.navidrome ||
+        ServiceKind.aurral ||
         // A library server for books and audiobooks, requests included.
         ServiceKind.bookorbit =>
           ServiceRole.mediaServer,
@@ -306,6 +314,15 @@ extension ServiceKindX on ServiceKind {
           true,
         _ => false,
       };
+
+  /// Whether this kind's screens come from the Navidrome integration.
+  ///
+  /// Aurral instances reuse Navidrome's Subsonic screens - Aurral speaks
+  /// Subsonic itself - with its private request surface on top, so every
+  /// place that asks "is this a Navidrome instance?" must accept Aurral
+  /// too.
+  bool get isNavidromeFamily =>
+      this == ServiceKind.navidrome || this == ServiceKind.aurral;
 }
 
 /// The auth flow a service uses to authenticate a request.

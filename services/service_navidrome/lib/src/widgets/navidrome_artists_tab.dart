@@ -189,9 +189,15 @@ class _NavidromeArtistsTabState extends ConsumerState<NavidromeArtistsTab> {
   ) {
     final String cleanId =
         artist.id.startsWith('ar-') ? artist.id.substring(3) : artist.id;
+    final String? coverArt = artist.coverArt;
+    // A native Aurral cover path or an absolute image URL is used as-is; only
+    // a Subsonic artist falls back to the `ar-<id>` convention.
     final String artistArtId =
-        (artist.coverArt != null && artist.coverArt!.startsWith('ar-'))
-            ? artist.coverArt!
+        (coverArt != null &&
+            (coverArt.startsWith('ar-') ||
+                coverArt.startsWith('/') ||
+                coverArt.startsWith('http')))
+            ? coverArt
             : 'ar-$cleanId';
     final String? coverUrl =
         (artist.artistImageUrl != null && artist.artistImageUrl!.isNotEmpty)

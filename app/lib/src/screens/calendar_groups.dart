@@ -60,15 +60,22 @@ class CalendarGroup {
 /// twice, as it can from two months' calendars meeting at a boundary, counts
 /// once.
 List<CalendarGroup> groupCalendarEvents(Iterable<CalendarEvent> events) {
-  final Map<Object, List<CalendarEvent>> byKey = <Object, List<CalendarEvent>>{};
+  final Map<Object, List<CalendarEvent>> byKey =
+      <Object, List<CalendarEvent>>{};
   final Set<(String, int)> seenEpisodes = <(String, int)>{};
   for (final CalendarEvent e in events) {
     final DateTime local = e.date.toLocal();
     final DateTime day = DateTime(local.year, local.month, local.day);
     final Object key = switch (e) {
-      SonarrCalendarEvent() => ('episodes', e.instance.id, e.episode.seriesId, day),
+      SonarrCalendarEvent() => (
+          'episodes',
+          e.instance.id,
+          e.episode.seriesId,
+          day
+        ),
       RadarrCalendarEvent() => ('movie', e.instance.id, e.movie.id, day),
       LidarrCalendarEvent() => ('album', e.instance.id, e.album.id, day),
+      NavidromeCalendarEvent() => ('album', e.instance.id, e.release.id, day),
     };
     if (e is SonarrCalendarEvent &&
         !seenEpisodes.add((e.instance.id, e.episode.id))) {

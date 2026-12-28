@@ -31,9 +31,17 @@ sealed class InstanceAuth with _$InstanceAuth {
       InstanceAuthApiKey;
 
   /// Username + password login that returns a session token (Jellyfin, Emby).
+  ///
+  /// [apiKey] is an optional second secret for servers whose private API
+  /// authenticates separately from the username/password pair. Aurral is the
+  /// case in point: its Subsonic endpoint takes u/p, while its `/api` surface
+  /// is `ssoOnly` and needs an `X-Api-Key`. The key rides along on the same
+  /// auth so secure storage persists it for free; it stays empty for every
+  /// service that does not use it.
   const factory InstanceAuth.userPass({
     required String username,
     required String password,
+    @Default('') String apiKey,
   }) = InstanceAuthUserPass;
 
   /// Plex `X-Plex-Token`. Obtained from plex.tv login (out of scope for v0.1)

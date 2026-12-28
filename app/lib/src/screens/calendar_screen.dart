@@ -10,6 +10,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:service_lidarr/service_lidarr.dart';
+import 'package:service_navidrome/service_navidrome.dart';
 import 'package:service_radarr/service_radarr.dart';
 import 'package:service_sonarr/service_sonarr.dart';
 
@@ -182,6 +183,44 @@ class LidarrCalendarEvent extends CalendarEvent {
   }
 }
 
+/// An upcoming album from an Aurral (Navidrome-kind) instance's release
+/// feed. The feed answers its own date window and is shown as the server
+/// answers it; narrowing it to followed artists is a server-side control.
+class NavidromeCalendarEvent extends CalendarEvent {
+  NavidromeCalendarEvent(this.release, super.instance, {super.posterUrl});
+  final AurralRelease release;
+
+  @override
+  String get title => release.artistName.isNotEmpty
+      ? '${release.artistName} - ${release.title}'
+      : release.title;
+
+  @override
+  DateTime get date {
+    final DateTime? parsed = release.releaseDate;
+    if (parsed == null) return clock.now();
+    // Read the date back as a local calendar day, so a release lands on
+    // the day the feed meant whatever zone its string carried.
+    return DateTime(parsed.year, parsed.month, parsed.day);
+  }
+
+  @override
+  bool get hasFile => release.available;
+
+  @override
+  bool get monitored => release.requested;
+
+  @override
+  String get primaryTitle =>
+      release.artistName.isEmpty ? 'Unknown Artist' : release.artistName;
+
+  @override
+  String get subtitle {
+    final String type = release.albumType ?? 'Album';
+    return release.title.isEmpty ? type : '$type - ${release.title}';
+  }
+}
+
 /// A Radarr calendar entry with its artwork resolved.
 RadarrCalendarEvent radarrCalendarEvent(
   RadarrApi? api,
@@ -206,7 +245,8 @@ SonarrCalendarEvent sonarrCalendarEvent(
     SonarrCalendarEvent(
       e,
       instance,
-      posterUrl: sonarrPosterUrl(api, e.series?.images ?? const <SonarrImage>[]),
+      posterUrl:
+          sonarrPosterUrl(api, e.series?.images ?? const <SonarrImage>[]),
       backdropUrl:
           sonarrFanartUrl(api, e.series?.images ?? const <SonarrImage>[]),
     );
@@ -221,7 +261,18 @@ LidarrCalendarEvent lidarrCalendarEvent(Instance instance, AlbumResource a) =>
       backdropUrl: LidarrArtwork.artistFanartUrl(instance, a.artist?.images),
     );
 
-/// Aggregated calendar provider for all active Sonarr and Radarr instances.
+/// An Aurral release-feed entry as a calendar event. The cover the feed
+/// carries is an absolute URL (Cover Art Archive in practice); it loads
+/// or falls back like any other art, and the widget's own-versus-bare
+/// artwork rule keeps the instance key from leaving the server.
+NavidromeCalendarEvent navidromeCalendarEvent(
+  Instance instance,
+  AurralRelease release,
+) =>
+    NavidromeCalendarEvent(release, instance, posterUrl: release.coverUrl);
+
+/// Aggregated calendar provider for all active Sonarr, Radarr, Lidarr and
+/// Navidrome-kind (Aurral) instances.
 final globalCalendarProvider =
     FutureProvider.autoDispose.family<List<CalendarEvent>, (DateTime, bool)>((
   Ref ref,
@@ -297,6 +348,38 @@ final globalCalendarProvider =
       } else if (state is AsyncData<List<AlbumResource>>) {
         allEvents.addAll(state.value.map(build));
       }
+    } else if (instance.kind.isNavidromeFamily) {
+      // The release feed answers its own date window, not a month: keep
+      // only the releases that land in this provider's month, so a month
+      // key never carries another month's releases. The feed is what the
+      // web UI's releases page shows; no extra filtering here — narrowing
+      // it to followed artists is a server-side control, and the
+      // monitored-only toggle has no meaning for a release that is not
+      // in the library yet.
+      final AsyncValue<List<AurralRelease>> state =
+          ref.watch(aurralUpcomingReleasesProvider(instance));
+
+      NavidromeCalendarEvent build(AurralRelease r) =>
+          navidromeCalendarEvent(instance, r);
+
+      bool inMonth(NavidromeCalendarEvent e) {
+        final DateTime d = e.date;
+        return d.year == month.year && d.month == month.month;
+      }
+
+      if (state is AsyncLoading) {
+        futures.add(
+          ref
+              .read(aurralUpcomingReleasesProvider(instance).future)
+              .then((List<AurralRelease> releases) {
+            allEvents.addAll(releases.map(build).where(inMonth).toList());
+          }).catchError((Object e) {
+            // Ignore error
+          }),
+        );
+      } else if (state is AsyncData<List<AurralRelease>>) {
+        allEvents.addAll(state.value.map(build).where(inMonth).toList());
+      }
     }
   }
 
@@ -308,7 +391,7 @@ final globalCalendarProvider =
 });
 
 /// Displays a unified schedule and release calendar across all configured
-/// Radarr and Sonarr services.
+/// Radarr, Sonarr, Lidarr and Navidrome-kind (Aurral) services.
 class CalendarScreen extends ConsumerStatefulWidget {
   const CalendarScreen({super.key});
 
@@ -372,6 +455,9 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
         ref.invalidate(lidarrCalendarProvider((instance, _visibleMonth)));
         futures.add(
             ref.read(lidarrCalendarProvider((instance, _visibleMonth)).future));
+      } else if (instance.kind.isNavidromeFamily) {
+        ref.invalidate(aurralUpcomingReleasesProvider(instance));
+        futures.add(ref.read(aurralUpcomingReleasesProvider(instance).future));
       }
     }
     if (futures.isNotEmpty) {
@@ -558,7 +644,8 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
           (Instance i) =>
               i.kind == ServiceKind.radarr ||
               i.kind == ServiceKind.sonarr ||
-              i.kind == ServiceKind.lidarr,
+              i.kind == ServiceKind.lidarr ||
+              (i.kind.isNavidromeFamily && aurralApiKey(i).isNotEmpty),
         );
 
     if (!hasCalendarServices) {
@@ -586,7 +673,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
             icon: Icons.calendar_today_outlined,
             title: 'No calendar services',
             message:
-                'Add a Sonarr, Radarr, or Lidarr service to see your release schedule here.',
+                'Add a Sonarr, Radarr, Lidarr, or Navidrome service to see your release schedule here.',
           ),
         ),
       );
@@ -689,7 +776,8 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                 );
                 for (final CalendarGroup group
                     in groupCalendarEvents(entriesMap[date]!)) {
-                  rows.add(_EventTile(key: ValueKey<Object>(group.id), group: group));
+                  rows.add(_EventTile(
+                      key: ValueKey<Object>(group.id), group: group));
                 }
               }
 
@@ -739,7 +827,8 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                                   children: <Widget>[
                                     Text(
                                       DateFormat('yyyy').format(_visibleMonth),
-                                      style: theme.textTheme.labelSmall?.copyWith(
+                                      style:
+                                          theme.textTheme.labelSmall?.copyWith(
                                         color: theme.colorScheme.outline,
                                         fontWeight: FontWeight.bold,
                                         letterSpacing: 1.2,
@@ -764,8 +853,8 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                                         Icon(
                                           Icons.arrow_drop_down,
                                           size: 20,
-                                          color:
-                                              theme.colorScheme.onSurfaceVariant,
+                                          color: theme
+                                              .colorScheme.onSurfaceVariant,
                                         ),
                                       ],
                                     ),
@@ -1302,6 +1391,13 @@ class _EventTileState extends ConsumerState<_EventTile> {
       };
 
       posterWidget = _Poster(imageUrl: imageUrl, icon: Icons.album_outlined);
+    } else if (event is NavidromeCalendarEvent) {
+      final AurralRelease release = event.release;
+      releaseType = release.albumType ?? 'Album';
+      // An upcoming release is not in the library yet, so there is no
+      // in-app album to open; the row carries no handoff.
+      posterWidget =
+          _Poster(imageUrl: release.coverUrl, icon: Icons.album_outlined);
     }
 
     final DateTime now = clock.now();
@@ -1352,128 +1448,129 @@ class _EventTileState extends ConsumerState<_EventTile> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: <Widget>[
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: <Widget>[
-              ClipRRect(
-                borderRadius: BorderRadius.circular(8),
-                child: SizedBox(
-                  width: 52,
-                  height: 78,
-                  child: posterWidget,
-                ),
-              ),
-              const SizedBox(width: Insets.md),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: <Widget>[
-                    Text(
-                      event.title,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.bold,
-                        height: 1.2,
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: <Widget>[
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(8),
+                    child: SizedBox(
+                      width: 52,
+                      height: 78,
+                      child: posterWidget,
+                    ),
+                  ),
+                  const SizedBox(width: Insets.md),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: <Widget>[
+                        Text(
+                          event.title,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.bold,
+                            height: 1.2,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        Wrap(
+                          spacing: Insets.xs,
+                          runSpacing: Insets.xs,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 8, vertical: 2),
+                              decoration: BoxDecoration(
+                                color:
+                                    theme.colorScheme.surfaceContainerHighest,
+                                borderRadius: BorderRadius.circular(6),
+                              ),
+                              child: Text(
+                                releaseType,
+                                style: theme.textTheme.labelSmall?.copyWith(
+                                  color: theme.colorScheme.onSurfaceVariant,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                            ),
+                            Text(
+                              '•',
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: theme.colorScheme.outline,
+                              ),
+                            ),
+                            Text(
+                              instance.name,
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: theme.colorScheme.outline,
+                              ),
+                            ),
+                            if (group.more > 0)
+                              _MoreChip(
+                                count: group.more,
+                                open: _open,
+                                onTap: () => setState(() => _open = !_open),
+                              ),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                        Row(
+                          children: <Widget>[
+                            Icon(
+                              Icons.access_time,
+                              size: 14,
+                              color: theme.colorScheme.outline,
+                            ),
+                            const SizedBox(width: 4),
+                            Text(
+                              DateFormat.jm().format(group.date.toLocal()),
+                              style: theme.textTheme.labelMedium?.copyWith(
+                                color: theme.colorScheme.outline,
+                              ),
+                            ),
+                            const SizedBox(width: Insets.md),
+                            Icon(
+                              group.monitored
+                                  ? Icons.bookmark
+                                  : Icons.bookmark_border,
+                              size: 14,
+                              color: theme.colorScheme.outline,
+                            ),
+                            const SizedBox(width: 4),
+                            Text(
+                              group.monitored ? 'Monitored' : 'Unmonitored',
+                              style: theme.textTheme.labelMedium?.copyWith(
+                                color: theme.colorScheme.outline,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: Insets.sm),
+                  Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: bg,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(
+                        color: fg.withValues(alpha: 0.15),
                       ),
                     ),
-                    const SizedBox(height: 6),
-                    Wrap(
-                      spacing: Insets.xs,
-                      runSpacing: Insets.xs,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 8, vertical: 2),
-                          decoration: BoxDecoration(
-                            color: theme.colorScheme.surfaceContainerHighest,
-                            borderRadius: BorderRadius.circular(6),
-                          ),
-                          child: Text(
-                            releaseType,
-                            style: theme.textTheme.labelSmall?.copyWith(
-                              color: theme.colorScheme.onSurfaceVariant,
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                        ),
-                        Text(
-                          '•',
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: theme.colorScheme.outline,
-                          ),
-                        ),
-                        Text(
-                          instance.name,
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: theme.colorScheme.outline,
-                          ),
-                        ),
-                        if (group.more > 0)
-                          _MoreChip(
-                            count: group.more,
-                            open: _open,
-                            onTap: () => setState(() => _open = !_open),
-                          ),
-                      ],
+                    child: Text(
+                      label,
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: fg,
+                        fontWeight: FontWeight.bold,
+                      ),
                     ),
-                    const SizedBox(height: 8),
-                    Row(
-                      children: <Widget>[
-                        Icon(
-                          Icons.access_time,
-                          size: 14,
-                          color: theme.colorScheme.outline,
-                        ),
-                        const SizedBox(width: 4),
-                        Text(
-                          DateFormat.jm().format(group.date.toLocal()),
-                          style: theme.textTheme.labelMedium?.copyWith(
-                            color: theme.colorScheme.outline,
-                          ),
-                        ),
-                        const SizedBox(width: Insets.md),
-                        Icon(
-                          group.monitored
-                              ? Icons.bookmark
-                              : Icons.bookmark_border,
-                          size: 14,
-                          color: theme.colorScheme.outline,
-                        ),
-                        const SizedBox(width: 4),
-                        Text(
-                          group.monitored ? 'Monitored' : 'Unmonitored',
-                          style: theme.textTheme.labelMedium?.copyWith(
-                            color: theme.colorScheme.outline,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: Insets.sm),
-              Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                decoration: BoxDecoration(
-                  color: bg,
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(
-                    color: fg.withValues(alpha: 0.15),
                   ),
-                ),
-                child: Text(
-                  label,
-                  style: theme.textTheme.labelSmall?.copyWith(
-                    color: fg,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
+                ],
               ),
-            ],
-          ),
               if (_open)
                 for (final CalendarEvent other in group.events.skip(1))
                   _GroupedEpisode(
@@ -1556,8 +1653,9 @@ class _GroupedEpisode extends StatelessWidget {
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
     final ColorScheme cs = theme.colorScheme;
-    final SonarrEpisode? episode =
-        event is SonarrCalendarEvent ? (event as SonarrCalendarEvent).episode : null;
+    final SonarrEpisode? episode = event is SonarrCalendarEvent
+        ? (event as SonarrCalendarEvent).episode
+        : null;
     final String code = episode == null
         ? ''
         : 'S${episode.seasonNumber.toString().padLeft(2, '0')}'
@@ -1568,8 +1666,9 @@ class _GroupedEpisode extends StatelessWidget {
       CalendarStatus.upcoming => cs.primary,
       CalendarStatus.missing => cs.error,
     };
-    final bool sameTime = event.date.toLocal().hour == shownTime.toLocal().hour &&
-        event.date.toLocal().minute == shownTime.toLocal().minute;
+    final bool sameTime =
+        event.date.toLocal().hour == shownTime.toLocal().hour &&
+            event.date.toLocal().minute == shownTime.toLocal().minute;
     return Padding(
       padding: const EdgeInsets.only(top: Insets.sm),
       child: Row(

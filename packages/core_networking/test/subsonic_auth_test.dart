@@ -6,7 +6,8 @@ import 'package:crypto/crypto.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-/// Navidrome is the one kind whose credentials ride in the query string.
+/// Navidrome and Aurral are the kinds whose credentials ride in the query
+/// string.
 ///
 /// The shared health probe and the connection tester build their requests from
 /// [AuthInterceptor] alone, so if it does not sign a Subsonic request those
@@ -49,6 +50,21 @@ void main() {
     expect(options.queryParameters['f'], 'json');
   });
 
+  test('it signs an aurral request the same way', () {
+    // Aurral serves the same Subsonic surface and its health probe rides the
+    // same rest/ping.view path, so the family shares the signing arm. Left
+    // out, the probe goes anonymous and the connection test fails before the
+    // instance's API key ever gets a turn.
+    final RequestOptions options = sign(auth, kind: ServiceKind.aurral);
+
+    expect(options.queryParameters['u'], 'aariz');
+    expect(options.queryParameters['t'], isA<String>());
+    expect(options.queryParameters['s'], isA<String>());
+    expect(options.queryParameters['v'], subsonicApiVersion);
+    expect(options.queryParameters['c'], subsonicClientName);
+    expect(options.queryParameters['f'], 'json');
+  });
+
   test('the password never appears in the request', () {
     final RequestOptions options = sign(auth);
 
@@ -83,7 +99,7 @@ void main() {
     expect(options.queryParameters.containsKey('s'), isFalse);
   });
 
-  test('it signs nothing for a kind that is not navidrome', () {
+  test('it signs nothing for a kind outside the Navidrome family', () {
     // The other user/password services either use HTTP Basic or a session
     // their own module manages; none of them want these parameters.
     for (final ServiceKind kind in <ServiceKind>[

@@ -4,6 +4,7 @@ import 'package:core_models/core_models.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/intl.dart';
 import 'package:service_lidarr/service_lidarr.dart';
+import 'package:service_navidrome/service_navidrome.dart';
 import 'package:service_radarr/service_radarr.dart';
 import 'package:service_sonarr/service_sonarr.dart';
 
@@ -20,12 +21,17 @@ Instance _instance(String name, ServiceKind kind) => Instance(
 final Instance _sonarr = _instance('Home', ServiceKind.sonarr);
 final Instance _radarr = _instance('Home', ServiceKind.radarr);
 final Instance _lidarr = _instance('Home', ServiceKind.lidarr);
+final Instance _navidrome = _instance('Home', ServiceKind.navidrome);
 
 const SonarrSeries _show = SonarrSeries(id: 7, title: 'Stick', monitored: true);
 
 int _ids = 0;
 
-SonarrCalendarEvent _ep(DateTime airs, {int episode = 1, int season = 1, bool hasFile = false, Instance? on}) =>
+SonarrCalendarEvent _ep(DateTime airs,
+        {int episode = 1,
+        int season = 1,
+        bool hasFile = false,
+        Instance? on}) =>
     SonarrCalendarEvent(
       SonarrEpisode(
         id: ++_ids,
@@ -43,7 +49,8 @@ SonarrCalendarEvent _ep(DateTime airs, {int episode = 1, int season = 1, bool ha
       backdropUrl: 'http://Home.test/fanart.jpg',
     );
 
-RadarrCalendarEvent _movie(DateTime release, {int id = 550}) => RadarrCalendarEvent(
+RadarrCalendarEvent _movie(DateTime release, {int id = 550}) =>
+    RadarrCalendarEvent(
       RadarrMovie(
         id: id,
         title: 'Movie $id',
@@ -78,7 +85,11 @@ void main() {
   test('one row per series per day with +N more', () {
     final DateTime at = today.add(const Duration(hours: 20));
     final UpcomingSnapshot s = buildUpcomingSnapshot(
-      <CalendarEvent>[_ep(at, episode: 1), _ep(at, episode: 2), _ep(at, episode: 3)],
+      <CalendarEvent>[
+        _ep(at, episode: 1),
+        _ep(at, episode: 2),
+        _ep(at, episode: 3)
+      ],
       now: now,
       hasServices: true,
     );
@@ -115,10 +126,18 @@ void main() {
         'atrium://radarr/movie?id=550&instance=Home');
     expect(
       upcomingRowLink(LidarrCalendarEvent(
-        AlbumResource(id: 3, title: 'Album', releaseDate: today.toIso8601String()),
+        AlbumResource(
+            id: 3, title: 'Album', releaseDate: today.toIso8601String()),
         _lidarr,
       )),
       'atrium://lidarr?instance=Home',
+    );
+    expect(
+      upcomingRowLink(NavidromeCalendarEvent(
+        AurralRelease(id: 'rg-9', title: 'Album', releaseDate: today),
+        _navidrome,
+      )),
+      'atrium://navidrome?instance=Home',
     );
     final Instance spaced = _instance('My Box', ServiceKind.sonarr);
     expect(upcomingRowLink(_ep(today, on: spaced)),
@@ -141,17 +160,20 @@ void main() {
 
   test('states', () {
     expect(
-      buildUpcomingSnapshot(const <CalendarEvent>[], now: now, hasServices: false)
+      buildUpcomingSnapshot(const <CalendarEvent>[],
+              now: now, hasServices: false)
           .state,
       UpcomingSnapshotState.noServices,
     );
     expect(
-      buildUpcomingSnapshot(const <CalendarEvent>[], now: now, hasServices: true)
+      buildUpcomingSnapshot(const <CalendarEvent>[],
+              now: now, hasServices: true)
           .state,
       UpcomingSnapshotState.empty,
     );
     expect(
-      buildUpcomingSnapshot(<CalendarEvent>[_ep(today.add(const Duration(hours: 20)))],
+      buildUpcomingSnapshot(
+              <CalendarEvent>[_ep(today.add(const Duration(hours: 20)))],
               now: now, hasServices: true)
           .state,
       UpcomingSnapshotState.ok,
@@ -175,8 +197,30 @@ void main() {
     final UpcomingRow a = s.rows.single;
     final UpcomingRow b = back.rows.single;
     expect(
-      <Object?>[b.key, b.day, b.title, b.subtitle, b.more, b.airTime, b.downloaded, b.link, b.posterFile, b.tag],
-      <Object?>[a.key, a.day, a.title, a.subtitle, a.more, a.airTime, a.downloaded, a.link, a.posterFile, a.tag],
+      <Object?>[
+        b.key,
+        b.day,
+        b.title,
+        b.subtitle,
+        b.more,
+        b.airTime,
+        b.downloaded,
+        b.link,
+        b.posterFile,
+        b.tag
+      ],
+      <Object?>[
+        a.key,
+        a.day,
+        a.title,
+        a.subtitle,
+        a.more,
+        a.airTime,
+        a.downloaded,
+        a.link,
+        a.posterFile,
+        a.tag
+      ],
     );
     expect(b.posterUrl, isNull);
   });
@@ -262,6 +306,20 @@ void main() {
           );
       expect(tagOf(<CalendarEvent>[album('EP')]), 'EP');
       expect(tagOf(<CalendarEvent>[album(null)]), 'Album');
+    });
+
+    test('a navidrome release uses its type', () {
+      NavidromeCalendarEvent release(String? type) => NavidromeCalendarEvent(
+            AurralRelease(
+              id: 'rg-3',
+              title: 'Album',
+              albumType: type,
+              releaseDate: today.add(const Duration(days: 1)),
+            ),
+            _navidrome,
+          );
+      expect(tagOf(<CalendarEvent>[release('EP')]), 'EP');
+      expect(tagOf(<CalendarEvent>[release(null)]), 'Album');
     });
   });
 }
