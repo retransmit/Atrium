@@ -49,11 +49,20 @@ Future<UpcomingLoadResult> loadUpcoming(
           i.kind == ServiceKind.lidarr ||
           i.kind == ServiceKind.silo)
       .toList();
+  // An unconfigured Silo entry is not a source that can be attempted: its
+  // calendar answers an empty list without a fetch, so it can never fail.
+  // Counting it would let a profile carrying one never register a full
+  // outage (the refresher compares failures against the total). It still
+  // counts toward hasServices; it is simply not an attempted source.
+  final List<Instance> attemptable = instances
+      .where((Instance i) =>
+          i.kind != ServiceKind.silo || siloRequestsConfigured(i))
+      .toList();
   final List<DateTime> months = upcomingWindowMonths(now ?? DateTime.now());
 
   final List<CalendarEvent> events = <CalendarEvent>[];
   int failed = 0;
-  await Future.wait(instances.map((Instance instance) async {
+  await Future.wait(attemptable.map((Instance instance) async {
     try {
       final List<CalendarEvent> found = <CalendarEvent>[];
       for (final DateTime month in months) {
@@ -96,7 +105,7 @@ Future<UpcomingLoadResult> loadUpcoming(
     events: events,
     hasServices: instances.isNotEmpty,
     failedInstances: failed,
-    totalInstances: instances.length,
+    totalInstances: attemptable.length,
   );
 }
 
