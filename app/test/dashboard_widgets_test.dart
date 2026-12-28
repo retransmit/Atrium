@@ -32,14 +32,14 @@ import 'package:service_tautulli/service_tautulli.dart';
 /// leaf providers overridden to fixed data, mirroring
 /// new_services_render_test.dart's approach.
 Instance makeInstance(ServiceKind kind) => Instance(
-      id: 'test-${kind.name}',
-      name: 'Test ${kind.displayName}',
-      kind: kind,
-      localUrl: 'http://localhost',
-      externalUrl: '',
-      urlMode: UrlMode.auto,
-      auth: const InstanceAuth.apiKey(apiKey: 'k'),
-    );
+  id: 'test-${kind.name}',
+  name: 'Test ${kind.displayName}',
+  kind: kind,
+  localUrl: 'http://localhost',
+  externalUrl: '',
+  urlMode: UrlMode.auto,
+  auth: const InstanceAuth.apiKey(apiKey: 'k'),
+);
 
 Future<void> pumpBody(
   WidgetTester tester,
@@ -62,8 +62,9 @@ Future<void> pumpBody(
 }
 
 void main() {
-  testWidgets('DashboardWidgetCard renders header, trailing and child',
-      (WidgetTester tester) async {
+  testWidgets('DashboardWidgetCard renders header, trailing and child', (
+    WidgetTester tester,
+  ) async {
     await pumpBody(
       tester,
       const <Override>[],
@@ -83,74 +84,75 @@ void main() {
   });
 
   testWidgets(
-      'DashboardDownloadsWidget shows combined qBit + SAB + NZBGet items',
-      (WidgetTester tester) async {
-    final Instance qbit = makeInstance(ServiceKind.qbittorrent);
-    final Instance sab = makeInstance(ServiceKind.sabnzbd);
-    final Instance nzbget = makeInstance(ServiceKind.nzbget);
-    await pumpBody(
-      tester,
-      <Override>[
-        qbitRawTorrentsProvider(qbit).overrideWith(
-          (Ref ref) async => const <QbitTorrent>[
-            QbitTorrent(
-              hash: 'h1',
-              name: 'Ubuntu ISO',
-              state: 'downloading',
-              progress: 0.45,
-              dlspeed: 1048576,
-            ),
-          ],
-        ),
-        qbitTransferProvider(qbit).overrideWith(
-          (Ref ref) async => const QbitTransferInfo(dlSpeed: 1048576),
-        ),
-        sabQueueProvider(sab).overrideWith(
-          (Ref ref) async => const SabQueue(
-            status: 'Downloading',
-            speed: '2.0 M',
-            slots: <SabSlot>[
-              SabSlot(
-                nzoId: 'n1',
-                filename: 'Show.S01E01.mkv',
-                percentage: '80',
-                status: 'Downloading',
+    'DashboardDownloadsWidget shows combined qBit + SAB + NZBGet items',
+    (WidgetTester tester) async {
+      final Instance qbit = makeInstance(ServiceKind.qbittorrent);
+      final Instance sab = makeInstance(ServiceKind.sabnzbd);
+      final Instance nzbget = makeInstance(ServiceKind.nzbget);
+      await pumpBody(
+        tester,
+        <Override>[
+          qbitRawTorrentsProvider(qbit).overrideWith(
+            (Ref ref) async => const <QbitTorrent>[
+              QbitTorrent(
+                hash: 'h1',
+                name: 'Ubuntu ISO',
+                state: 'downloading',
+                progress: 0.45,
+                dlspeed: 1048576,
               ),
             ],
           ),
-        ),
-        nzbgetQueueProvider(nzbget).overrideWith(
-          (Ref ref) => Future<List<NzbgetGroup>>.value(<NzbgetGroup>[
-            const NzbgetGroup(
-              nzbId: 1,
-              name: 'Distro.Refresh.nzb',
-              status: 'DOWNLOADING',
-              fileSizeMb: 100,
-              downloadedSizeMb: 50,
-            ),
-          ]),
-        ),
-        nzbgetStatusProvider(nzbget).overrideWith(
-          (Ref ref) => Future<NzbgetStatus>.value(
-            const NzbgetStatus(downloadRate: 1024),
+          qbitTransferProvider(qbit).overrideWith(
+            (Ref ref) async => const QbitTransferInfo(dlSpeed: 1048576),
           ),
+          sabQueueProvider(sab).overrideWith(
+            (Ref ref) async => const SabQueue(
+              status: 'Downloading',
+              speed: '2.0 M',
+              slots: <SabSlot>[
+                SabSlot(
+                  nzoId: 'n1',
+                  filename: 'Show.S01E01.mkv',
+                  percentage: '80',
+                  status: 'Downloading',
+                ),
+              ],
+            ),
+          ),
+          nzbgetQueueProvider(nzbget).overrideWith(
+            (Ref ref) => Future<List<NzbgetGroup>>.value(<NzbgetGroup>[
+              const NzbgetGroup(
+                nzbId: 1,
+                name: 'Distro.Refresh.nzb',
+                status: 'DOWNLOADING',
+                fileSizeMb: 100,
+                downloadedSizeMb: 50,
+              ),
+            ]),
+          ),
+          nzbgetStatusProvider(nzbget).overrideWith(
+            (Ref ref) => Future<NzbgetStatus>.value(
+              const NzbgetStatus(downloadRate: 1024),
+            ),
+          ),
+        ],
+        DashboardDownloadsWidget(
+          qbitInstances: <Instance>[qbit],
+          sabInstances: <Instance>[sab],
+          nzbgetInstances: <Instance>[nzbget],
+          delugeInstances: <Instance>[],
+          transmissionInstances: <Instance>[],
+          rtorrentInstances: <Instance>[],
+          aria2Instances: <Instance>[],
         ),
-      ],
-      DashboardDownloadsWidget(
-        qbitInstances: <Instance>[qbit],
-        sabInstances: <Instance>[sab],
-        nzbgetInstances: <Instance>[nzbget],
-        delugeInstances: <Instance>[],
-        transmissionInstances: <Instance>[],
-        rtorrentInstances: <Instance>[],
-        aria2Instances: <Instance>[],
-      ),
-    );
-    expect(find.text('Ubuntu ISO'), findsOneWidget);
-    expect(find.text('Show.S01E01.mkv'), findsOneWidget);
-    expect(find.text('Distro.Refresh.nzb'), findsOneWidget);
-    expect(find.text('Active downloads'), findsOneWidget);
-  });
+      );
+      expect(find.text('Ubuntu ISO'), findsOneWidget);
+      expect(find.text('Show.S01E01.mkv'), findsOneWidget);
+      expect(find.text('Distro.Refresh.nzb'), findsOneWidget);
+      expect(find.text('Active downloads'), findsOneWidget);
+    },
+  );
 
   test('parseSabSpeed handles K/M/G suffixes and bare bytes', () {
     expect(parseSabSpeed('2.0 M'), 2 * 1024 * 1024);
@@ -160,8 +162,9 @@ void main() {
     expect(parseSabSpeed('junk'), 0);
   });
 
-  testWidgets('DashboardStreamsWidget shows Tautulli and Jellyfin sessions',
-      (WidgetTester tester) async {
+  testWidgets('DashboardStreamsWidget shows Tautulli and Jellyfin sessions', (
+    WidgetTester tester,
+  ) async {
     final Instance tau = makeInstance(ServiceKind.tautulli);
     final Instance jelly = makeInstance(ServiceKind.jellyfin);
     await pumpBody(
@@ -183,25 +186,27 @@ void main() {
             ],
           ),
         ),
-        jf.jellyfinSessionsProvider(jelly).overrideWith(
+        jf
+            .jellyfinSessionsProvider(jelly)
+            .overrideWith(
               (Ref ref) =>
                   Stream<List<jf.ActiveSession>>.value(<jf.ActiveSession>[
-                const jf.ActiveSession(
-                  id: 's1',
-                  user: 'Bob',
-                  device: 'Web',
-                  status: 'Playing',
-                  showTitle: 'Breaking Bad',
-                  episodeName: 'Pilot',
-                  progressPercent: 55,
-                  timePosition: '0:10:00',
-                  timeDuration: '0:45:00',
-                  positionTicks: 0,
-                  durationTicks: 0,
-                  volumeLevel: 100,
-                  isMuted: false,
-                ),
-              ]),
+                    const jf.ActiveSession(
+                      id: 's1',
+                      user: 'Bob',
+                      device: 'Web',
+                      status: 'Playing',
+                      showTitle: 'Breaking Bad',
+                      episodeName: 'Pilot',
+                      progressPercent: 55,
+                      timePosition: '0:10:00',
+                      timeDuration: '0:45:00',
+                      positionTicks: 0,
+                      durationTicks: 0,
+                      volumeLevel: 100,
+                      isMuted: false,
+                    ),
+                  ]),
             ),
       ],
       DashboardStreamsWidget(
@@ -221,8 +226,9 @@ void main() {
     expect(find.text('0:10:00 / 0:45:00'), findsOneWidget);
   });
 
-  testWidgets('DashboardUpcomingWidget lists events inside the 7-day window',
-      (WidgetTester tester) async {
+  testWidgets('DashboardUpcomingWidget lists events inside the 7-day window', (
+    WidgetTester tester,
+  ) async {
     final Instance sonarr = makeInstance(ServiceKind.sonarr);
     final DateTime tomorrow = DateTime.now().add(const Duration(days: 1));
     final List<CalendarEvent> events = <CalendarEvent>[
@@ -241,21 +247,20 @@ void main() {
         sonarr,
       ),
     ];
-    await pumpBody(
-      tester,
-      <Override>[
-        for (final DateTime m in upcomingWindowMonths(DateTime.now()))
-          globalCalendarProvider((m, false))
-              .overrideWith((Ref ref) async => events),
-      ],
-      const DashboardUpcomingWidget(),
-    );
+    await pumpBody(tester, <Override>[
+      for (final DateTime m in upcomingWindowMonths(DateTime.now()))
+        globalCalendarProvider((
+          m,
+          false,
+        )).overrideWith((Ref ref) async => events),
+    ], const DashboardUpcomingWidget());
     expect(find.text('Upcoming releases'), findsOneWidget);
     expect(find.textContaining('Test Show'), findsOneWidget);
   });
 
-  testWidgets('DashboardUpcomingWidget gives a season drop one banner',
-      (WidgetTester tester) async {
+  testWidgets('DashboardUpcomingWidget gives a season drop one banner', (
+    WidgetTester tester,
+  ) async {
     final Instance sonarr = makeInstance(ServiceKind.sonarr);
     final DateTime tomorrow = DateTime.now().add(const Duration(days: 1));
     const SonarrSeries drop = SonarrSeries(id: 7, title: 'Blade Runner 2099');
@@ -277,15 +282,13 @@ void main() {
       for (int n = 1; n <= 10; n++) episode(drop, n),
       episode(const SonarrSeries(id: 8, title: 'Stick'), 5),
     ];
-    await pumpBody(
-      tester,
-      <Override>[
-        for (final DateTime m in upcomingWindowMonths(DateTime.now()))
-          globalCalendarProvider((m, false))
-              .overrideWith((Ref ref) async => events),
-      ],
-      const DashboardUpcomingWidget(),
-    );
+    await pumpBody(tester, <Override>[
+      for (final DateTime m in upcomingWindowMonths(DateTime.now()))
+        globalCalendarProvider((
+          m,
+          false,
+        )).overrideWith((Ref ref) async => events),
+    ], const DashboardUpcomingWidget());
     expect(find.text('Blade Runner 2099'), findsOneWidget);
     expect(find.text('Stick'), findsOneWidget);
     expect(find.textContaining('+9 more'), findsOneWidget);
@@ -294,8 +297,9 @@ void main() {
     expect(find.text('2 releases'), findsOneWidget);
   });
 
-  testWidgets('DashboardRecentlyAddedWidget shows newest series and movies',
-      (WidgetTester tester) async {
+  testWidgets('DashboardRecentlyAddedWidget shows newest series and movies', (
+    WidgetTester tester,
+  ) async {
     final Instance sonarr = makeInstance(ServiceKind.sonarr);
     final Instance radarr = makeInstance(ServiceKind.radarr);
     await pumpBody(
@@ -338,18 +342,23 @@ void main() {
     expect(find.text('Movie · 2025'), findsOneWidget);
   });
 
-  testWidgets('DashboardRecentlyAddedWidget shows Silo library recents',
-      (WidgetTester tester) async {
+  testWidgets('DashboardRecentlyAddedWidget shows Silo library recents', (
+    WidgetTester tester,
+  ) async {
     final Instance silo = makeInstance(ServiceKind.silo);
     await pumpBody(
       tester,
       <Override>[
         // The client is not under test here: keeping it valueless leaves
         // posters at their fallback, the way the arr arms' tests do.
-        jf.jellyfinClientProvider(silo).overrideWith(
+        jf
+            .jellyfinClientProvider(silo)
+            .overrideWith(
               (Ref ref) async => throw StateError('client not under test'),
             ),
-        jf.jellyfinLatestDatedItemsProvider(silo).overrideWith(
+        jf
+            .jellyfinLatestDatedItemsProvider(silo)
+            .overrideWith(
               (Ref ref) async => <jf.JellyfinItem>[
                 jf.JellyfinItem(
                   id: 'j1',
@@ -358,11 +367,7 @@ void main() {
                   productionYear: 2021,
                   dateCreated: DateTime.utc(2026, 7, 12),
                 ),
-                jf.JellyfinItem(
-                  id: 'j2',
-                  name: 'Undated Item',
-                  type: 'Movie',
-                ),
+                jf.JellyfinItem(id: 'j2', name: 'Undated Item', type: 'Movie'),
               ],
             ),
       ],
@@ -380,65 +385,68 @@ void main() {
     expect(find.text('Undated Item'), findsNothing);
   });
 
-  testWidgets('DashboardRecentlyDownloadedWidget shows Silo acquired requests',
-      (WidgetTester tester) async {
-    final Instance silo = makeInstance(ServiceKind.silo);
-    await pumpBody(
-      tester,
-      <Override>[
-        siloRequestsConfiguredProvider(silo).overrideWith((Ref ref) => true),
-        siloRequestsProvider((silo, '')).overrideWith(
-          (Ref ref) async => SiloRequestPage(
-            items: <SiloRequestItem>[
-              SiloRequestItem(
-                id: 'r1',
-                title: 'Foundation',
-                year: 2021,
-                mediaType: 'series',
-                state: 'available',
-                status: 'completed',
-                outcome: 'active',
-                source: '',
-                provider: '',
-                isAnime: false,
-                seasons: <int>[1],
-                createdAt: DateTime.utc(2026, 7, 1),
-                updatedAt: DateTime.utc(2026, 7, 10),
-              ),
-              SiloRequestItem(
-                id: 'r2',
-                title: 'Still Downloading',
-                mediaType: 'movie',
-                state: 'processing',
-                status: 'downloading',
-                outcome: 'active',
-                source: '',
-                provider: '',
-                isAnime: false,
-                seasons: <int>[],
-                createdAt: DateTime.utc(2026, 7, 2),
-                updatedAt: DateTime.utc(2026, 7, 11),
-              ),
-            ],
+  testWidgets(
+    'DashboardRecentlyDownloadedWidget shows Silo acquired requests',
+    (WidgetTester tester) async {
+      final Instance silo = makeInstance(ServiceKind.silo);
+      await pumpBody(
+        tester,
+        <Override>[
+          siloRequestsConfiguredProvider(silo).overrideWith((Ref ref) => true),
+          siloRequestsProvider((silo, '')).overrideWith(
+            (Ref ref) async => SiloRequestPage(
+              items: <SiloRequestItem>[
+                SiloRequestItem(
+                  id: 'r1',
+                  title: 'Foundation',
+                  year: 2021,
+                  mediaType: 'series',
+                  state: 'available',
+                  status: 'completed',
+                  outcome: 'active',
+                  source: '',
+                  provider: '',
+                  isAnime: false,
+                  seasons: <int>[1],
+                  createdAt: DateTime.utc(2026, 7, 1),
+                  updatedAt: DateTime.utc(2026, 7, 10),
+                ),
+                SiloRequestItem(
+                  id: 'r2',
+                  title: 'Still Downloading',
+                  mediaType: 'movie',
+                  state: 'processing',
+                  status: 'downloading',
+                  outcome: 'active',
+                  source: '',
+                  provider: '',
+                  isAnime: false,
+                  seasons: <int>[],
+                  createdAt: DateTime.utc(2026, 7, 2),
+                  updatedAt: DateTime.utc(2026, 7, 11),
+                ),
+              ],
+            ),
           ),
+        ],
+        DashboardRecentlyDownloadedWidget(
+          sonarrInstances: const <Instance>[],
+          radarrInstances: const <Instance>[],
+          siloInstances: <Instance>[silo],
         ),
-      ],
-      DashboardRecentlyDownloadedWidget(
-        sonarrInstances: const <Instance>[],
-        radarrInstances: const <Instance>[],
-        siloInstances: <Instance>[silo],
-      ),
-      pumps: 3,
-    );
-    // The acquired request joins the row; the pipeline one stays with the
-    // stripe, which keeps pending/approved/processing.
-    expect(find.text('Foundation'), findsOneWidget);
-    expect(find.text('2021'), findsOneWidget);
-    expect(find.text('Still Downloading'), findsNothing);
-  });
+        pumps: 3,
+      );
+      // The acquired request joins the row; the pipeline one stays with the
+      // stripe, which keeps pending/approved/processing.
+      expect(find.text('Foundation'), findsOneWidget);
+      expect(find.text('2021'), findsOneWidget);
+      expect(find.text('Still Downloading'), findsNothing);
+    },
+  );
 
-  testWidgets('DashboardRequestsWidget shows pending count and newest title',
-      (WidgetTester tester) async {
+  testWidgets('DashboardRequestsWidget shows pending count and newest title', (
+    WidgetTester tester,
+  ) async {
     final Instance seerr = makeInstance(ServiceKind.seerr);
     await pumpBody(
       tester,
@@ -458,9 +466,11 @@ void main() {
             ),
           ],
         ),
-        seerrMediaDetailsProvider(
-          (instance: seerr, mediaType: 'movie', tmdbId: 603),
-        ).overrideWith(
+        seerrMediaDetailsProvider((
+          instance: seerr,
+          mediaType: 'movie',
+          tmdbId: 603,
+        )).overrideWith(
           (Ref ref) async =>
               const SeerrDiscoverResult(id: 603, title: 'The Matrix'),
         ),
@@ -475,8 +485,9 @@ void main() {
     expect(find.textContaining('Bob'), findsOneWidget);
   });
 
-  testWidgets('DashboardRequestsWidget merges Ombi with Seerr, newest first',
-      (WidgetTester tester) async {
+  testWidgets('DashboardRequestsWidget merges Ombi with Seerr, newest first', (
+    WidgetTester tester,
+  ) async {
     final Instance seerr = makeInstance(ServiceKind.seerr);
     final Instance ombi = makeInstance(ServiceKind.ombi);
     await pumpBody(
@@ -497,9 +508,11 @@ void main() {
             ),
           ],
         ),
-        seerrMediaDetailsProvider(
-          (instance: seerr, mediaType: 'movie', tmdbId: 603),
-        ).overrideWith(
+        seerrMediaDetailsProvider((
+          instance: seerr,
+          mediaType: 'movie',
+          tmdbId: 603,
+        )).overrideWith(
           (Ref ref) async =>
               const SeerrDiscoverResult(id: 603, title: 'The Matrix'),
         ),
@@ -536,8 +549,9 @@ void main() {
     );
   });
 
-  testWidgets('Ombi rows read like Ombi Recently Requested cards',
-      (WidgetTester tester) async {
+  testWidgets('Ombi rows read like Ombi Recently Requested cards', (
+    WidgetTester tester,
+  ) async {
     final Instance ombi = makeInstance(ServiceKind.ombi);
     await pumpBody(
       tester,
@@ -585,62 +599,131 @@ void main() {
   });
 
   testWidgets(
-      'DashboardServerInfoWidget shows CPU, memory, GPU and storage tiles',
-      (WidgetTester tester) async {
-    final Instance glances = makeInstance(ServiceKind.glances);
+    'DashboardServerInfoWidget shows CPU, memory, GPU and storage tiles',
+    (WidgetTester tester) async {
+      final Instance glances = makeInstance(ServiceKind.glances);
+      await pumpBody(
+        tester,
+        <Override>[
+          glancesStatsProvider(glances).overrideWith(
+            (Ref ref) async => const GlancesStats(
+              cpu: GlancesCpu(
+                physicalCores: 4,
+                logicalCores: 8,
+                totalUsage: 42,
+                packageTemp: 55,
+                cores: <GlancesCpuCore>[],
+              ),
+              memory: GlancesMemory(
+                percentage: 63,
+                used: 8000000000,
+                total: 16000000000,
+              ),
+              swap: GlancesSwap(percentage: 0, used: 0, total: 0),
+              network: <GlancesNetwork>[],
+              disks: <GlancesDisk>[
+                GlancesDisk(
+                  path: '/data',
+                  percentage: 71,
+                  used: 500000000000,
+                  total: 1000000000000,
+                ),
+              ],
+              uptime: GlancesUptime(
+                days: 1,
+                hours: 2,
+                minutes: 3,
+                seconds: 4,
+                totalSeconds: 93784,
+              ),
+              gpus: <GlancesGpu>[
+                GlancesGpu(name: 'RTX', proc: 30, mem: 40, temp: 60),
+              ],
+            ),
+          ),
+        ],
+        DashboardServerInfoWidget(instances: <Instance>[glances]),
+        pumps: 3,
+      );
+      expect(find.text('Glances'), findsOneWidget);
+      expect(find.text('up 1d'), findsOneWidget);
+      expect(find.text('CPU'), findsOneWidget);
+      expect(find.text('Memory'), findsOneWidget);
+      expect(find.text('GPU'), findsOneWidget);
+      expect(find.text('42 %', findRichText: true), findsOneWidget);
+      expect(find.text('Storage'), findsOneWidget);
+      // Storage shares a row with the GPU, so the drive goes by its short name.
+      expect(find.text('data'), findsOneWidget);
+    },
+  );
+
+  testWidgets('DashboardRequestsWidget keeps the Silo stripe to the pipeline', (
+    WidgetTester tester,
+  ) async {
+    const String siloFixtureKey =
+        'silo-'
+        'key';
+    final Instance silo = Instance(
+      id: 'silo-app',
+      name: 'Silo',
+      kind: ServiceKind.silo,
+      localUrl: 'http://localhost',
+      externalUrl: '',
+      urlMode: UrlMode.auto,
+      auth: InstanceAuth.apiKey(apiKey: siloFixtureKey),
+      siloProfileId: '',
+    );
+    SiloRequestItem item(String id, String title, String state) =>
+        SiloRequestItem(
+          id: id,
+          title: title,
+          mediaType: 'movie',
+          state: state,
+          status: 'pending',
+          outcome: 'active',
+          source: 'direct',
+          provider: 'tmdb',
+          isAnime: false,
+          seasons: <int>[],
+          createdAt: DateTime.utc(2026, 12, 20),
+        );
     await pumpBody(
       tester,
       <Override>[
-        glancesStatsProvider(glances).overrideWith(
-          (Ref ref) async => const GlancesStats(
-            cpu: GlancesCpu(
-              physicalCores: 4,
-              logicalCores: 8,
-              totalUsage: 42,
-              packageTemp: 55,
-              cores: <GlancesCpuCore>[],
-            ),
-            memory: GlancesMemory(
-                percentage: 63, used: 8000000000, total: 16000000000),
-            swap: GlancesSwap(percentage: 0, used: 0, total: 0),
-            network: <GlancesNetwork>[],
-            disks: <GlancesDisk>[
-              GlancesDisk(
-                path: '/data',
-                percentage: 71,
-                used: 500000000000,
-                total: 1000000000000,
-              ),
-            ],
-            uptime: GlancesUptime(
-              days: 1,
-              hours: 2,
-              minutes: 3,
-              seconds: 4,
-              totalSeconds: 93784,
-            ),
-            gpus: <GlancesGpu>[
-              GlancesGpu(name: 'RTX', proc: 30, mem: 40, temp: 60),
+        siloRequestsProvider((silo, '')).overrideWith(
+          (Ref ref) async => SiloRequestPage(
+            items: <SiloRequestItem>[
+              item('1', 'Pending one', 'pending'),
+              item('2', 'Approved one', 'approved'),
+              item('3', 'Processing one', 'processing'),
+              item('4', 'Available one', 'available'),
+              item('5', 'Partial one', 'partially_available'),
+              item('6', 'Declined one', 'declined'),
+              item('7', 'Failed one', 'failed'),
             ],
           ),
         ),
       ],
-      DashboardServerInfoWidget(instances: <Instance>[glances]),
+      DashboardRequestsWidget(instances: <Instance>[silo]),
       pumps: 3,
     );
-    expect(find.text('Glances'), findsOneWidget);
-    expect(find.text('up 1d'), findsOneWidget);
-    expect(find.text('CPU'), findsOneWidget);
-    expect(find.text('Memory'), findsOneWidget);
-    expect(find.text('GPU'), findsOneWidget);
-    expect(find.text('42 %', findRichText: true), findsOneWidget);
-    expect(find.text('Storage'), findsOneWidget);
-    // Storage shares a row with the GPU, so the drive goes by its short name.
-    expect(find.text('data'), findsOneWidget);
+
+    // The approval queue and the pipeline ride the stripe; availability
+    // and terminal states stay off it, and the pill counts only what the
+    // row can show.
+    expect(find.text('Pending one'), findsOneWidget);
+    expect(find.text('Approved one'), findsOneWidget);
+    expect(find.text('Processing one'), findsOneWidget);
+    expect(find.text('Available one'), findsNothing);
+    expect(find.text('Partial one'), findsNothing);
+    expect(find.text('Declined one'), findsNothing);
+    expect(find.text('Failed one'), findsNothing);
+    expect(find.text('3 requested'), findsOneWidget);
   });
 
-  testWidgets('DashboardBoard renders configured widgets and hides others',
-      (WidgetTester tester) async {
+  testWidgets('DashboardBoard renders configured widgets and hides others', (
+    WidgetTester tester,
+  ) async {
     final Instance qbit = makeInstance(ServiceKind.qbittorrent);
     final Instance tau = makeInstance(ServiceKind.tautulli);
     await pumpBody(
@@ -657,9 +740,9 @@ void main() {
             ),
           ],
         ),
-        qbitTransferProvider(qbit).overrideWith(
-          (Ref ref) async => const QbitTransferInfo(dlSpeed: 0),
-        ),
+        qbitTransferProvider(
+          qbit,
+        ).overrideWith((Ref ref) async => const QbitTransferInfo(dlSpeed: 0)),
         tautulliActivityProvider(tau).overrideWith(
           (Ref ref) async => const TautulliActivity(streamCount: 0),
         ),
@@ -678,8 +761,9 @@ void main() {
     expect(find.text('Glances'), findsNothing);
   });
 
-  testWidgets('DashboardBoard activity-gates downloads and streams',
-      (WidgetTester tester) async {
+  testWidgets('DashboardBoard activity-gates downloads and streams', (
+    WidgetTester tester,
+  ) async {
     final Instance qbit = makeInstance(ServiceKind.qbittorrent);
     final Instance tau = makeInstance(ServiceKind.tautulli);
     await pumpBody(
@@ -720,22 +804,19 @@ void main() {
     expect(find.textContaining('The Matrix'), findsOneWidget);
   });
 
-  testWidgets('DashboardBoard edit mode reorders and hides widgets',
-      (WidgetTester tester) async {
+  testWidgets('DashboardBoard edit mode reorders and hides widgets', (
+    WidgetTester tester,
+  ) async {
     tester.view.physicalSize = const Size(800, 1600);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
     final Instance qbit = makeInstance(ServiceKind.qbittorrent);
-    await pumpBody(
-      tester,
-      <Override>[
-        activeInstancesProvider.overrideWithValue(<Instance>[qbit]),
-        dashboardEditModeProvider.overrideWith((Ref ref) => true),
-      ],
-      const DashboardBoard(),
-    );
+    await pumpBody(tester, <Override>[
+      activeInstancesProvider.overrideWithValue(<Instance>[qbit]),
+      dashboardEditModeProvider.overrideWith((Ref ref) => true),
+    ], const DashboardBoard());
     // All widgets are arrangeable in edit mode, configured or not.
     // Counted from the enum so adding a widget does not break this.
     expect(
@@ -756,28 +837,25 @@ void main() {
 
   /// The tile for one widget, found by its label.
   Finder tileFor(String label) => find.ancestor(
-        of: find.text(label),
-        matching: find.byWidgetPredicate(
-          (Widget w) => w.runtimeType.toString() == '_EditTile',
-        ),
-      );
+    of: find.text(label),
+    matching: find.byWidgetPredicate(
+      (Widget w) => w.runtimeType.toString() == '_EditTile',
+    ),
+  );
 
-  testWidgets('an unavailable widget names the service it needs',
-      (WidgetTester tester) async {
+  testWidgets('an unavailable widget names the service it needs', (
+    WidgetTester tester,
+  ) async {
     // "Not configured" leaves someone to guess what is missing, which is why
     // a widget that could never fill read as broken rather than unavailable.
-    await pumpBody(
-      tester,
-      <Override>[
-        activeInstancesProvider.overrideWithValue(const <Instance>[]),
-        dashboardEditModeProvider.overrideWith((Ref ref) => true),
-      ],
-      const DashboardBoard(),
-    );
+    await pumpBody(tester, <Override>[
+      activeInstancesProvider.overrideWithValue(const <Instance>[]),
+      dashboardEditModeProvider.overrideWith((Ref ref) => true),
+    ], const DashboardBoard());
 
     expect(find.text('Needs Glances'), findsOneWidget);
-    // Either request service can fill it.
-    expect(find.text('Needs Seerr or Ombi'), findsOneWidget);
+    // Any request service can fill it; the label names all three.
+    expect(find.text('Needs Seerr, Ombi or Silo'), findsOneWidget);
     expect(find.text('Needs Speedtest Tracker'), findsOneWidget);
     // Upcoming wants the pair; the two recents rows take Silo too.
     expect(find.text('Needs Sonarr or Radarr'), findsOneWidget);
@@ -786,21 +864,18 @@ void main() {
     expect(find.text('Not configured'), findsNothing);
   });
 
-  testWidgets('a widget nothing can fill cannot be shown',
-      (WidgetTester tester) async {
+  testWidgets('a widget nothing can fill cannot be shown', (
+    WidgetTester tester,
+  ) async {
     tester.view.physicalSize = const Size(800, 1600);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
-    await pumpBody(
-      tester,
-      <Override>[
-        activeInstancesProvider.overrideWithValue(const <Instance>[]),
-        dashboardEditModeProvider.overrideWith((Ref ref) => true),
-      ],
-      const DashboardBoard(),
-    );
+    await pumpBody(tester, <Override>[
+      activeInstancesProvider.overrideWithValue(const <Instance>[]),
+      dashboardEditModeProvider.overrideWith((Ref ref) => true),
+    ], const DashboardBoard());
 
     // Hide it so it lands in the Hidden section, where the show button lives.
     await tester.tap(
@@ -821,22 +896,19 @@ void main() {
     expect(tester.widget<IconButton>(show).onPressed, isNull);
   });
 
-  testWidgets('a widget with its service configured can still be shown',
-      (WidgetTester tester) async {
+  testWidgets('a widget with its service configured can still be shown', (
+    WidgetTester tester,
+  ) async {
     tester.view.physicalSize = const Size(800, 1600);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
 
     final Instance glances = makeInstance(ServiceKind.glances);
-    await pumpBody(
-      tester,
-      <Override>[
-        activeInstancesProvider.overrideWithValue(<Instance>[glances]),
-        dashboardEditModeProvider.overrideWith((Ref ref) => true),
-      ],
-      const DashboardBoard(),
-    );
+    await pumpBody(tester, <Override>[
+      activeInstancesProvider.overrideWithValue(<Instance>[glances]),
+      dashboardEditModeProvider.overrideWith((Ref ref) => true),
+    ], const DashboardBoard());
 
     expect(find.text('Needs Glances'), findsNothing);
     await tester.tap(

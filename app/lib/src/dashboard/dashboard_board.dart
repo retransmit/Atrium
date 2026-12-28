@@ -56,8 +56,9 @@ import 'widgets/upcoming_widget.dart';
 
 /// Whether the board is in inline edit (reorder / hide) mode. Toggled from
 /// the dashboard app bar; ephemeral by design (resets on app restart).
-final StateProvider<bool> dashboardEditModeProvider =
-    StateProvider<bool>((Ref ref) => false);
+final StateProvider<bool> dashboardEditModeProvider = StateProvider<bool>(
+  (Ref ref) => false,
+);
 
 /// The dashboard widget board: at-a-glance cards in the user's saved order,
 /// with an inline edit mode for reordering and hiding.
@@ -67,8 +68,9 @@ class DashboardBoard extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final List<Instance> instances = ref.watch(activeInstancesProvider);
-    final List<DashboardWidgetConfig> layout =
-        ref.watch(dashboardLayoutProvider);
+    final List<DashboardWidgetConfig> layout = ref.watch(
+      dashboardLayoutProvider,
+    );
     final bool editing = ref.watch(dashboardEditModeProvider);
     final int wolCount =
         ref.watch(activeProfileProvider)?.wolDevices.length ?? 0;
@@ -109,7 +111,8 @@ class DashboardBoard extends ConsumerWidget {
         itemCount: visible.length,
         separatorBuilder: (_, __) => const SizedBox(height: Insets.md),
         itemBuilder: (BuildContext context, int index) => _KeepAliveWrapper(
-            child: _buildWidget(visible[index].kind, instances)),
+          child: _buildWidget(visible[index].kind, instances),
+        ),
       ),
     );
   }
@@ -158,10 +161,12 @@ class DashboardBoard extends ConsumerWidget {
     for (final Instance i in instances) {
       if (i.kind != kind) continue;
       if (!seenIds.add(i.id)) continue;
-      final String endpoint =
-          i.localUrl.isNotEmpty ? i.localUrl : i.externalUrl;
-      final InstanceAuth? accountKey =
-          kind == ServiceKind.bookorbit ? i.auth : null;
+      final String endpoint = i.localUrl.isNotEmpty
+          ? i.localUrl
+          : i.externalUrl;
+      final InstanceAuth? accountKey = kind == ServiceKind.bookorbit
+          ? i.auth
+          : null;
       if (endpoint.isNotEmpty && !seenEndpoints.add((endpoint, accountKey))) {
         continue;
       }
@@ -212,6 +217,7 @@ class DashboardBoard extends ConsumerWidget {
           instances: <Instance>[
             ..._byKind(instances, ServiceKind.seerr),
             ..._byKind(instances, ServiceKind.ombi),
+            ..._byKind(instances, ServiceKind.silo),
           ],
         );
       case DashboardWidgetKind.serverInfo:
@@ -394,10 +400,9 @@ class _EditBoard extends ConsumerWidget {
                   padding: const EdgeInsets.symmetric(vertical: Insets.md),
                   child: Text(
                     'Hidden',
-                    style: Theme.of(context)
-                        .textTheme
-                        .labelLarge
-                        ?.copyWith(fontWeight: FontWeight.w700),
+                    style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
                 ),
                 for (final DashboardWidgetConfig c in hidden)
@@ -414,22 +419,24 @@ class _EditBoard extends ConsumerWidget {
                         // reads as the button having failed. The tile says
                         // which service it wants instead.
                         trailing: IconButton(
-                          tooltip: DashboardBoard._configured(
-                            c.kind,
-                            instances,
-                            wolDeviceCount: wolCount,
-                          )
+                          tooltip:
+                              DashboardBoard._configured(
+                                c.kind,
+                                instances,
+                                wolDeviceCount: wolCount,
+                              )
                               ? 'Show widget'
                               : 'Needs something that can fill it',
                           icon: const Icon(Icons.add_circle_outline),
-                          onPressed: DashboardBoard._configured(
-                            c.kind,
-                            instances,
-                            wolDeviceCount: wolCount,
-                          )
+                          onPressed:
+                              DashboardBoard._configured(
+                                c.kind,
+                                instances,
+                                wolDeviceCount: wolCount,
+                              )
                               ? () => ref
-                                  .read(dashboardLayoutProvider.notifier)
-                                  .setEnabled(c.kind, true)
+                                    .read(dashboardLayoutProvider.notifier)
+                                    .setEnabled(c.kind, true)
                               : null,
                         ),
                       ),
@@ -542,14 +549,16 @@ class _EditTile extends StatelessWidget {
               children: <Widget>[
                 Text(
                   config.kind.label,
-                  style: theme.textTheme.titleSmall
-                      ?.copyWith(fontWeight: FontWeight.w600),
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
                 if (!configured)
                   Text(
                     _needsLabel(config.kind),
-                    style: theme.textTheme.labelSmall
-                        ?.copyWith(color: cs.onSurfaceVariant),
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: cs.onSurfaceVariant,
+                    ),
                   ),
               ],
             ),

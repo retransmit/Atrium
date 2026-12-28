@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:service_ombi/service_ombi.dart';
 import 'package:service_seerr/service_seerr.dart';
+import 'package:service_silo/service_silo.dart';
 
 import '../dashboard_widget_card.dart';
 import '../dashboard_widget_kind.dart';
@@ -38,8 +39,18 @@ class _OmbiEntry extends _Entry {
   DateTime get at => request.requestedAt ?? DateTime(1970);
 }
 
-/// Recent requests across every Seerr and Ombi instance, newest first, each
-/// with its poster and where it stands, not just the approval queue.
+class _SiloEntry extends _Entry {
+  const _SiloEntry(super.instance, this.request);
+
+  final SiloRequestItem request;
+
+  @override
+  DateTime get at => request.createdAt;
+}
+
+/// Recent requests across every Seerr, Ombi and Silo instance, newest
+/// first, each with its poster and where it stands, not just the approval
+/// queue.
 class DashboardRequestsWidget extends ConsumerWidget {
   const DashboardRequestsWidget({required this.instances, super.key});
 
@@ -59,8 +70,9 @@ class DashboardRequestsWidget extends ConsumerWidget {
         case ServiceKind.seerr:
           totalRequested +=
               ref.watch(seerrRequestCountsProvider(i)).value?.total ?? 0;
-          final AsyncValue<List<SeerrRequest>> list =
-              ref.watch(seerrRequestsProvider(i));
+          final AsyncValue<List<SeerrRequest>> list = ref.watch(
+            seerrRequestsProvider(i),
+          );
           anyLoading |= list.isLoading && !list.hasValue;
           anyError |= list.hasError;
           for (final SeerrRequest r in list.value ?? const <SeerrRequest>[]) {
@@ -68,12 +80,34 @@ class DashboardRequestsWidget extends ConsumerWidget {
           }
         case ServiceKind.ombi:
           totalRequested += ref.watch(ombiCountsProvider(i)).value?.total ?? 0;
-          final AsyncValue<List<OmbiRequest>> list =
-              ref.watch(ombiRecentRequestsProvider(i));
+          final AsyncValue<List<OmbiRequest>> list = ref.watch(
+            ombiRecentRequestsProvider(i),
+          );
           anyLoading |= list.isLoading && !list.hasValue;
           anyError |= list.hasError;
           for (final OmbiRequest r in list.value ?? const <OmbiRequest>[]) {
             entries.add(_OmbiEntry(i, r));
+          }
+        case ServiceKind.silo:
+          // The gate decides: an instance missing its native API address,
+          // profile or key has no request surface, and its rows would only
+          // ever error.
+          if (!ref.watch(siloRequestsConfiguredProvider(i))) break;
+          final AsyncValue<SiloRequestPage> page = ref.watch(
+            siloRequestsProvider((i, '')),
+          );
+          anyLoading |= page.isLoading && !page.hasValue;
+          anyError |= page.hasError;
+          // Only the pipeline and the approval queue join the stripe: the
+          // pill counts what the row can actually show, and available or
+          // terminal requests belong to the recents rows.
+          final List<SiloRequestItem> onBoard =
+              (page.value?.items ?? const <SiloRequestItem>[])
+                  .where(_siloOnBoard)
+                  .toList();
+          totalRequested += onBoard.length;
+          for (final SiloRequestItem r in onBoard) {
+            entries.add(_SiloEntry(i, r));
           }
         default:
           break;
@@ -103,6 +137,8 @@ class DashboardRequestsWidget extends ConsumerWidget {
               ref
                 ..invalidate(ombiCountsProvider(i))
                 ..invalidate(ombiRecentRequestsProvider(i));
+            } else if (i.kind == ServiceKind.silo) {
+              ref.invalidate(siloRequestsProvider((i, '')));
             } else {
               ref
                 ..invalidate(seerrRequestCountsProvider(i))
@@ -122,6 +158,7 @@ class DashboardRequestsWidget extends ConsumerWidget {
             switch (top[j]) {
               final _SeerrEntry e => _SeerrRequestRow(entry: e),
               final _OmbiEntry e => _OmbiRequestRow(entry: e),
+              final _SiloEntry e => _SiloRequestRow(entry: e),
             },
           ],
           if (entries.length > top.length)
@@ -140,11 +177,11 @@ class DashboardRequestsWidget extends ConsumerWidget {
       accent: cs.secondary,
       onTap: instances.length == 1
           ? () => context.go(
-                AtriumRoutes.servicePath(
-                  instances.first.kind.name,
-                  instances.first.id,
-                ),
-              )
+              AtriumRoutes.servicePath(
+                instances.first.kind.name,
+                instances.first.id,
+              ),
+            )
           : null,
       trailing: totalRequested > 0
           ? DashboardPill(
@@ -176,13 +213,16 @@ class _SeerrRequestRow extends ConsumerWidget {
     String title = r.type == 'movie' ? 'Movie request' : 'Series request';
     String? posterPath;
     if (tmdbId != null) {
-      final String mediaType =
-          (r.media?.mediaType ?? '').isNotEmpty ? r.media!.mediaType : r.type;
+      final String mediaType = (r.media?.mediaType ?? '').isNotEmpty
+          ? r.media!.mediaType
+          : r.type;
       final SeerrDiscoverResult? details = ref
           .watch(
-            seerrMediaDetailsProvider(
-              (instance: entry.instance, mediaType: mediaType, tmdbId: tmdbId),
-            ),
+            seerrMediaDetailsProvider((
+              instance: entry.instance,
+              mediaType: mediaType,
+              tmdbId: tmdbId,
+            )),
           )
           .value;
       if (details != null) {
@@ -197,8 +237,9 @@ class _SeerrRequestRow extends ConsumerWidget {
       instance: entry.instance,
       title: title,
       posterUrl: api?.imageUrl(posterPath, size: 'w185'),
-      fallbackIcon:
-          r.type == 'movie' ? Icons.movie_outlined : Icons.live_tv_outlined,
+      fallbackIcon: r.type == 'movie'
+          ? Icons.movie_outlined
+          : Icons.live_tv_outlined,
       statusLabel: label,
       statusColor: color,
       by: r.requestedBy?.displayName ?? '',
@@ -239,8 +280,7 @@ class _OmbiRequestRow extends StatelessWidget {
       OmbiRecentStatus.pending => cs.primary,
       OmbiRecentStatus.approved => cs.secondary,
       OmbiRecentStatus.partlyAvailable ||
-      OmbiRecentStatus.available =>
-        cs.tertiary,
+      OmbiRecentStatus.available => cs.tertiary,
       OmbiRecentStatus.denied => cs.onSurfaceVariant,
     };
     return _RequestRowShell(
@@ -259,8 +299,72 @@ class _OmbiRequestRow extends StatelessWidget {
   }
 }
 
-/// The row layout both services share: artwork thumb, title, a status chip
-/// and who asked. Tapping it opens the instance.
+/// A Silo request, worded the way Silo's own requests page words it: the
+/// state is the one state to show a user, and approval is what waits on
+/// someone. The row's poster resolves from the wire's own TMDB path
+/// through the public image CDN - no key needed - and a request the
+/// server carries no art for keeps its fallback icon.
+class _SiloRequestRow extends StatelessWidget {
+  const _SiloRequestRow({required this.entry});
+
+  final _SiloEntry entry;
+
+  @override
+  Widget build(BuildContext context) {
+    final ColorScheme cs = Theme.of(context).colorScheme;
+    final SiloRequestItem r = entry.request;
+    final String title = r.year == null ? r.title : '${r.title} (${r.year})';
+    return _RequestRowShell(
+      instance: entry.instance,
+      title: title.isEmpty ? 'Untitled' : title,
+      posterUrl: siloPosterUrl(r.posterPath, size: 'w185'),
+      fallbackIcon: r.mediaType == 'movie'
+          ? Icons.movie_outlined
+          : Icons.live_tv_outlined,
+      statusLabel: _siloStatusLabel(r),
+      statusColor: _siloStatusColor(cs, r.state),
+      by: '',
+    );
+  }
+}
+
+/// The board's Silo stripe keeps the pipeline and the approval queue: a
+/// request pending someone's approval, approved and waiting on its
+/// download slot, or processing. Available, partially available and
+/// terminal states belong to the recents rows, not the stripe.
+bool _siloOnBoard(SiloRequestItem r) {
+  return const <String>{'pending', 'approved', 'processing'}.contains(r.state);
+}
+
+/// Silo's own wording for the one state to show a user, approval first -
+/// the same signal the Seerr row leads with.
+String _siloStatusLabel(SiloRequestItem r) {
+  return switch (r.state) {
+    'pending' => 'Needs approval',
+    'approved' => 'Approved',
+    'processing' => 'Processing',
+    'partially_available' => 'Partial',
+    'available' => 'Available',
+    'declined' => 'Declined',
+    'cancelled' => 'Cancelled',
+    'failed' => 'Failed',
+    _ => r.state,
+  };
+}
+
+/// The Seerr row's colour vocabulary, applied to Silo's states.
+Color _siloStatusColor(ColorScheme cs, String state) {
+  return switch (state) {
+    'pending' => cs.primary,
+    'approved' || 'processing' => cs.secondary,
+    'partially_available' || 'available' => cs.tertiary,
+    'failed' => cs.error,
+    _ => cs.onSurfaceVariant,
+  };
+}
+
+/// The row layout every service shares: artwork thumb, title, a status
+/// chip and who asked. Tapping it opens the instance.
 class _RequestRowShell extends StatelessWidget {
   const _RequestRowShell({
     required this.instance,
@@ -293,9 +397,8 @@ class _RequestRowShell extends StatelessWidget {
 
     return InkWell(
       borderRadius: BorderRadius.circular(12),
-      onTap: () => context.go(
-        AtriumRoutes.servicePath(instance.kind.name, instance.id),
-      ),
+      onTap: () =>
+          context.go(AtriumRoutes.servicePath(instance.kind.name, instance.id)),
       child: Row(
         children: <Widget>[
           ClipRRect(
@@ -323,8 +426,9 @@ class _RequestRowShell extends StatelessWidget {
                   title,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.titleSmall
-                      ?.copyWith(fontWeight: FontWeight.w700),
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
                 const SizedBox(height: 3),
                 Row(
@@ -337,8 +441,9 @@ class _RequestRowShell extends StatelessWidget {
                           by,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.bodySmall
-                              ?.copyWith(color: cs.onSurfaceVariant),
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: cs.onSurfaceVariant,
+                          ),
                         ),
                       ),
                     ],
@@ -370,10 +475,10 @@ class _StatusChip extends StatelessWidget {
       ),
       child: Text(
         label,
-        style: Theme.of(context)
-            .textTheme
-            .labelSmall
-            ?.copyWith(fontWeight: FontWeight.w700, color: color),
+        style: Theme.of(context).textTheme.labelSmall?.copyWith(
+          fontWeight: FontWeight.w700,
+          color: color,
+        ),
       ),
     );
   }
