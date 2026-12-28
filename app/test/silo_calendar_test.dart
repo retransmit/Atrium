@@ -103,7 +103,7 @@ void main() {
     });
   });
 
-  group('the air moment decides aired-vs-upcoming', () {
+  group('the air instant decides aired-vs-upcoming', () {
     test('an episode is upcoming until its air instant, not its day', () {
       final SiloCalendarEvent e = SiloCalendarEvent(
         episode(airAt: DateTime.utc(2026, 12, 28, 2)),
@@ -121,7 +121,7 @@ void main() {
       );
     });
 
-    test('the day dots read the air moment, not the server day', () {
+    test('the day dots read the air instant, not the server day', () {
       // The grid's dot and the tile must agree: a UTC viewer at 01:00Z
       // with an episode airing 02:00Z on its server day reads Upcoming
       // on the tile, and the day's dot - reading the day, which had
@@ -137,13 +137,39 @@ void main() {
       expect(dots.downloaded, isFalse);
     });
 
-    test('without an air instant the server day decides', () {
+    test('without an air instant the episode stays upcoming until its day passes', () {
+      // The server carries no air_at: the instant is unknown, and the
+      // day's midnight must not stand in for one - calling the episode
+      // missing from the day's first minute would declare it unaired
+      // before it could have aired.
       final SiloCalendarEvent e = SiloCalendarEvent(episode(), makeSilo());
-      expect(e.airMoment, e.date);
+      expect(e.airInstant, isNull);
+      expect(e.date, DateTime(2026, 12, 28));
       expect(
         calendarStatusOf(e, DateTime(2026, 12, 28, 12)),
+        CalendarStatus.upcoming,
+      );
+      expect(
+        calendarStatusOf(e, DateTime(2026, 12, 28, 23, 59)),
+        CalendarStatus.upcoming,
+      );
+      // Once the server day itself has passed with no file, the day is
+      // all there is and the release is missing.
+      expect(
+        calendarStatusOf(e, DateTime(2026, 12, 29)),
         CalendarStatus.missing,
       );
+    });
+
+    test('the day dots keep an unstamped episode upcoming on its day', () {
+      // The grid's dot and the tile read the same status: an unknown
+      // airtime must not flip the day to Missing before the day is over.
+      final SiloCalendarEvent e = SiloCalendarEvent(episode(), makeSilo());
+      final ({bool downloaded, bool upcoming, bool missing}) dots =
+          calendarDayDots(<CalendarEvent>[e], DateTime(2026, 12, 28, 9));
+      expect(dots.upcoming, isTrue);
+      expect(dots.missing, isFalse);
+      expect(dots.downloaded, isFalse);
     });
   });
 

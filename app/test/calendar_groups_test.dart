@@ -195,6 +195,114 @@ void main() {
       expect(groups.map((CalendarGroup g) => g.first.primaryTitle).toList(),
           <String>['Blade Runner 2099', 'Silo Show']);
     });
+
+    test('a mixed group orders by its known instants, not the midnight fallback', () {
+      // An unstamped member used to drag the group's earliest moment to
+      // the day's midnight, sorting the row before an episode airing
+      // later that day even though the group's known airtime was later.
+      final Instance silo = Instance(
+        id: 'silo',
+        name: 'silo',
+        kind: ServiceKind.silo,
+        localUrl: 'http://silo.test',
+        externalUrl: '',
+        urlMode: UrlMode.auto,
+        auth: const InstanceAuth.apiKey(apiKey: 'k'),
+      );
+      SiloCalendarEvent siloEp({DateTime? airAt, required String contentId}) =>
+          SiloCalendarEvent(
+            SiloCalendarItem(
+              contentId: contentId,
+              type: 'episode',
+              title: 'Silo Show',
+              seriesId: 'silo-series',
+              seasonNumber: 1,
+              episodeNumber: 1,
+              localAirDate: '2026-11-25',
+              airAt: airAt,
+            ),
+            silo,
+          );
+      final List<CalendarGroup> groups = groupCalendarEvents(<CalendarEvent>[
+        // One group: a 22:00 episode and an unstamped one of the same
+        // series on the same day.
+        siloEp(airAt: DateTime(2026, 11, 25, 22), contentId: 'ep-a'),
+        siloEp(contentId: 'ep-b'),
+        _ep(_bladeRunner, 1, DateTime(2026, 11, 25, 18)),
+      ]);
+      expect(groups.map((CalendarGroup g) => g.first.primaryTitle).toList(),
+          <String>['Blade Runner 2099', 'Silo Show']);
+      // The mixed group hides its airtime: one member knows only its
+      // day, so the row shows no time rather than an invented one. The
+      // order, though, reads the known instant.
+      expect(groups.last.shownAirInstant, isNull);
+      expect(groups.last.airInstant, DateTime(2026, 11, 25, 22));
+    });
+
+    test('a group whose members know no instant sorts after the known ones', () {
+      // An unknown airtime claims no early slot: the day's rows with a
+      // known airtime keep their order ahead of it. The midnight
+      // fallback used to sort the unstamped row before every instant.
+      final Instance silo = Instance(
+        id: 'silo',
+        name: 'silo',
+        kind: ServiceKind.silo,
+        localUrl: 'http://silo.test',
+        externalUrl: '',
+        urlMode: UrlMode.auto,
+        auth: const InstanceAuth.apiKey(apiKey: 'k'),
+      );
+      final List<CalendarGroup> groups = groupCalendarEvents(<CalendarEvent>[
+        SiloCalendarEvent(
+          SiloCalendarItem(
+            contentId: 'ep-unknown',
+            type: 'episode',
+            title: 'Silo Show',
+            seriesId: 'silo-series',
+            seasonNumber: 1,
+            episodeNumber: 3,
+            localAirDate: '2026-11-25',
+          ),
+          silo,
+        ),
+        _ep(_bladeRunner, 1, DateTime(2026, 11, 25, 18)),
+      ]);
+      expect(groups.map((CalendarGroup g) => g.first.primaryTitle).toList(),
+          <String>['Blade Runner 2099', 'Silo Show']);
+    });
+
+    test('a wholly stamped group carries its earliest airtime', () {
+      // The row shows the members' earliest instant when every one
+      // carries it - the all-or-nothing rule the home widget already
+      // used, now on the group itself.
+      final Instance silo = Instance(
+        id: 'silo',
+        name: 'silo',
+        kind: ServiceKind.silo,
+        localUrl: 'http://silo.test',
+        externalUrl: '',
+        urlMode: UrlMode.auto,
+        auth: const InstanceAuth.apiKey(apiKey: 'k'),
+      );
+      SiloCalendarEvent siloEp(int hour) => SiloCalendarEvent(
+            SiloCalendarItem(
+              contentId: 'ep-$hour',
+              type: 'episode',
+              title: 'Silo Show',
+              seriesId: 'silo-series',
+              seasonNumber: 1,
+              episodeNumber: hour,
+              localAirDate: '2026-11-25',
+              airAt: DateTime(2026, 11, 25, hour),
+            ),
+            silo,
+          );
+      final List<CalendarGroup> groups = groupCalendarEvents(<CalendarEvent>[
+        siloEp(22),
+        siloEp(20),
+      ]);
+      expect(groups.single.shownAirInstant, DateTime(2026, 11, 25, 20));
+    });
   });
 
   group('status', () {

@@ -30,11 +30,14 @@ sealed class CalendarEvent {
   String get title;
   DateTime get date;
 
-  /// The instant the release airs, for the status check and the air-time
-  /// display. [date] is the server's day - the grouping key - and carries no
-  /// time of day; this is that day's moment when the event knows one, and
-  /// [date] itself otherwise.
-  DateTime get airMoment => date;
+  /// The instant the release airs when the event knows one, null when it
+  /// knows only its day. [date] is the server's day - the grouping key -
+  /// and carries no time of day; every other kind's [date] is already a
+  /// precise instant, and a Silo episode whose air_at the server omits is
+  /// the one kind that answers null here. Status, ordering, and the
+  /// airtime all read this: a null is "unknown", never the day's midnight
+  /// standing in for an instant.
+  DateTime? get airInstant => date;
   bool get hasFile;
   bool get monitored;
 
@@ -259,12 +262,14 @@ class SiloCalendarEvent extends CalendarEvent {
   }
 
   @override
-  DateTime get airMoment {
-    // The server's precise air instant when it carries one, so the status
-    // check and the airtime read the moment the episode lands rather than
-    // the day's midnight; the day alone otherwise.
+  DateTime? get airInstant {
+    // The server's precise air instant when it carries one; null when the
+    // day alone is known. The status check keeps such an episode upcoming
+    // until its day passes rather than calling it missing from the day's
+    // midnight, and the row hides its airtime rather than inventing
+    // 12:00 AM.
     final DateTime? at = item.airAt;
-    return at == null ? date : at.toLocal();
+    return at?.toLocal();
   }
 
   @override
@@ -1437,6 +1442,9 @@ class _EventTileState extends ConsumerState<_EventTile> {
     }
 
     final DateTime now = clock.now();
+    // The airtime the row shows: null when a member knows only its day -
+    // the row hides the airtime rather than inventing 12:00 AM.
+    final DateTime? shownAirInstant = group.shownAirInstant;
     final (String label, Color bg, Color fg, Color accentColor) =
         switch (group.status(now)) {
       CalendarStatus.downloaded => (
@@ -1553,19 +1561,21 @@ class _EventTileState extends ConsumerState<_EventTile> {
                     const SizedBox(height: 8),
                     Row(
                       children: <Widget>[
-                        Icon(
-                          Icons.access_time,
-                          size: 14,
-                          color: theme.colorScheme.outline,
-                        ),
-                        const SizedBox(width: 4),
-                        Text(
-                          DateFormat.jm().format(group.airMoment.toLocal()),
-                          style: theme.textTheme.labelMedium?.copyWith(
+                        if (shownAirInstant != null) ...<Widget>[
+                          Icon(
+                            Icons.access_time,
+                            size: 14,
                             color: theme.colorScheme.outline,
                           ),
-                        ),
-                        const SizedBox(width: Insets.md),
+                          const SizedBox(width: 4),
+                          Text(
+                            DateFormat.jm().format(shownAirInstant.toLocal()),
+                            style: theme.textTheme.labelMedium?.copyWith(
+                              color: theme.colorScheme.outline,
+                            ),
+                          ),
+                          const SizedBox(width: Insets.md),
+                        ],
                         Icon(
                           group.monitored
                               ? Icons.bookmark
@@ -1610,7 +1620,7 @@ class _EventTileState extends ConsumerState<_EventTile> {
                 for (final CalendarEvent other in group.events.skip(1))
                   _GroupedEpisode(
                     event: other,
-                    shownTime: group.airMoment,
+                    shownTime: group.shownAirInstant,
                     now: now,
                   ),
             ],
@@ -1681,7 +1691,11 @@ class _GroupedEpisode extends StatelessWidget {
   });
 
   final CalendarEvent event;
-  final DateTime shownTime;
+
+  /// The card's airtime, null when the group hides it (a member knows
+  /// only its day): the row then shows the episode's own instant when it
+  /// has one, since there is no card time to be redundant with.
+  final DateTime? shownTime;
   final DateTime now;
 
   @override
@@ -1700,9 +1714,16 @@ class _GroupedEpisode extends StatelessWidget {
       CalendarStatus.upcoming => cs.primary,
       CalendarStatus.missing => cs.error,
     };
-    final bool sameTime = event.airMoment.toLocal().hour ==
-            shownTime.toLocal().hour &&
-        event.airMoment.toLocal().minute == shownTime.toLocal().minute;
+    final DateTime? own = event.airInstant;
+    // The row shows its own airtime only when it knows one and it
+    // differs from the card's - an episode without an instant shows none
+    // rather than the day's midnight. The card's time is captured in a
+    // local: a field does not promote on a null check.
+    final DateTime? shown = shownTime;
+    final bool sameTime = own != null &&
+        shown != null &&
+        own.toLocal().hour == shown.toLocal().hour &&
+        own.toLocal().minute == shown.toLocal().minute;
     return Padding(
       padding: const EdgeInsets.only(top: Insets.sm),
       child: Row(
@@ -1730,10 +1751,10 @@ class _GroupedEpisode extends StatelessWidget {
               style: theme.textTheme.bodySmall,
             ),
           ),
-          if (!sameTime) ...<Widget>[
+          if (own != null && !sameTime) ...<Widget>[
             const SizedBox(width: Insets.sm),
             Text(
-              DateFormat.jm().format(event.airMoment.toLocal()),
+              DateFormat.jm().format(own.toLocal()),
               style: theme.textTheme.labelSmall?.copyWith(color: cs.outline),
             ),
           ],

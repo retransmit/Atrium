@@ -259,9 +259,9 @@ String _episodeRangeTag(List<(int, int)> codes) {
 }
 
 /// The air time a row shows: the episode's moment for a Sonarr episode,
-/// and for a Silo episode the group's earliest air instant - but only
-/// when every episode in the group carries one, since a member without
-/// an instant would drag the group's earliest moment down to the day's
+/// and for a Silo episode the group's airtime - which the group answers
+/// only when every episode in it carries an instant, since a member
+/// without one would drag the group's earliest moment down to the day's
 /// midnight and read as 12:00 AM. Movies, albums, and a day without an
 /// instant show none: the day alone is the honest answer.
 String? _rowAirTime(CalendarGroup g) {
@@ -269,11 +269,9 @@ String? _rowAirTime(CalendarGroup g) {
   if (first is SonarrCalendarEvent) {
     return DateFormat.jm().format(g.date.toLocal());
   }
-  if (first is SiloCalendarEvent &&
-      first.item.type == 'episode' &&
-      g.events.every((CalendarEvent e) =>
-          e is SiloCalendarEvent && e.item.airAt != null)) {
-    return DateFormat.jm().format(g.airMoment.toLocal());
+  if (first is SiloCalendarEvent && first.item.type == 'episode') {
+    final DateTime? shown = g.shownAirInstant;
+    return shown == null ? null : DateFormat.jm().format(shown.toLocal());
   }
   return null;
 }
