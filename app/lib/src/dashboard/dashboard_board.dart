@@ -18,6 +18,7 @@ import 'package:service_qbittorrent/service_qbittorrent.dart';
 import 'package:service_radarr/service_radarr.dart';
 import 'package:service_sabnzbd/service_sabnzbd.dart';
 import 'package:service_seerr/service_seerr.dart';
+import 'package:service_silo/service_silo.dart';
 import 'package:service_sonarr/service_sonarr.dart';
 import 'package:service_speedtest_tracker/service_speedtest_tracker.dart';
 import 'package:service_tautulli/service_tautulli.dart';
@@ -185,7 +186,11 @@ class DashboardBoard extends ConsumerWidget {
       case DashboardWidgetKind.streams:
         return DashboardStreamsWidget(
           tautulliInstances: _byKind(instances, ServiceKind.tautulli),
-          jellyfinInstances: _byKind(instances, ServiceKind.jellyfin),
+          // Silo's Jellyfin-compatible surface streams like Jellyfin's.
+          jellyfinInstances: <Instance>[
+            ..._byKind(instances, ServiceKind.jellyfin),
+            ..._byKind(instances, ServiceKind.silo),
+          ],
           embyInstances: _byKind(instances, ServiceKind.emby),
         );
       case DashboardWidgetKind.upcoming:
@@ -286,6 +291,9 @@ class DashboardBoard extends ConsumerWidget {
           ref.invalidate(tautulliActivityProvider(i));
         case ServiceKind.jellyfin:
           ref.invalidate(jf.jellyfinSessionsProvider(i));
+        case ServiceKind.silo:
+          ref.invalidate(jf.jellyfinSessionsProvider(i));
+          ref.invalidate(siloRequestsProvider((i, '')));
         case ServiceKind.emby:
           ref.invalidate(emby.embySessionsProvider(i));
         case ServiceKind.seerr:

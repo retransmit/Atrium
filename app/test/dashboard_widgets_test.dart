@@ -243,7 +243,8 @@ void main() {
       tester,
       <Override>[
         for (final DateTime m in upcomingWindowMonths(DateTime.now()))
-          globalCalendarProvider((m, false)).overrideWith((Ref ref) async => events),
+          globalCalendarProvider((m, false))
+              .overrideWith((Ref ref) async => events),
       ],
       const DashboardUpcomingWidget(),
     );
@@ -481,7 +482,8 @@ void main() {
     expect(find.text('Processing'), findsNothing);
   });
 
-  testWidgets('DashboardServerInfoWidget shows CPU, memory, GPU and storage tiles',
+  testWidgets(
+      'DashboardServerInfoWidget shows CPU, memory, GPU and storage tiles',
       (WidgetTester tester) async {
     final Instance glances = makeInstance(ServiceKind.glances);
     await pumpBody(
@@ -677,7 +679,7 @@ void main() {
     expect(find.text('Needs Speedtest Tracker'), findsOneWidget);
     // Upcoming, recently added and recently downloaded all want the same pair.
     expect(find.text('Needs Sonarr or Radarr'), findsNWidgets(3));
-    expect(find.text('Needs Tautulli, Jellyfin or Emby'), findsOneWidget);
+    expect(find.text('Needs Tautulli, Jellyfin, Emby or Silo'), findsOneWidget);
     expect(find.text('Not configured'), findsNothing);
   });
 
