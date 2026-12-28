@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show ProviderListenable;
 import 'package:service_lidarr/service_lidarr.dart';
 import 'package:service_radarr/service_radarr.dart';
+import 'package:service_silo/service_silo.dart';
 import 'package:service_sonarr/service_sonarr.dart';
 
 import '../dashboard/widgets/upcoming_widget.dart' show upcomingWindowMonths;
@@ -31,8 +32,8 @@ Future<T> _settle<T>(
   }
 }
 
-/// The next 7 days from the active profile's Sonarr, Radarr and Lidarr, with
-/// how many of them could not be reached.
+/// The next 7 days from the active profile's Sonarr, Radarr, Lidarr and Silo,
+/// with how many of them could not be reached.
 ///
 /// Unlike the dashboard's calendar, a server that fails is counted rather
 /// than skipped, so the widget can tell a quiet week from an outage.
@@ -45,13 +46,23 @@ Future<UpcomingLoadResult> loadUpcoming(
       .where((Instance i) =>
           i.kind == ServiceKind.sonarr ||
           i.kind == ServiceKind.radarr ||
-          i.kind == ServiceKind.lidarr)
+          i.kind == ServiceKind.lidarr ||
+          i.kind == ServiceKind.silo)
+      .toList();
+  // An unconfigured Silo entry is not a source that can be attempted: its
+  // calendar answers an empty list without a fetch, so it can never fail.
+  // Counting it would let a profile carrying one never register a full
+  // outage (the refresher compares failures against the total). It still
+  // counts toward hasServices; it is simply not an attempted source.
+  final List<Instance> attemptable = instances
+      .where((Instance i) =>
+          i.kind != ServiceKind.silo || siloRequestsConfigured(i))
       .toList();
   final List<DateTime> months = upcomingWindowMonths(now ?? DateTime.now());
 
   final List<CalendarEvent> events = <CalendarEvent>[];
   int failed = 0;
-  await Future.wait(instances.map((Instance instance) async {
+  await Future.wait(attemptable.map((Instance instance) async {
     try {
       final List<CalendarEvent> found = <CalendarEvent>[];
       for (final DateTime month in months) {
@@ -75,6 +86,11 @@ Future<UpcomingLoadResult> loadUpcoming(
                 container, lidarrCalendarProvider((instance, month)).future);
             found.addAll(albums
                 .map((AlbumResource a) => lidarrCalendarEvent(instance, a)));
+          case ServiceKind.silo:
+            final List<SiloCalendarItem> items = await _settle(container,
+                siloCalendarProvider((instance, month, false)).future);
+            found.addAll(items
+                .map((SiloCalendarItem it) => siloCalendarEvent(instance, it)));
           default:
             break;
         }
@@ -89,7 +105,7 @@ Future<UpcomingLoadResult> loadUpcoming(
     events: events,
     hasServices: instances.isNotEmpty,
     failedInstances: failed,
-    totalInstances: instances.length,
+    totalInstances: attemptable.length,
   );
 }
 

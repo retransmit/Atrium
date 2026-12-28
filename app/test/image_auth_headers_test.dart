@@ -80,6 +80,7 @@ void main() {
       DashboardRecentlyAddedWidget(
         sonarrInstances: <Instance>[sonarr],
         radarrInstances: const <Instance>[],
+        siloInstances: const <Instance>[],
       ),
       pumps: 5,
     );
@@ -92,7 +93,8 @@ void main() {
           'headers',
     );
 
-    final CachedNetworkImage poster = tester.widget<CachedNetworkImage>(posters);
+    final CachedNetworkImage poster =
+        tester.widget<CachedNetworkImage>(posters);
     expect(
       poster.imageUrl,
       contains('/api/v3/mediacover/'),
@@ -160,6 +162,7 @@ void main() {
       DashboardRecentlyAddedWidget(
         sonarrInstances: <Instance>[sonarr],
         radarrInstances: const <Instance>[],
+        siloInstances: const <Instance>[],
       ),
       pumps: 5,
     );
@@ -177,4 +180,3 @@ void main() {
     );
   });
 }
-

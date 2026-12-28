@@ -11,6 +11,7 @@ import 'package:service_plex/service_plex.dart';
 import 'package:service_qbittorrent/service_qbittorrent.dart';
 import 'package:service_rtorrent/service_rtorrent.dart';
 import 'package:service_seerr/service_seerr.dart';
+import 'package:service_silo/service_silo.dart';
 import 'package:service_technitium/service_technitium.dart';
 
 import 'connection_test_result.dart';
@@ -95,6 +96,14 @@ class ConnectionTester {
           final JellyfinClient client =
               await _ref.read(jellyfinClientProvider(forced).future);
           await client.login();
+        });
+      case ServiceKind.silo:
+        return _verify(() async {
+          // Silo's own API is what makes it Silo: the key signs in, and
+          // the address and profile derive from it - the instance's own
+          // address for the API, the first profile the key can see.
+          final SiloClient client = _ref.read(siloClientProvider(forced));
+          await client.verify();
         });
       case ServiceKind.emby:
         return _verify(() async {
@@ -220,7 +229,8 @@ class ConnectionTester {
       // A forward-auth login portal answers 200 with a web page. The API
       // always answers with a JSON object, so anything else did not reach it.
       final String contentType =
-          response.headers.value(Headers.contentTypeHeader)?.toLowerCase() ?? '';
+          response.headers.value(Headers.contentTypeHeader)?.toLowerCase() ??
+              '';
       if (contentType.contains('text/html') || response.data is! Map) {
         return connectionResultFromHealth(Health.warning);
       }

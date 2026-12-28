@@ -21,6 +21,7 @@ class WidgetSourceStore {
     ServiceKind.sonarr,
     ServiceKind.radarr,
     ServiceKind.lidarr,
+    ServiceKind.silo,
   };
 
   File get _file => File('${_dir.path}/source.json');

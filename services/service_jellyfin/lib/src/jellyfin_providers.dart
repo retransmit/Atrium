@@ -23,12 +23,18 @@ final jellyfinClientProvider = FutureProvider.family<JellyfinClient, Instance>((
   ref.watch(transportRevisionProvider);
   final ConnectionResolver resolver = ref.watch(connectionResolverProvider);
   final Uri baseUrl = await resolver.resolve(instance);
-  final (String username, String password) = switch (instance.auth) {
+  final (String username, String password, String? apiKey) =
+      switch (instance.auth) {
     InstanceAuthUserPass(:final String username, :final String password) => (
         username,
-        password
+        password,
+        null,
       ),
-    _ => ('', ''),
+    // A key-only instance (Silo): its Jellyfin-compatible surface reads the
+    // same API key the native API does, on the token header - there is no
+    // username/password login to make.
+    InstanceAuthApiKey(:final String apiKey) => ('', '', apiKey),
+    _ => ('', '', null),
   };
   final Box<String> overridesBox = Hive.box<String>(AtriumBoxes.imageOverrides);
   final Map<String, String> customHeaders = mergeHeaders(
@@ -40,6 +46,7 @@ final jellyfinClientProvider = FutureProvider.family<JellyfinClient, Instance>((
     username: username,
     password: password,
     deviceId: instance.id,
+    apiKey: apiKey,
     allowSelfSigned: instance.allowSelfSignedCerts,
     presentClientCertificate: instance.useClientCertificate,
     customHeaders: customHeaders,
@@ -130,6 +137,43 @@ final jellyfinLatestItemsProvider =
   final JellyfinClient client =
       await ref.watch(jellyfinClientProvider(instance).future);
   return client.getLatestItems();
+});
+
+/// The instance's latest library items with their added dates filled in.
+///
+/// The Latest endpoint answers in the server's own recency order, but the
+/// Jellyfin-compatible emulation omits DateCreated from list responses -
+/// real Jellyfin includes it, so those items skip the backfill untouched.
+/// An undated item gets one details call each, in parallel: the details
+/// endpoint is the one place the date is carried. An item whose details
+/// fail keeps its slot undated, and the dashboard's recently-added row
+/// skips undated items rather than guessing at a date.
+final jellyfinLatestDatedItemsProvider =
+    FutureProvider.family<List<JellyfinItem>, Instance>((
+  Ref ref,
+  Instance instance,
+) async {
+  final JellyfinClient client =
+      await ref.watch(jellyfinClientProvider(instance).future);
+  final List<JellyfinItem> items = await client.getLatestItems();
+  if (items.every((JellyfinItem item) => item.dateCreated != null)) {
+    return items;
+  }
+  return Future.wait(
+    items.map((JellyfinItem item) async {
+      if (item.dateCreated != null) {
+        return item;
+      }
+      try {
+        final JellyfinItem detail = await client.getItemDetails(item.id);
+        return detail.dateCreated != null
+            ? item.copyWith(dateCreated: detail.dateCreated)
+            : item;
+      } catch (_) {
+        return item;
+      }
+    }),
+  );
 });
 
 final jellyfinFavoritesProvider =

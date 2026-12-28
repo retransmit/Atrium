@@ -41,6 +41,9 @@ abstract final class ServiceVisuals {
         ServiceKind.gotify => Icons.notifications_active_outlined,
         ServiceKind.technitium => Icons.dns_rounded,
         ServiceKind.bookorbit => Icons.auto_stories_outlined,
+        // The bundled brand icon carries the real look; this is the
+        // no-asset fallback only.
+        ServiceKind.silo => Icons.video_library_outlined,
       };
 
   static Color accent(ServiceKind kind) => switch (kind) {
@@ -78,6 +81,8 @@ abstract final class ServiceVisuals {
         ServiceKind.technitium => const Color(0xFF0078D7),
         // BookOrbit's site primary (--sh-primary).
         ServiceKind.bookorbit => const Color(0xFF1D4ED8),
+        // Sampled from the bundled Silo brand icon (its blue accent).
+        ServiceKind.silo => const Color(0xFF0056FC),
       };
 
   /// Human label for a [ServiceRole] section header.

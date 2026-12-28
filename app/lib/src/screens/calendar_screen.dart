@@ -11,6 +11,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:service_lidarr/service_lidarr.dart';
 import 'package:service_radarr/service_radarr.dart';
+import 'package:service_silo/service_silo.dart';
 import 'package:service_sonarr/service_sonarr.dart';
 
 import '../arr_artwork.dart';
@@ -28,6 +29,15 @@ sealed class CalendarEvent {
 
   String get title;
   DateTime get date;
+
+  /// The instant the release airs when the event knows one, null when it
+  /// knows only its day. [date] is the server's day - the grouping key -
+  /// and carries no time of day; every other kind's [date] is already a
+  /// precise instant, and a Silo episode whose air_at the server omits is
+  /// the one kind that answers null here. Status, ordering, and the
+  /// airtime all read this: a null is "unknown", never the day's midnight
+  /// standing in for an instant.
+  DateTime? get airInstant => date;
   bool get hasFile;
   bool get monitored;
 
@@ -221,7 +231,94 @@ LidarrCalendarEvent lidarrCalendarEvent(Instance instance, AlbumResource a) =>
       backdropUrl: LidarrArtwork.artistFanartUrl(instance, a.artist?.images),
     );
 
-/// Aggregated calendar provider for all active Sonarr and Radarr instances.
+/// A Silo calendar entry: an episode about to air, or a movie about to be
+/// released, on the day the server scheduled it. The calendar is the
+/// server's own answer to "what lands next", so it carries no file state -
+/// [hasFile] is honestly false until the item lands - and the
+/// monitored-only toggle has nothing to narrow.
+class SiloCalendarEvent extends CalendarEvent {
+  SiloCalendarEvent(this.item, super.instance, {super.posterUrl});
+  final SiloCalendarItem item;
+
+  bool get _isEpisode => item.type == 'episode';
+
+  String get _season => (item.seasonNumber ?? 0).toString().padLeft(2, '0');
+
+  String get _episode => (item.episodeNumber ?? 0).toString().padLeft(2, '0');
+
+  @override
+  String get title =>
+      _isEpisode ? '${item.title} - S${_season}E$_episode' : item.title;
+
+  @override
+  DateTime get date {
+    // The server groups by its own local day; read that day back as a
+    // local calendar day so an episode lands on the day the server meant.
+    final String? day = item.localAirDate ?? item.airDate;
+    final DateTime? parsed =
+        day == null || day.isEmpty ? null : DateTime.tryParse(day);
+    if (parsed == null) return clock.now();
+    return DateTime(parsed.year, parsed.month, parsed.day);
+  }
+
+  @override
+  DateTime? get airInstant {
+    // The server's precise air instant when it carries one; null when the
+    // day alone is known. The status check keeps such an episode upcoming
+    // until its day passes rather than calling it missing from the day's
+    // midnight, and the row hides its airtime rather than inventing
+    // 12:00 AM.
+    final DateTime? at = item.airAt;
+    return at?.toLocal();
+  }
+
+  @override
+  bool get hasFile => false;
+
+  @override
+  bool get monitored => true;
+
+  @override
+  String get primaryTitle => item.title.isEmpty ? 'Unknown' : item.title;
+
+  /// The tile's short label: the season/episode code for an episode, the
+  /// badges capitalized for a movie, 'Movie' when the server carries none.
+  String get releaseCode {
+    if (_isEpisode) return 'S${_season}E$_episode';
+    return item.badges.isEmpty
+        ? 'Movie'
+        : item.badges
+            .map((String b) =>
+                b.isEmpty ? b : '${b[0].toUpperCase()}${b.substring(1)}')
+            .join(' \u00b7 ');
+  }
+
+  @override
+  String get subtitle {
+    if (!_isEpisode) return releaseCode;
+    final String ep = item.episodeTitle ?? '';
+    return ep.isEmpty
+        ? 'S${_season}E$_episode'
+        : 'S${_season}E$_episode - $ep';
+  }
+}
+
+/// A Silo calendar entry as a calendar event. The item's artwork route is
+/// pre-signed by the server - an expiry and a signature, not credentials -
+/// so resolving it against the instance's native address is all it takes
+/// to load it in a plain image widget.
+SiloCalendarEvent siloCalendarEvent(
+  Instance instance,
+  SiloCalendarItem item,
+) =>
+    SiloCalendarEvent(
+      item,
+      instance,
+      posterUrl: siloNativeArtworkUrl(instance, item.posterUrl),
+    );
+
+/// Aggregated calendar provider for all active Sonarr, Radarr, Lidarr and
+/// Silo instances.
 final globalCalendarProvider =
     FutureProvider.autoDispose.family<List<CalendarEvent>, (DateTime, bool)>((
   Ref ref,
@@ -295,6 +392,29 @@ final globalCalendarProvider =
           }),
         );
       } else if (state is AsyncData<List<AlbumResource>>) {
+        allEvents.addAll(state.value.map(build));
+      }
+    } else if (instance.kind == ServiceKind.silo) {
+      // Silo's calendar answers the month window itself: the provider asks
+      // for the month's first and last day and the server narrows to it.
+      final AsyncValue<List<SiloCalendarItem>> state =
+          ref.watch(siloCalendarProvider((instance, month, unmonitored)));
+
+      SiloCalendarEvent build(SiloCalendarItem item) =>
+          siloCalendarEvent(instance, item);
+
+      if (state is AsyncLoading) {
+        futures.add(
+          ref
+              .read(
+                  siloCalendarProvider((instance, month, unmonitored)).future)
+              .then((List<SiloCalendarItem> items) {
+            allEvents.addAll(items.map(build));
+          }).catchError((Object e) {
+            // Ignore error
+          }),
+        );
+      } else if (state is AsyncData<List<SiloCalendarItem>>) {
         allEvents.addAll(state.value.map(build));
       }
     }
@@ -372,6 +492,12 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
         ref.invalidate(lidarrCalendarProvider((instance, _visibleMonth)));
         futures.add(
             ref.read(lidarrCalendarProvider((instance, _visibleMonth)).future));
+      } else if (instance.kind == ServiceKind.silo) {
+        ref.invalidate(
+            siloCalendarProvider((instance, _visibleMonth, showUnmonitored)));
+        futures.add(ref.read(
+            siloCalendarProvider((instance, _visibleMonth, showUnmonitored))
+                .future));
       }
     }
     if (futures.isNotEmpty) {
@@ -558,7 +684,8 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
           (Instance i) =>
               i.kind == ServiceKind.radarr ||
               i.kind == ServiceKind.sonarr ||
-              i.kind == ServiceKind.lidarr,
+              i.kind == ServiceKind.lidarr ||
+              i.kind == ServiceKind.silo,
         );
 
     if (!hasCalendarServices) {
@@ -1006,17 +1133,13 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                         final List<CalendarEvent> dayEntries =
                             entriesMap[dayKey] ?? [];
 
-                        // Dots calculations
-                        final bool hasDownloaded =
-                            dayEntries.any((CalendarEvent e) => e.hasFile);
-                        final bool hasUpcoming = dayEntries.any(
-                          (CalendarEvent e) =>
-                              !e.hasFile && e.date.isAfter(now),
-                        );
-                        final bool hasMissing = dayEntries.any(
-                          (CalendarEvent e) =>
-                              !e.hasFile && e.date.isBefore(now),
-                        );
+                        // Dots calculations - the same status the tiles
+                        // read, so a day's dot and its rows can never
+                        // disagree about whether a release has aired.
+                        final dots = calendarDayDots(dayEntries, now);
+                        final bool hasDownloaded = dots.downloaded;
+                        final bool hasUpcoming = dots.upcoming;
+                        final bool hasMissing = dots.missing;
 
                         return InkWell(
                           onTap: () => _onDayTapped(day),
@@ -1302,9 +1425,26 @@ class _EventTileState extends ConsumerState<_EventTile> {
       };
 
       posterWidget = _Poster(imageUrl: imageUrl, icon: Icons.album_outlined);
+    } else if (event is SiloCalendarEvent) {
+      // The item's artwork route is pre-signed by the server, so it loads
+      // in a plain image widget; a request the server carries no art for
+      // keeps its kind's fallback icon. The row opens the Silo service -
+      // the calendar's items have no in-app detail page of their own.
+      final SiloCalendarItem item = event.item;
+      releaseType = event.releaseCode;
+      onTap = () => context.go(
+            AtriumRoutes.servicePath(instance.kind.name, instance.id),
+          );
+      posterWidget = _Poster(
+        imageUrl: event.posterUrl,
+        icon: item.type == 'movie' ? Icons.movie_outlined : Icons.tv_outlined,
+      );
     }
 
     final DateTime now = clock.now();
+    // The airtime the row shows: null when a member knows only its day -
+    // the row hides the airtime rather than inventing 12:00 AM.
+    final DateTime? shownAirInstant = group.shownAirInstant;
     final (String label, Color bg, Color fg, Color accentColor) =
         switch (group.status(now)) {
       CalendarStatus.downloaded => (
@@ -1421,19 +1561,21 @@ class _EventTileState extends ConsumerState<_EventTile> {
                     const SizedBox(height: 8),
                     Row(
                       children: <Widget>[
-                        Icon(
-                          Icons.access_time,
-                          size: 14,
-                          color: theme.colorScheme.outline,
-                        ),
-                        const SizedBox(width: 4),
-                        Text(
-                          DateFormat.jm().format(group.date.toLocal()),
-                          style: theme.textTheme.labelMedium?.copyWith(
+                        if (shownAirInstant != null) ...<Widget>[
+                          Icon(
+                            Icons.access_time,
+                            size: 14,
                             color: theme.colorScheme.outline,
                           ),
-                        ),
-                        const SizedBox(width: Insets.md),
+                          const SizedBox(width: 4),
+                          Text(
+                            DateFormat.jm().format(shownAirInstant.toLocal()),
+                            style: theme.textTheme.labelMedium?.copyWith(
+                              color: theme.colorScheme.outline,
+                            ),
+                          ),
+                          const SizedBox(width: Insets.md),
+                        ],
                         Icon(
                           group.monitored
                               ? Icons.bookmark
@@ -1478,7 +1620,7 @@ class _EventTileState extends ConsumerState<_EventTile> {
                 for (final CalendarEvent other in group.events.skip(1))
                   _GroupedEpisode(
                     event: other,
-                    shownTime: group.date,
+                    shownTime: group.shownAirInstant,
                     now: now,
                   ),
             ],
@@ -1549,7 +1691,11 @@ class _GroupedEpisode extends StatelessWidget {
   });
 
   final CalendarEvent event;
-  final DateTime shownTime;
+
+  /// The card's airtime, null when the group hides it (a member knows
+  /// only its day): the row then shows the episode's own instant when it
+  /// has one, since there is no card time to be redundant with.
+  final DateTime? shownTime;
   final DateTime now;
 
   @override
@@ -1568,8 +1714,16 @@ class _GroupedEpisode extends StatelessWidget {
       CalendarStatus.upcoming => cs.primary,
       CalendarStatus.missing => cs.error,
     };
-    final bool sameTime = event.date.toLocal().hour == shownTime.toLocal().hour &&
-        event.date.toLocal().minute == shownTime.toLocal().minute;
+    final DateTime? own = event.airInstant;
+    // The row shows its own airtime only when it knows one and it
+    // differs from the card's - an episode without an instant shows none
+    // rather than the day's midnight. The card's time is captured in a
+    // local: a field does not promote on a null check.
+    final DateTime? shown = shownTime;
+    final bool sameTime = own != null &&
+        shown != null &&
+        own.toLocal().hour == shown.toLocal().hour &&
+        own.toLocal().minute == shown.toLocal().minute;
     return Padding(
       padding: const EdgeInsets.only(top: Insets.sm),
       child: Row(
@@ -1597,10 +1751,10 @@ class _GroupedEpisode extends StatelessWidget {
               style: theme.textTheme.bodySmall,
             ),
           ),
-          if (!sameTime) ...<Widget>[
+          if (own != null && !sameTime) ...<Widget>[
             const SizedBox(width: Insets.sm),
             Text(
-              DateFormat.jm().format(event.date.toLocal()),
+              DateFormat.jm().format(own.toLocal()),
               style: theme.textTheme.labelSmall?.copyWith(color: cs.outline),
             ),
           ],

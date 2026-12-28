@@ -4,7 +4,9 @@ import 'package:core_ui/core_ui.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:service_jellyfin/service_jellyfin.dart' as jf;
 import 'package:service_radarr/service_radarr.dart';
+import 'package:service_silo/service_silo.dart';
 import 'package:service_sonarr/service_sonarr.dart';
 
 import '../../arr_artwork.dart';
@@ -37,17 +39,23 @@ class _RecentItem {
   final int? movieId;
 }
 
-/// The most recently added Sonarr series and Radarr movies across every
-/// instance, merged and shown as a horizontally scrollable poster row.
+/// The most recently added Sonarr series, Radarr movies and Silo library
+/// items across every instance, merged and shown as a horizontally
+/// scrollable poster row.
 class DashboardRecentlyAddedWidget extends ConsumerStatefulWidget {
   const DashboardRecentlyAddedWidget({
     required this.sonarrInstances,
     required this.radarrInstances,
+    required this.siloInstances,
     super.key,
   });
 
   final List<Instance> sonarrInstances;
   final List<Instance> radarrInstances;
+
+  /// Silo instances whose Jellyfin-compatible surface's newest library
+  /// items join the row.
+  final List<Instance> siloInstances;
 
   @override
   ConsumerState<DashboardRecentlyAddedWidget> createState() =>
@@ -118,6 +126,43 @@ class _DashboardRecentlyAddedWidgetState
       }
     }
 
+    // Silo's Jellyfin-compatible surface carries library recents the way
+    // Jellyfin's does. The Latest endpoint answers in the server's own
+    // recency order, and the dated provider backfills the timestamps the
+    // emulation omits from list responses; an item whose date never
+    // resolves stays out of the row rather than guessing at one.
+    for (final Instance i in widget.siloInstances) {
+      // No key, no surface: an unconfigured instance contributes nothing
+      // instead of erroring the row.
+      if (siloApiKey(i).isEmpty) continue;
+      final AsyncValue<List<jf.JellyfinItem>> latest =
+          ref.watch(jf.jellyfinLatestDatedItemsProvider(i));
+      anyLoading |= latest.isLoading && !latest.hasValue;
+      anyError |= latest.hasError;
+      final jf.JellyfinClient? client =
+          ref.watch(jf.jellyfinClientProvider(i)).value;
+      for (final jf.JellyfinItem item
+          in latest.value ?? const <jf.JellyfinItem>[]) {
+        final DateTime? added = item.dateCreated;
+        if (added == null) continue;
+        final bool isMovie = item.type == 'Movie';
+        final bool isEpisode = item.type == 'Episode';
+        if (!isMovie && item.type != 'Series' && !isEpisode) continue;
+        items.add(_RecentItem(
+          // An episode joins under its series: the row shows the show,
+          // the way a sonarr season group does.
+          title: isEpisode && (item.seriesName ?? '').isNotEmpty
+              ? item.seriesName!
+              : item.name,
+          added: added,
+          isMovie: isMovie,
+          instance: i,
+          year: item.productionYear,
+          posterUrl: client?.imageUrl(item),
+        ));
+      }
+    }
+
     if (anyLoading) {
       _needsReset = true;
     }
@@ -145,6 +190,9 @@ class _DashboardRecentlyAddedWidgetState
           }
           for (final Instance i in widget.radarrInstances) {
             ref.invalidate(radarrMoviesProvider(i));
+          }
+          for (final Instance i in widget.siloInstances) {
+            ref.invalidate(jf.jellyfinLatestDatedItemsProvider(i));
           }
         },
       );

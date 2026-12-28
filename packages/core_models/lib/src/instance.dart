@@ -67,6 +67,18 @@ abstract class Instance with _$Instance {
     /// over the profile's global headers (instance wins on key collision).
     /// Values live in the profile JSON like URLs do; they are not secrets.
     @Default(<String, String>{}) Map<String, String> customHeaders,
+
+    /// Silo's own native API address (e.g. `https://silo.example.com`),
+    /// which sits beside the Jellyfin-compatible surface rather than on it.
+    /// Empty (the normal case): the native API is read from the instance's
+    /// own address - Silo serves it beside its web UI. Set only when the
+    /// API lives at a different address than the one typed above.
+    @Default('') String siloApiUrl,
+
+    /// The profile ID sent as `X-Profile-Id` on native API calls - whose
+    /// requests to read. Empty (the normal case): the profile resolves
+    /// itself from the key, the first one the API answers with.
+    @Default('') String siloProfileId,
   }) = _Instance;
 
   factory Instance.fromJson(Map<String, dynamic> json) =>

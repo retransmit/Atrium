@@ -30,6 +30,7 @@ import 'package:service_lidarr/service_lidarr.dart';
 import 'package:service_unraid/service_unraid.dart';
 import 'package:service_gluetun/service_gluetun.dart';
 import 'package:service_navidrome/service_navidrome.dart';
+import 'package:service_silo/service_silo.dart';
 import 'package:service_ombi/service_ombi.dart';
 import 'package:service_myspeed/service_myspeed.dart';
 import 'package:service_adguard_home/service_adguard_home.dart';
@@ -40,6 +41,7 @@ import 'package:service_bookorbit/service_bookorbit.dart';
 import 'package:service_technitium/service_technitium.dart';
 
 import 'dashboard_screen.dart';
+import 'silo_search.dart';
 
 /// Routes an instance to its service-specific screen, dispatching on
 /// [ServiceKind]. The switch is exhaustive - every service has a UI module.
@@ -280,6 +282,8 @@ class _ServiceDetailScreenState extends ConsumerState<ServiceDetailScreen> {
             actions: <Widget>[
               if (instance.kind == ServiceKind.emby ||
                   instance.kind == ServiceKind.jellyfin ||
+                  // Silo's Jellyfin-compatible surface searches like Jellyfin's.
+                  instance.kind == ServiceKind.silo ||
                   instance.kind == ServiceKind.plex ||
                   instance.kind == ServiceKind.seerr ||
                   instance.kind == ServiceKind.navidrome)
@@ -302,6 +306,11 @@ class _ServiceDetailScreenState extends ConsumerState<ServiceDetailScreen> {
                           SeerrSearchDelegate(instance: instance),
                         ServiceKind.navidrome =>
                           NavidromeSearchDelegate(instance: instance),
+                        // Silo's search carries the request flow beside
+                        // the library results - the generic delegate has
+                        // no notion of a requestable section.
+                        ServiceKind.silo =>
+                          SiloSearchDelegate(instance: instance),
                         _ => JellyfinSearchDelegate(instance: instance),
                       },
                     );
@@ -390,7 +399,8 @@ class _ServiceDetailScreenState extends ConsumerState<ServiceDetailScreen> {
               if (instance.kind == ServiceKind.deluge)
                 DelugeFilterAppBarAction(instance: instance),
               if (instance.kind == ServiceKind.emby ||
-                  instance.kind == ServiceKind.jellyfin)
+                  instance.kind == ServiceKind.jellyfin ||
+                  instance.kind == ServiceKind.silo)
                 IconButton(
                   tooltip: 'Settings',
                   icon: const Icon(Icons.settings),
@@ -421,6 +431,15 @@ class _ServiceDetailScreenState extends ConsumerState<ServiceDetailScreen> {
       ServiceKind.seerr => SeerrHome(instance: instance),
       ServiceKind.tautulli => TautulliHome(instance: instance),
       ServiceKind.jellyfin => JellyfinHome(instance: instance),
+      // Silo reuses the Jellyfin home; its jellycompat surface is Jellyfin's.
+      // The Requests tab rides beside the libraries, fed by the native API -
+      // the in-service list keeps the whole queue, the way the board's
+      // stripe keeps only what needs attention.
+      ServiceKind.silo => JellyfinHome(
+          instance: instance,
+          trailingTab: SiloRequestsTab(instance: instance),
+          trailingTabLabel: 'Requests',
+        ),
       ServiceKind.emby => EmbyHome(instance: instance),
       ServiceKind.plex => PlexHome(instance: instance),
       ServiceKind.qbittorrent => QbittorrentHome(instance: instance),

@@ -113,6 +113,38 @@ void main() {
     );
   });
 
+  testWidgets('Silo is offered as its own app', (WidgetTester tester) async {
+    tester.view.physicalSize = const Size(1000, 8000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(buildApp());
+    await tester.pumpAndSettle();
+
+    // Its own card among the media servers, with the brand tagline.
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('service_section_mediaServer')),
+        matching: find.byKey(const ValueKey<String>('service_card_silo')),
+      ),
+      findsOneWidget,
+    );
+    expect(find.text('Requests & media server'), findsOneWidget);
+
+    // Search finds it by name, like every other service.
+    await tester.enterText(
+      find.byKey(const Key('service_search_bar')),
+      'silo',
+    );
+    await tester.pumpAndSettle();
+
+    expect(
+      find.byKey(const ValueKey<String>('service_card_silo')),
+      findsOneWidget,
+    );
+  });
+
   testWidgets('a search leaves out categories with no match',
       (WidgetTester tester) async {
     tester.view.physicalSize = const Size(1000, 1400);

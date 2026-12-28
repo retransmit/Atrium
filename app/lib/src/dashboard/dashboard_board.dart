@@ -18,6 +18,7 @@ import 'package:service_qbittorrent/service_qbittorrent.dart';
 import 'package:service_radarr/service_radarr.dart';
 import 'package:service_sabnzbd/service_sabnzbd.dart';
 import 'package:service_seerr/service_seerr.dart';
+import 'package:service_silo/service_silo.dart';
 import 'package:service_sonarr/service_sonarr.dart';
 import 'package:service_speedtest_tracker/service_speedtest_tracker.dart';
 import 'package:service_tautulli/service_tautulli.dart';
@@ -55,8 +56,9 @@ import 'widgets/upcoming_widget.dart';
 
 /// Whether the board is in inline edit (reorder / hide) mode. Toggled from
 /// the dashboard app bar; ephemeral by design (resets on app restart).
-final StateProvider<bool> dashboardEditModeProvider =
-    StateProvider<bool>((Ref ref) => false);
+final StateProvider<bool> dashboardEditModeProvider = StateProvider<bool>(
+  (Ref ref) => false,
+);
 
 /// The dashboard widget board: at-a-glance cards in the user's saved order,
 /// with an inline edit mode for reordering and hiding.
@@ -66,8 +68,9 @@ class DashboardBoard extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final List<Instance> instances = ref.watch(activeInstancesProvider);
-    final List<DashboardWidgetConfig> layout =
-        ref.watch(dashboardLayoutProvider);
+    final List<DashboardWidgetConfig> layout = ref.watch(
+      dashboardLayoutProvider,
+    );
     final bool editing = ref.watch(dashboardEditModeProvider);
     final int wolCount =
         ref.watch(activeProfileProvider)?.wolDevices.length ?? 0;
@@ -108,7 +111,8 @@ class DashboardBoard extends ConsumerWidget {
         itemCount: visible.length,
         separatorBuilder: (_, __) => const SizedBox(height: Insets.md),
         itemBuilder: (BuildContext context, int index) => _KeepAliveWrapper(
-            child: _buildWidget(visible[index].kind, instances)),
+          child: _buildWidget(visible[index].kind, instances),
+        ),
       ),
     );
   }
@@ -157,10 +161,12 @@ class DashboardBoard extends ConsumerWidget {
     for (final Instance i in instances) {
       if (i.kind != kind) continue;
       if (!seenIds.add(i.id)) continue;
-      final String endpoint =
-          i.localUrl.isNotEmpty ? i.localUrl : i.externalUrl;
-      final InstanceAuth? accountKey =
-          kind == ServiceKind.bookorbit ? i.auth : null;
+      final String endpoint = i.localUrl.isNotEmpty
+          ? i.localUrl
+          : i.externalUrl;
+      final InstanceAuth? accountKey = kind == ServiceKind.bookorbit
+          ? i.auth
+          : null;
       if (endpoint.isNotEmpty && !seenEndpoints.add((endpoint, accountKey))) {
         continue;
       }
@@ -185,7 +191,11 @@ class DashboardBoard extends ConsumerWidget {
       case DashboardWidgetKind.streams:
         return DashboardStreamsWidget(
           tautulliInstances: _byKind(instances, ServiceKind.tautulli),
-          jellyfinInstances: _byKind(instances, ServiceKind.jellyfin),
+          // Silo's Jellyfin-compatible surface streams like Jellyfin's.
+          jellyfinInstances: <Instance>[
+            ..._byKind(instances, ServiceKind.jellyfin),
+            ..._byKind(instances, ServiceKind.silo),
+          ],
           embyInstances: _byKind(instances, ServiceKind.emby),
         );
       case DashboardWidgetKind.upcoming:
@@ -194,17 +204,20 @@ class DashboardBoard extends ConsumerWidget {
         return DashboardRecentlyAddedWidget(
           sonarrInstances: _byKind(instances, ServiceKind.sonarr),
           radarrInstances: _byKind(instances, ServiceKind.radarr),
+          siloInstances: _byKind(instances, ServiceKind.silo),
         );
       case DashboardWidgetKind.recentlyDownloaded:
         return DashboardRecentlyDownloadedWidget(
           sonarrInstances: _byKind(instances, ServiceKind.sonarr),
           radarrInstances: _byKind(instances, ServiceKind.radarr),
+          siloInstances: _byKind(instances, ServiceKind.silo),
         );
       case DashboardWidgetKind.requests:
         return DashboardRequestsWidget(
           instances: <Instance>[
             ..._byKind(instances, ServiceKind.seerr),
             ..._byKind(instances, ServiceKind.ombi),
+            ..._byKind(instances, ServiceKind.silo),
           ],
         );
       case DashboardWidgetKind.serverInfo:
@@ -286,6 +299,10 @@ class DashboardBoard extends ConsumerWidget {
           ref.invalidate(tautulliActivityProvider(i));
         case ServiceKind.jellyfin:
           ref.invalidate(jf.jellyfinSessionsProvider(i));
+        case ServiceKind.silo:
+          ref.invalidate(jf.jellyfinSessionsProvider(i));
+          ref.invalidate(jf.jellyfinLatestDatedItemsProvider(i));
+          ref.invalidate(siloRequestsProvider((i, '')));
         case ServiceKind.emby:
           ref.invalidate(emby.embySessionsProvider(i));
         case ServiceKind.seerr:
@@ -383,10 +400,9 @@ class _EditBoard extends ConsumerWidget {
                   padding: const EdgeInsets.symmetric(vertical: Insets.md),
                   child: Text(
                     'Hidden',
-                    style: Theme.of(context)
-                        .textTheme
-                        .labelLarge
-                        ?.copyWith(fontWeight: FontWeight.w700),
+                    style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
                 ),
                 for (final DashboardWidgetConfig c in hidden)
@@ -403,22 +419,24 @@ class _EditBoard extends ConsumerWidget {
                         // reads as the button having failed. The tile says
                         // which service it wants instead.
                         trailing: IconButton(
-                          tooltip: DashboardBoard._configured(
-                            c.kind,
-                            instances,
-                            wolDeviceCount: wolCount,
-                          )
+                          tooltip:
+                              DashboardBoard._configured(
+                                c.kind,
+                                instances,
+                                wolDeviceCount: wolCount,
+                              )
                               ? 'Show widget'
                               : 'Needs something that can fill it',
                           icon: const Icon(Icons.add_circle_outline),
-                          onPressed: DashboardBoard._configured(
-                            c.kind,
-                            instances,
-                            wolDeviceCount: wolCount,
-                          )
+                          onPressed:
+                              DashboardBoard._configured(
+                                c.kind,
+                                instances,
+                                wolDeviceCount: wolCount,
+                              )
                               ? () => ref
-                                  .read(dashboardLayoutProvider.notifier)
-                                  .setEnabled(c.kind, true)
+                                    .read(dashboardLayoutProvider.notifier)
+                                    .setEnabled(c.kind, true)
                               : null,
                         ),
                       ),
@@ -531,14 +549,16 @@ class _EditTile extends StatelessWidget {
               children: <Widget>[
                 Text(
                   config.kind.label,
-                  style: theme.textTheme.titleSmall
-                      ?.copyWith(fontWeight: FontWeight.w600),
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
                 if (!configured)
                   Text(
                     _needsLabel(config.kind),
-                    style: theme.textTheme.labelSmall
-                        ?.copyWith(color: cs.onSurfaceVariant),
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: cs.onSurfaceVariant,
+                    ),
                   ),
               ],
             ),

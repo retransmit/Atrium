@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:service_radarr/service_radarr.dart';
+import 'package:service_silo/service_silo.dart';
 import 'package:service_sonarr/service_sonarr.dart';
 
 import '../../arr_artwork.dart';
@@ -100,11 +101,17 @@ class DashboardRecentlyDownloadedWidget extends ConsumerStatefulWidget {
   const DashboardRecentlyDownloadedWidget({
     required this.sonarrInstances,
     required this.radarrInstances,
+    required this.siloInstances,
     super.key,
   });
 
   final List<Instance> sonarrInstances;
   final List<Instance> radarrInstances;
+
+  /// Silo instances whose acquired requests join the feed: the requests
+  /// stripe keeps the pipeline and the approval queue, so the requests
+  /// that reached `available` are what belongs here.
+  final List<Instance> siloInstances;
 
   @override
   ConsumerState<DashboardRecentlyDownloadedWidget> createState() =>
@@ -240,6 +247,33 @@ class _DashboardRecentlyDownloadedWidgetState
       }
     }
 
+    // Silo's acquired requests join the feed: the stripe keeps the
+    // pipeline and the approval queue, so `available` is exactly what
+    // belongs here - the acquisition, dated by the state change that
+    // completed it.
+    for (final Instance i in widget.siloInstances) {
+      if (!ref.watch(siloRequestsConfiguredProvider(i))) continue;
+      final AsyncValue<SiloRequestPage> requests =
+          ref.watch(siloRequestsProvider((i, '')));
+      anyLoading |= requests.isLoading && !requests.hasValue;
+      anyError |= requests.hasError;
+      for (final SiloRequestItem r
+          in requests.value?.items ?? const <SiloRequestItem>[]) {
+        if (r.state != 'available') continue;
+        final DateTime? date = r.updatedAt;
+        if (date == null) continue;
+        final String key = '${i.localUrl}|${i.externalUrl}|silo|${r.id}';
+        if (!seenKeys.add(key)) continue;
+        items.add(_RecentDownloadItem(
+          title: r.title,
+          date: date,
+          isMovie: r.mediaType == 'movie',
+          instance: i,
+          subtitle: r.year?.toString(),
+        ));
+      }
+    }
+
     if (anyLoading) {
       _needsReset = true;
     }
@@ -268,6 +302,9 @@ class _DashboardRecentlyDownloadedWidgetState
           }
           for (final Instance i in widget.radarrInstances) {
             ref.invalidate(radarrHistoryProvider(i));
+          }
+          for (final Instance i in widget.siloInstances) {
+            ref.invalidate(siloRequestsProvider((i, '')));
           }
         },
       );

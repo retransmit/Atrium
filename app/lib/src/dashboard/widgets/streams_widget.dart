@@ -22,7 +22,8 @@ final activeStreamCountProvider = Provider.autoDispose<int>((Ref ref) {
       case ServiceKind.tautulli:
         count +=
             ref.watch(tautulliActivityProvider(i)).value?.sessions.length ?? 0;
-      case ServiceKind.jellyfin:
+      case ServiceKind.jellyfin || ServiceKind.silo:
+        // Silo's Jellyfin-compatible surface exposes the same sessions API.
         count += ref.watch(jf.jellyfinSessionsProvider(i)).value?.length ?? 0;
       case ServiceKind.emby:
         count += ref.watch(emby.embySessionsProvider(i)).value?.length ?? 0;
@@ -134,7 +135,9 @@ class DashboardStreamsWidget extends ConsumerWidget {
       anyError |= sessions.hasError;
       for (final jf.ActiveSession s
           in sessions.value ?? const <jf.ActiveSession>[]) {
-        final String t = s.episodeName == null ? s.showTitle : '${s.showTitle} - ${s.episodeName}';
+        final String t = s.episodeName == null
+            ? s.showTitle
+            : '${s.showTitle} - ${s.episodeName}';
         if (!tryAdd(s.user, t, s.device)) continue;
         jellyfinRows.add(_StreamRow(
           user: s.user,
@@ -157,7 +160,9 @@ class DashboardStreamsWidget extends ConsumerWidget {
       anyError |= sessions.hasError;
       for (final emby.ActiveSession s
           in sessions.value ?? const <emby.ActiveSession>[]) {
-        final String t = s.episodeName == null ? s.showTitle : '${s.showTitle} - ${s.episodeName}';
+        final String t = s.episodeName == null
+            ? s.showTitle
+            : '${s.showTitle} - ${s.episodeName}';
         if (!tryAdd(s.user, t, s.device)) continue;
         embyRows.add(_StreamRow(
           user: s.user,
@@ -173,8 +178,9 @@ class DashboardStreamsWidget extends ConsumerWidget {
         ));
       }
     }
-    
-    final int totalCount = embyRows.length + plexRows.length + jellyfinRows.length;
+
+    final int totalCount =
+        embyRows.length + plexRows.length + jellyfinRows.length;
 
     Widget buildGroup(String title, List<_StreamRow> groupRows) {
       if (groupRows.isEmpty) return const SizedBox.shrink();
@@ -221,11 +227,12 @@ class DashboardStreamsWidget extends ConsumerWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
           buildGroup('Emby Servers', embyRows),
-          if (embyRows.isNotEmpty && (plexRows.isNotEmpty || jellyfinRows.isNotEmpty))
-             const SizedBox(height: Insets.md),
+          if (embyRows.isNotEmpty &&
+              (plexRows.isNotEmpty || jellyfinRows.isNotEmpty))
+            const SizedBox(height: Insets.md),
           buildGroup('Plex Servers', plexRows),
           if (plexRows.isNotEmpty && jellyfinRows.isNotEmpty)
-             const SizedBox(height: Insets.md),
+            const SizedBox(height: Insets.md),
           buildGroup('JellyFin Servers', jellyfinRows),
         ],
       );
@@ -513,7 +520,9 @@ class _StreamBannerState extends State<_StreamBanner> {
         color: cs.surfaceContainerHigh,
         alignment: Alignment.center,
         child: Icon(
-          widget.row.isAudio ? Icons.music_note_rounded : Icons.play_circle_outline,
+          widget.row.isAudio
+              ? Icons.music_note_rounded
+              : Icons.play_circle_outline,
           size: 18,
           color: cs.onSurfaceVariant,
         ),

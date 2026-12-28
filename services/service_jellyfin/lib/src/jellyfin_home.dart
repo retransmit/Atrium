@@ -35,9 +35,22 @@ const Set<String> jellyfinContainerTypes = <String>{
 /// Jellyfin's per-instance UI: library chips + poster grid. Mirrors JellyfinHome,
 /// including tap-to-play and drill-into-folder.
 class JellyfinHome extends ConsumerStatefulWidget {
-  const JellyfinHome({required this.instance, super.key});
+  const JellyfinHome({
+    required this.instance,
+    this.trailingTab,
+    this.trailingTabLabel = '',
+    super.key,
+  });
 
   final Instance instance;
+
+  /// An app-injected final tab - Silo's requests list rides here. The
+  /// jellyfin package stays generic about it: null leaves the tab bar
+  /// exactly as it was, libraries and watched/unwatched included.
+  final Widget? trailingTab;
+
+  /// The label for [trailingTab]; unused when [trailingTab] is null.
+  final String trailingTabLabel;
 
   @override
   ConsumerState<JellyfinHome> createState() => _JellyfinHomeState();
@@ -65,7 +78,8 @@ class _JellyfinHomeState extends ConsumerState<JellyfinHome> {
 
         final String libsKey =
             libraries.map((JellyfinView l) => l.id).join(',');
-        final int targetLength = libraries.length + 3;
+        final int targetLength =
+            libraries.length + 3 + (widget.trailingTab != null ? 1 : 0);
         final int initialIndex = (index < targetLength) ? index : 0;
 
         return DefaultTabController(
@@ -85,6 +99,8 @@ class _JellyfinHomeState extends ConsumerState<JellyfinHome> {
                       Tab(text: lib.name),
                     const Tab(text: 'Watched'),
                     const Tab(text: 'Unwatched'),
+                    if (widget.trailingTab != null)
+                      Tab(text: widget.trailingTabLabel),
                   ],
                 ),
                 Expanded(
@@ -104,6 +120,7 @@ class _JellyfinHomeState extends ConsumerState<JellyfinHome> {
                         instance: widget.instance,
                         libraryId: 'unwatched',
                       ),
+                      if (widget.trailingTab != null) widget.trailingTab!,
                     ],
                   ),
                 ),
@@ -181,58 +198,57 @@ class JellyfinLibraryGrid extends ConsumerWidget {
         ref.watch(jellyfinClientProvider(instance)).value;
 
     return AsyncValueView<List<JellyfinItem>>(
-          value: items,
-        onRetry: () =>
-            ref.invalidate(jellyfinLibraryItemsProvider((instance, view))),
-          data: (List<JellyfinItem> list) {
-            
-          if (list.isEmpty) {
-            return EasyRefresh(
-        header: const ClassicHeader(
-          position: IndicatorPosition.locator,
-          dragText: 'Pull to refresh',
-          armedText: 'Release ready',
-          readyText: 'Refreshing...',
-          processingText: 'Refreshing...',
-          processedText: 'Succeeded',
-          failedText: 'Failed',
-          messageText: 'Last updated at %T',
-        ),
-        onRefresh: () async =>
+      value: items,
+      onRetry: () =>
           ref.invalidate(jellyfinLibraryItemsProvider((instance, view))),
-        child: const CustomScrollView(
-          physics: AlwaysScrollableScrollPhysics(),
-          slivers: <Widget>[
-            HeaderLocator.sliver(),
-            SliverToBoxAdapter(child: SizedBox(height: 100)),
-            SliverToBoxAdapter(
-              child: EmptyView(
-                icon: Icons.movie_outlined,
-                title: 'Empty library',
-                message: 'Nothing in this library yet.',
-              ),
-            ),
-          ],
-        ),
-      );
-          }
-          final JellyfinViewMode viewMode =
-              ref.watch(jellyfinViewModeProvider(instance));
-
+      data: (List<JellyfinItem> list) {
+        if (list.isEmpty) {
           return EasyRefresh(
-      header: const ClassicHeader(
-        position: IndicatorPosition.locator,
-        dragText: 'Pull to refresh',
-        armedText: 'Release ready',
-        readyText: 'Refreshing...',
-        processingText: 'Refreshing...',
-        processedText: 'Succeeded',
-        failedText: 'Failed',
-        messageText: 'Last updated at %T',
-      ),
-      onRefresh: () async =>
-          ref.invalidate(jellyfinLibraryItemsProvider((instance, view))),
-      child: _buildJellyfinGridOrList(
+            header: const ClassicHeader(
+              position: IndicatorPosition.locator,
+              dragText: 'Pull to refresh',
+              armedText: 'Release ready',
+              readyText: 'Refreshing...',
+              processingText: 'Refreshing...',
+              processedText: 'Succeeded',
+              failedText: 'Failed',
+              messageText: 'Last updated at %T',
+            ),
+            onRefresh: () async =>
+                ref.invalidate(jellyfinLibraryItemsProvider((instance, view))),
+            child: const CustomScrollView(
+              physics: AlwaysScrollableScrollPhysics(),
+              slivers: <Widget>[
+                HeaderLocator.sliver(),
+                SliverToBoxAdapter(child: SizedBox(height: 100)),
+                SliverToBoxAdapter(
+                  child: EmptyView(
+                    icon: Icons.movie_outlined,
+                    title: 'Empty library',
+                    message: 'Nothing in this library yet.',
+                  ),
+                ),
+              ],
+            ),
+          );
+        }
+        final JellyfinViewMode viewMode =
+            ref.watch(jellyfinViewModeProvider(instance));
+
+        return EasyRefresh(
+          header: const ClassicHeader(
+            position: IndicatorPosition.locator,
+            dragText: 'Pull to refresh',
+            armedText: 'Release ready',
+            readyText: 'Refreshing...',
+            processingText: 'Refreshing...',
+            processedText: 'Succeeded',
+            failedText: 'Failed',
+            messageText: 'Last updated at %T',
+          ),
+          onRefresh: () async =>
+              ref.invalidate(jellyfinLibraryItemsProvider((instance, view))),
+          child: _buildJellyfinGridOrList(
             context,
             list,
             viewMode,
@@ -368,10 +384,9 @@ class JellyfinLibraryGrid extends ConsumerWidget {
               );
             },
           ),
-    );
-        
-          },
         );
+      },
+    );
   }
 }
 
@@ -393,60 +408,59 @@ class JellyfinItemsGrid extends ConsumerWidget {
         ref.watch(jellyfinClientProvider(instance)).value;
 
     return AsyncValueView<List<JellyfinItem>>(
-          value: items,
-        onRetry: () =>
-            ref.invalidate(jellyfinItemsProvider((instance, libraryId))),
-          data: (List<JellyfinItem> list) {
-            
-          if (list.isEmpty) {
-            return EasyRefresh(
-        header: const ClassicHeader(
-          position: IndicatorPosition.locator,
-          dragText: 'Pull to refresh',
-          armedText: 'Release ready',
-          readyText: 'Refreshing...',
-          processingText: 'Refreshing...',
-          processedText: 'Succeeded',
-          failedText: 'Failed',
-          messageText: 'Last updated at %T',
-        ),
-        onRefresh: () async =>
+      value: items,
+      onRetry: () =>
           ref.invalidate(jellyfinItemsProvider((instance, libraryId))),
-        child: const CustomScrollView(
-          physics: AlwaysScrollableScrollPhysics(),
-          slivers: <Widget>[
-            HeaderLocator.sliver(),
-            SliverToBoxAdapter(child: SizedBox(height: 100)),
-            SliverToBoxAdapter(
-              child: EmptyView(
-                icon: Icons.movie_outlined,
-                title: 'Empty library',
-                message: 'Nothing in this library yet.',
-              ),
-            ),
-          ],
-        ),
-      );
-          }
-          final JellyfinViewMode viewMode =
-              ref.watch(jellyfinViewModeProvider(instance));
-
-          // (Replaced with _buildJellyfinGridOrList)
-
+      data: (List<JellyfinItem> list) {
+        if (list.isEmpty) {
           return EasyRefresh(
-      header: const ClassicHeader(
-        position: IndicatorPosition.locator,
-        dragText: 'Pull to refresh',
-        armedText: 'Release ready',
-        readyText: 'Refreshing...',
-        processingText: 'Refreshing...',
-        processedText: 'Succeeded',
-        failedText: 'Failed',
-        messageText: 'Last updated at %T',
-      ),
-      onRefresh: () async =>
-          ref.invalidate(jellyfinItemsProvider((instance, libraryId))),
-      child: _buildJellyfinGridOrList(
+            header: const ClassicHeader(
+              position: IndicatorPosition.locator,
+              dragText: 'Pull to refresh',
+              armedText: 'Release ready',
+              readyText: 'Refreshing...',
+              processingText: 'Refreshing...',
+              processedText: 'Succeeded',
+              failedText: 'Failed',
+              messageText: 'Last updated at %T',
+            ),
+            onRefresh: () async =>
+                ref.invalidate(jellyfinItemsProvider((instance, libraryId))),
+            child: const CustomScrollView(
+              physics: AlwaysScrollableScrollPhysics(),
+              slivers: <Widget>[
+                HeaderLocator.sliver(),
+                SliverToBoxAdapter(child: SizedBox(height: 100)),
+                SliverToBoxAdapter(
+                  child: EmptyView(
+                    icon: Icons.movie_outlined,
+                    title: 'Empty library',
+                    message: 'Nothing in this library yet.',
+                  ),
+                ),
+              ],
+            ),
+          );
+        }
+        final JellyfinViewMode viewMode =
+            ref.watch(jellyfinViewModeProvider(instance));
+
+        // (Replaced with _buildJellyfinGridOrList)
+
+        return EasyRefresh(
+          header: const ClassicHeader(
+            position: IndicatorPosition.locator,
+            dragText: 'Pull to refresh',
+            armedText: 'Release ready',
+            readyText: 'Refreshing...',
+            processingText: 'Refreshing...',
+            processedText: 'Succeeded',
+            failedText: 'Failed',
+            messageText: 'Last updated at %T',
+          ),
+          onRefresh: () async =>
+              ref.invalidate(jellyfinItemsProvider((instance, libraryId))),
+          child: _buildJellyfinGridOrList(
             context,
             list,
             viewMode,
@@ -474,10 +488,9 @@ class JellyfinItemsGrid extends ConsumerWidget {
               );
             },
           ),
-    );
-        
-          },
         );
+      },
+    );
   }
 
   void _openItem(
@@ -591,6 +604,7 @@ class JellyfinPosterCard extends ConsumerWidget {
     required this.instance,
     required this.item,
     required this.imageUrl,
+    this.label,
     required this.onTap,
     super.key,
   });
@@ -598,6 +612,9 @@ class JellyfinPosterCard extends ConsumerWidget {
   final Instance instance;
   final JellyfinItem item;
   final String? imageUrl;
+
+  /// Small kind label above the name - see [JellyfinBannerCard.label].
+  final String? label;
   final VoidCallback? onTap;
 
   @override
@@ -772,6 +789,17 @@ class JellyfinPosterCard extends ConsumerWidget {
             ),
           ),
           const SizedBox(height: Insets.xs),
+          if (label != null) ...<Widget>[
+            Text(
+              label!,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.labelSmall?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+            const SizedBox(height: 2),
+          ],
           Text(
             item.seriesName ?? item.name,
             maxLines: 1,
@@ -856,6 +884,7 @@ class JellyfinBannerCard extends ConsumerWidget {
     required this.item,
     required this.imageUrl,
     this.backdropUrl,
+    this.label,
     required this.onTap,
     super.key,
   });
@@ -864,6 +893,11 @@ class JellyfinBannerCard extends ConsumerWidget {
   final JellyfinItem item;
   final String? imageUrl;
   final String? backdropUrl;
+
+  /// Small kind label above the name - what the item IS (movie, series,
+  /// episode of a named series). Null renders nothing, so callers that
+  /// do not label keep the card exactly as it was.
+  final String? label;
   final VoidCallback? onTap;
 
   @override
@@ -1090,6 +1124,17 @@ class JellyfinBannerCard extends ConsumerWidget {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: <Widget>[
+                            if (label != null) ...<Widget>[
+                              Text(
+                                label!,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color: theme.colorScheme.onSurfaceVariant,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                            ],
                             Text(
                               item.seriesName ?? item.name,
                               maxLines: 1,

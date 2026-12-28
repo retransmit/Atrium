@@ -17,6 +17,13 @@ import 'models/jellyfin_view.dart';
 /// for subsequent calls - the token goes back in the Authorization header,
 /// the user id is part of most paths (`/Users/{id}/…`). We re-login once on a
 /// 401 (expired token).
+///
+/// Token mode: when an [apiKey] is given there is no login call at all - the
+/// key IS the session. A surface like Silo's Jellyfin-compatible one reads
+/// it on the `X-Emby-Token` header, and `/Users/Me` answers it with the
+/// profile's user id (and server id), which is every bit of identity the
+/// u/p flow used to fetch. Sending the u/p flow's empty credentials to a
+/// key-only surface instead draws a 400, not a session.
 class JellyfinClient {
   JellyfinClient({
     required Dio dio,
@@ -24,6 +31,7 @@ class JellyfinClient {
     required this.username,
     required this.password,
     required this.deviceId,
+    this.apiKey,
     this.getLocalOverride,
     this.setLocalOverride,
   }) : _dio = dio;
@@ -36,6 +44,11 @@ class JellyfinClient {
   /// Stable per-instance device id, so Jellyfin tracks one session per
   /// configured instance rather than spawning a new one each launch.
   final String deviceId;
+
+  /// The instance's API key when its surface authenticates by key alone
+  /// (Silo's compat surface): the key rides the `X-Emby-Token` header and
+  /// `/Users/Me` resolves the identity, with no login call.
+  final String? apiKey;
 
   final String? Function(String itemId, String imageType)? getLocalOverride;
   final void Function(String itemId, String imageType, String tag)?
@@ -54,6 +67,7 @@ class JellyfinClient {
     required String username,
     required String password,
     required String deviceId,
+    String? apiKey,
     required bool allowSelfSigned,
     bool presentClientCertificate = false,
     Map<String, String> customHeaders = const <String, String>{},
@@ -85,6 +99,7 @@ class JellyfinClient {
       username: username,
       password: password,
       deviceId: deviceId,
+      apiKey: apiKey,
       getLocalOverride: getLocalOverride,
       setLocalOverride: setLocalOverride,
     );
@@ -101,7 +116,10 @@ class JellyfinClient {
   Future<void>? _loginFuture;
 
   Future<void> login() =>
-      _loginFuture ??= _performLogin().whenComplete(() => _loginFuture = null);
+      _loginFuture ??= (_usesApiKey ? _performTokenLogin() : _performLogin())
+          .whenComplete(() => _loginFuture = null);
+
+  bool get _usesApiKey => apiKey != null && apiKey!.isNotEmpty;
 
   Future<void> _performLogin() async {
     try {
@@ -119,7 +137,37 @@ class JellyfinClient {
       // Artwork is fetched outside Dio, so it gets the token through
       // ArtworkHeaders as a header. It used to ride in the URL as api_key,
       // which a reverse proxy writes to its access log in full.
-      ArtworkHeaders.setSession(baseUrl.toString(), <String, String>{'Authorization': _authHeader()});
+      ArtworkHeaders.setSession(
+        baseUrl.toString(),
+        <String, String>{'Authorization': _authHeader()},
+      );
+      _loggedIn = true;
+    } on DioException catch (e) {
+      throw NetworkException.fromDio(e);
+    }
+  }
+
+  /// Token-mode sign-in: the key IS the session. It rides the `X-Emby-Token`
+  /// header the compat surface reads, and `/Users/Me` answers it with the
+  /// profile's user id - the value every `/Users/{id}/…` path needs - plus
+  /// the server id when the surface sends one. No login call goes out: a
+  /// key-only instance sending the u/p flow's empty credentials to
+  /// `AuthenticateByName` draws a 400, not a session.
+  Future<void> _performTokenLogin() async {
+    try {
+      _dio.options.headers['X-Emby-Token'] = apiKey;
+      final Response<dynamic> resp = await _dio.get<dynamic>('Users/Me');
+      final Map<String, dynamic> map = resp.data as Map<String, dynamic>;
+      _userId = JellyfinUser.fromJson(map).id;
+      final Object? serverId = map['ServerId'];
+      _serverId = serverId is String ? serverId : null;
+      _token = apiKey;
+      // Artwork is fetched outside Dio, so it gets the key through
+      // ArtworkHeaders on the same header the API rides.
+      ArtworkHeaders.setSession(
+        baseUrl.toString(),
+        <String, String>{'X-Emby-Token': apiKey!},
+      );
       _loggedIn = true;
     } on DioException catch (e) {
       throw NetworkException.fromDio(e);
@@ -400,17 +448,15 @@ class JellyfinClient {
                   final String? parentId = nowPlaying['ParentId'] as String?;
                   if (parentId != null && parentId.isNotEmpty) {
                     posterTargetId = parentId;
-                    posterTag =
-                        nowPlaying['ParentPrimaryImageTag'] as String?;
+                    posterTag = nowPlaying['ParentPrimaryImageTag'] as String?;
                   } else {
                     final List<dynamic>? artists =
                         nowPlaying['ArtistItems'] as List<dynamic>?;
                     if (artists != null &&
                         artists.isNotEmpty &&
                         artists.first is Map) {
-                      posterTargetId =
-                          (artists.first as Map<String, dynamic>)['Id']
-                              as String?;
+                      posterTargetId = (artists.first
+                          as Map<String, dynamic>)['Id'] as String?;
                     } else {
                       posterTargetId = nowPlaying['Id'] as String?;
                     }
@@ -434,8 +480,7 @@ class JellyfinClient {
                 final String? parentId = nowPlaying['ParentId'] as String?;
                 if (parentId != null && parentId.isNotEmpty) {
                   posterTargetId = parentId;
-                  posterTag =
-                      nowPlaying['ParentPrimaryImageTag'] as String?;
+                  posterTag = nowPlaying['ParentPrimaryImageTag'] as String?;
                 } else {
                   posterTargetId = nowPlaying['Id'] as String?;
                   final Map<String, dynamic>? imageTags =

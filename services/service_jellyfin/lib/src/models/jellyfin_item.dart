@@ -22,6 +22,12 @@ abstract class JellyfinItem with _$JellyfinItem {
     @JsonKey(name: 'Id') required String id,
     @JsonKey(name: 'Name') @Default('') String name,
     @JsonKey(name: 'Type') @Default('') String type,
+
+    /// When the item entered the library. The Jellyfin-compatible emulation
+    /// omits this from list responses; the dashboard's recently-added feed
+    /// backfills it from the item-details endpoint, the one place the date
+    /// is carried.
+    @JsonKey(name: 'DateCreated', fromJson: _parseDate) DateTime? dateCreated,
     @JsonKey(name: 'ProductionYear') int? productionYear,
     @JsonKey(name: 'Genres') @Default(<String>[]) List<String> genres,
 
@@ -99,3 +105,6 @@ abstract class JellyfinPerson with _$JellyfinPerson {
 double? _parseDouble(dynamic value) => (value as num?)?.toDouble();
 double _parseDoubleDefaultZero(dynamic value) =>
     (value as num?)?.toDouble() ?? 0.0;
+
+DateTime? _parseDate(dynamic value) =>
+    value is String ? DateTime.tryParse(value) : null;
