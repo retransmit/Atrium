@@ -122,7 +122,7 @@ class _ServiceDetailScreenState extends ConsumerState<ServiceDetailScreen> {
         ),
       );
     }
-    if (instance.kind == ServiceKind.navidrome) {
+    if (instance.kind.isNavidromeFamily) {
       return NavidromeHome(
         instance: instance,
         drawer: ServicesDrawer(
@@ -282,7 +282,7 @@ class _ServiceDetailScreenState extends ConsumerState<ServiceDetailScreen> {
                   instance.kind == ServiceKind.jellyfin ||
                   instance.kind == ServiceKind.plex ||
                   instance.kind == ServiceKind.seerr ||
-                  instance.kind == ServiceKind.navidrome)
+                  instance.kind.isNavidromeFamily)
                 IconButton(
                   tooltip: 'Search',
                   icon: const Icon(Icons.search),
@@ -300,7 +300,8 @@ class _ServiceDetailScreenState extends ConsumerState<ServiceDetailScreen> {
                           PlexSearchDelegate(instance: instance),
                         ServiceKind.seerr =>
                           SeerrSearchDelegate(instance: instance),
-                        ServiceKind.navidrome =>
+                        ServiceKind.navidrome ||
+                        ServiceKind.aurral =>
                           NavidromeSearchDelegate(instance: instance),
                         _ => JellyfinSearchDelegate(instance: instance),
                       },
@@ -437,6 +438,8 @@ class _ServiceDetailScreenState extends ConsumerState<ServiceDetailScreen> {
       ServiceKind.speedtestTracker => SpeedtestTrackerHome(instance: instance),
       ServiceKind.gluetun => GluetunHome(instance: instance),
       ServiceKind.navidrome => const SizedBox.shrink(),
+      // Owns its own scaffold, handled above.
+      ServiceKind.aurral => const SizedBox.shrink(),
       // Owns its own scaffold, handled above.
       ServiceKind.ombi => const SizedBox.shrink(),
       ServiceKind.myspeed => const SizedBox.shrink(),
