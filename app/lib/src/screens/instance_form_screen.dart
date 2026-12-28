@@ -72,6 +72,11 @@ class _InstanceFormScreenState extends ConsumerState<InstanceFormScreen> {
   final TextEditingController _username = TextEditingController();
   final TextEditingController _password = TextEditingController();
 
+  /// Aurral's private-API key, carried alongside the Subsonic u/p pair on the
+  /// same auth (Navidrome and Aurral instances). Required on the Aurral app;
+  /// on Navidrome, empty means no Requests tab.
+  final TextEditingController _aurralApiKey = TextEditingController();
+
   /// qBittorrent 5.2+ supports both username/password and API-key auth; this
   /// tracks which the user picked (qBit only).
   bool _qbitUseApiKey = false;
@@ -128,6 +133,7 @@ class _InstanceFormScreenState extends ConsumerState<InstanceFormScreen> {
     _apiKey.dispose();
     _username.dispose();
     _password.dispose();
+    _aurralApiKey.dispose();
     _pollingInterval.dispose();
     super.dispose();
   }
@@ -152,9 +158,14 @@ class _InstanceFormScreenState extends ConsumerState<InstanceFormScreen> {
         _apiKey.text = apiKey;
       case InstanceAuthPlex(:final String token):
         _apiKey.text = token;
-      case InstanceAuthUserPass(:final String username, :final String password):
+      case InstanceAuthUserPass(
+          :final String username,
+          :final String password,
+          :final String apiKey,
+        ):
         _username.text = username;
         _password.text = password;
+        _aurralApiKey.text = apiKey;
       case InstanceAuthCookie(:final String username, :final String password):
         _username.text = username;
         _password.text = password;
@@ -181,6 +192,15 @@ class _InstanceFormScreenState extends ConsumerState<InstanceFormScreen> {
         password: _password.text,
       ).toAuth();
     }
+    if (_kind == ServiceKind.aurral) {
+      // The Aurral app runs on its key alone: the form no longer shows a
+      // Subsonic pair, and one an older save carried is dead weight - it
+      // is not carried forward, so an edited instance saves key-only. The
+      // key still rides the userPass variant, which is what secure storage
+      // and the runtime's key reader already expect.
+      return InstanceAuth.userPass(
+          username: '', password: '', apiKey: _aurralApiKey.text.trim());
+    }
     return switch (_kind.authStyle) {
       AuthStyle.apiKey => InstanceAuth.apiKey(apiKey: _apiKey.text.trim()),
       AuthStyle.bearerToken => InstanceAuth.apiKey(apiKey: _apiKey.text.trim()),
@@ -191,6 +211,7 @@ class _InstanceFormScreenState extends ConsumerState<InstanceFormScreen> {
             : InstanceAuth.userPass(
                 username: _username.text.trim(),
                 password: _password.text,
+                apiKey: _aurralApiKey.text.trim(),
               ),
       AuthStyle.cookieLogin =>
         (_kind == ServiceKind.qbittorrent && _qbitUseApiKey)
@@ -222,6 +243,21 @@ class _InstanceFormScreenState extends ConsumerState<InstanceFormScreen> {
     setState(() {
       _connectionResults = <String, ConnectionTestResult>{};
     });
+  }
+
+  /// Soft format check for the Aurral key. Deliberately not a validator: a
+  /// key-format change upstream must not lock anyone out of saving, so this
+  /// only paints a red hint. Aurral mints bare 64-hex keys, and a key pasted
+  /// from another service otherwise fails only at test time with a bare 401
+  /// and no explanation.
+  String? _aurralKeyFormatWarning() {
+    if (_kind != ServiceKind.aurral) return null;
+    final String value = _aurralApiKey.text.trim();
+    if (value.isEmpty) return null;
+    return RegExp(r'^[0-9a-fA-F]{64}$').hasMatch(value)
+        ? null
+        : 'This does not look like an Aurral key: Aurral keys are 64 hex '
+            'characters. A key from another service will be rejected.';
   }
 
   /// The saved-address preferences. Bootstrap always wires the settings box
@@ -258,9 +294,7 @@ class _InstanceFormScreenState extends ConsumerState<InstanceFormScreen> {
   }) {
     final List<String> ordered = <String>[];
     void offer(String? address) {
-      if (address != null &&
-          address.isNotEmpty &&
-          !ordered.contains(address)) {
+      if (address != null && address.isNotEmpty && !ordered.contains(address)) {
         ordered.add(address);
       }
     }
@@ -582,7 +616,8 @@ class _InstanceFormScreenState extends ConsumerState<InstanceFormScreen> {
     // addresses — in the fields themselves, nowhere else on the form.
     // Watching the active profile means the suggestions appear once it has
     // loaded, even when the form opened before it did.
-    final Preferences prefs = _isEdit ? const Preferences() : _readPreferences();
+    final Preferences prefs =
+        _isEdit ? const Preferences() : _readPreferences();
     final List<Instance> existingInstances = _isEdit
         ? const <Instance>[]
         : ref.watch(activeProfileProvider)?.instances ?? const <Instance>[];
@@ -675,7 +710,8 @@ class _InstanceFormScreenState extends ConsumerState<InstanceFormScreen> {
                                   Flexible(
                                     child: Text(
                                       _kind.displayName,
-                                      style: theme.textTheme.titleLarge?.copyWith(
+                                      style:
+                                          theme.textTheme.titleLarge?.copyWith(
                                         fontWeight: FontWeight.bold,
                                       ),
                                       overflow: TextOverflow.ellipsis,
@@ -965,11 +1001,13 @@ class _InstanceFormScreenState extends ConsumerState<InstanceFormScreen> {
                   Container(
                     padding: const EdgeInsets.all(Insets.sm),
                     decoration: BoxDecoration(
-                      color: _connectionOutcomeColor(context, entry.value.outcome)
-                          .withValues(alpha: 0.1),
+                      color:
+                          _connectionOutcomeColor(context, entry.value.outcome)
+                              .withValues(alpha: 0.1),
                       borderRadius: BorderRadius.circular(Radii.sm),
                       border: Border.all(
-                        color: _connectionOutcomeColor(context, entry.value.outcome)
+                        color: _connectionOutcomeColor(
+                                context, entry.value.outcome)
                             .withValues(alpha: 0.3),
                       ),
                     ),
@@ -1098,8 +1136,7 @@ class _InstanceFormScreenState extends ConsumerState<InstanceFormScreen> {
             border: const OutlineInputBorder(),
             labelText: local ? 'Email' : 'Username',
           ),
-          keyboardType:
-              local ? TextInputType.emailAddress : TextInputType.text,
+          keyboardType: local ? TextInputType.emailAddress : TextInputType.text,
           autocorrect: false,
           textInputAction: TextInputAction.next,
           onChanged: _clearConnectionTest,
@@ -1362,6 +1399,52 @@ class _InstanceFormScreenState extends ConsumerState<InstanceFormScreen> {
               )
             else
               ...userPass,
+          ];
+        }
+        if (_kind.isNavidromeFamily) {
+          // On the Aurral app the API key is the whole credential: the
+          // native library, Requests, artist monitoring and the release
+          // calendar all read it, so the form asks for the key alone. A
+          // Subsonic u/p pair beside it would demand credentials the
+          // native library never uses. On a Navidrome instance it is the
+          // reverse: u/p is the library protocol and required, while the
+          // key stays optional - empty means a plain server with no
+          // Requests tab.
+          if (_kind == ServiceKind.aurral) {
+            return <Widget>[
+              TextFormField(
+                controller: _aurralApiKey,
+                decoration: InputDecoration(
+                  border: const OutlineInputBorder(),
+                  labelText: 'Aurral API key',
+                  helperText: 'The one credential an Aurral instance '
+                      'needs: it powers the library, Requests, artist '
+                      'monitoring and the release calendar. Aurral keys '
+                      'are 64 hex characters.',
+                  errorText: _aurralKeyFormatWarning(),
+                ),
+                autocorrect: false,
+                onChanged: _clearConnectionTest,
+                validator: (String? v) =>
+                    (v == null || v.trim().isEmpty) ? 'Required' : null,
+              ),
+            ];
+          }
+          return <Widget>[
+            ...userPass,
+            const SizedBox(height: Insets.md),
+            TextFormField(
+              controller: _aurralApiKey,
+              decoration: InputDecoration(
+                border: const OutlineInputBorder(),
+                labelText: 'Aurral API key (optional)',
+                helperText: 'Adds a Requests tab fed by Aurral\'s private '
+                    'API. Leave empty for a plain Navidrome server.',
+                errorText: _aurralKeyFormatWarning(),
+              ),
+              autocorrect: false,
+              onChanged: _clearConnectionTest,
+            ),
           ];
         }
         if (_kind != ServiceKind.qbittorrent) {

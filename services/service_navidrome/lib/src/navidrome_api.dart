@@ -117,6 +117,9 @@ class NavidromeClient {
   /// Builds a deterministic cover art URL so image caches can key properly.
   String? getCoverArtUrl(String? coverArtId, {int? size}) {
     if (coverArtId == null || coverArtId.isEmpty) return null;
+    // An already-absolute URL — Aurral's image CDN or another host's — is
+    // used as-is; there is no Subsonic endpoint to resolve it against.
+    if (coverArtId.startsWith('http')) return coverArtId;
     final String rawBase = dio.options.baseUrl.isNotEmpty
         ? dio.options.baseUrl
         : (instance.localUrl.isNotEmpty
@@ -127,6 +130,10 @@ class NavidromeClient {
     final String cleanBase = baseUrl.endsWith('/')
         ? baseUrl.substring(0, baseUrl.length - 1)
         : baseUrl;
+    // A native Aurral library path (the cover route, keyed by the API-key
+    // header rather than the Subsonic u/p pair) resolves against the base and
+    // carries no Subsonic query auth.
+    if (coverArtId.startsWith('/')) return '$cleanBase$coverArtId';
 
     final Map<String, String> query = <String, String>{
       'id': coverArtId,
@@ -796,4 +803,3 @@ class NavidromeClient {
     return _parseSongs(nowPlaying['entry']);
   }
 }
-

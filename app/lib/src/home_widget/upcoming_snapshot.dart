@@ -63,6 +63,7 @@ class UpcomingRow {
 
   /// The `atrium://` link a tap opens.
   final String link;
+
   /// The short label beside the day: "S2E4", "S2E4-E6", "Movie", "EP".
   final String tag;
   final String? posterUrl;
@@ -128,11 +129,13 @@ class UpcomingSnapshot {
       final Map<String, Object?> map = jsonDecode(json) as Map<String, Object?>;
       return UpcomingSnapshot(
         state: UpcomingSnapshotState.values.byName(map['state']! as String),
-        updatedAt: DateTime.fromMillisecondsSinceEpoch(map['updatedAt']! as int),
+        updatedAt:
+            DateTime.fromMillisecondsSinceEpoch(map['updatedAt']! as int),
         lastAttemptFailed: map['lastAttemptFailed']! as bool,
         profileId: map['profileId'] as String?,
         rows: (map['rows']! as List<Object?>)
-            .map((Object? r) => UpcomingRow.fromJson(r! as Map<String, Object?>))
+            .map(
+                (Object? r) => UpcomingRow.fromJson(r! as Map<String, Object?>))
             .toList(),
       );
     } catch (_) {
@@ -142,7 +145,7 @@ class UpcomingSnapshot {
 }
 
 /// The `atrium://` link that opens [e] in Atrium. Albums have no link of
-/// their own, so they open Lidarr.
+/// their own, so they open the service they came from.
 String upcomingRowLink(CalendarEvent e) {
   final Map<String, String> instance = <String, String>{
     'instance': e.instance.name,
@@ -165,6 +168,8 @@ String upcomingRowLink(CalendarEvent e) {
       ),
     LidarrCalendarEvent() =>
       Uri(scheme: 'atrium', host: 'lidarr', queryParameters: instance),
+    NavidromeCalendarEvent() =>
+      Uri(scheme: 'atrium', host: 'navidrome', queryParameters: instance),
   };
   return uri.toString();
 }
@@ -223,8 +228,7 @@ String upcomingRowTag(List<CalendarEvent> events) {
         .whereType<SonarrCalendarEvent>()
         .toList()
       ..sort((SonarrCalendarEvent a, SonarrCalendarEvent b) {
-        final int s =
-            a.episode.seasonNumber.compareTo(b.episode.seasonNumber);
+        final int s = a.episode.seasonNumber.compareTo(b.episode.seasonNumber);
         return s != 0
             ? s
             : a.episode.episodeNumber.compareTo(b.episode.episodeNumber);
@@ -234,8 +238,11 @@ String upcomingRowTag(List<CalendarEvent> events) {
     final String start = 'S${lo.seasonNumber}E${lo.episodeNumber}';
     // A range only when the episodes are one season and consecutive, so
     // E4 and E6 never read as if E5 were included.
-    final int distinct =
-        eps.map((SonarrCalendarEvent e) => (e.episode.seasonNumber, e.episode.episodeNumber)).toSet().length;
+    final int distinct = eps
+        .map((SonarrCalendarEvent e) =>
+            (e.episode.seasonNumber, e.episode.episodeNumber))
+        .toSet()
+        .length;
     if (distinct == 1) return start;
     if (lo.seasonNumber == hi.seasonNumber &&
         hi.episodeNumber - lo.episodeNumber == distinct - 1) {
@@ -244,5 +251,8 @@ String upcomingRowTag(List<CalendarEvent> events) {
     return '$start +${distinct - 1}';
   }
   if (first is LidarrCalendarEvent) return first.album.albumType ?? 'Album';
+  if (first is NavidromeCalendarEvent) {
+    return first.release.albumType ?? 'Album';
+  }
   return 'Movie';
 }

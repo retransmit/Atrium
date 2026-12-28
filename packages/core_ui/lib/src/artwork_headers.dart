@@ -142,6 +142,20 @@ abstract final class ArtworkHeaders {
         (ServiceKind.bookorbit, InstanceAuthApiKey(:final String apiKey))
             when apiKey.trim().isNotEmpty =>
           <String, String>{'Authorization': 'Bearer ${apiKey.trim()}'},
+        // Aurral's native cover route authenticates with the same key as its
+        // API, sent as this header. The Subsonic u/p pair it would otherwise
+        // need is optional on an Aurral instance, so the key is what carries
+        // the artwork - and it rides as a header, never in the URL. A
+        // Navidrome-kind instance carrying the same key gets it too: its
+        // queue artwork resolves through the very same native route on the
+        // very same server, and Subsonic ignores the header it does not
+        // know.
+        (
+          ServiceKind.aurral || ServiceKind.navidrome,
+          InstanceAuthUserPass(:final String apiKey),
+        )
+            when apiKey.trim().isNotEmpty =>
+          <String, String>{'X-Api-Key': apiKey.trim()},
         _ => const <String, String>{},
       };
 

@@ -41,12 +41,24 @@ class FakeSocks5Proxy {
     final ServerSocket server =
         await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
     final FakeSocks5Proxy proxy = FakeSocks5Proxy._(server, targetPort);
-    server.listen(proxy._handle);
+    server.listen((Socket client) {
+      proxy._sockets.add(client);
+      // A handler's error must never ride into the test zone: a reset
+      // provoked by teardown is this fake's own business.
+      proxy._inFlight.add(
+        proxy._handle(client).catchError((Object _) {
+          client.destroy();
+        }),
+      );
+    });
     return proxy;
   }
 
   final ServerSocket _server;
   final int targetPort;
+  bool _closing = false;
+  final List<Socket> _sockets = <Socket>[];
+  final List<Future<void>> _inFlight = <Future<void>>[];
   Socks5Behaviour behaviour = Socks5Behaviour.serve;
   int replyCode = 0x04;
 
@@ -68,7 +80,19 @@ class FakeSocks5Proxy {
 
   int get port => _server.port;
 
-  Future<void> close() => _server.close();
+  Future<void> close() async {
+    _closing = true;
+    for (final Socket s in _sockets) {
+      s.destroy();
+    }
+    await _server.close();
+    // With the sockets dead every handler unblocks; let them finish so
+    // no continuation - and no reset it provokes - arrives after the
+    // test that owns this proxy is over.
+    for (final Future<void> f in _inFlight) {
+      await f;
+    }
+  }
 
   Future<void> _handle(Socket client) async {
     connections++;
@@ -134,17 +158,36 @@ class FakeSocks5Proxy {
         return;
       }
       // Reply with a domain-name bound address, to exercise that path.
-      client.add(<int>[0x05, 0x00, 0x00, 0x03, 4, ...ascii.encode('bind'), 0, 1]);
+      client
+          .add(<int>[0x05, 0x00, 0x00, 0x03, 4, ...ascii.encode('bind'), 0, 1]);
       input.onDone = () {
         if (!tunnelClosed.isCompleted) tunnelClosed.complete();
       };
+      // The test may already be over and the target gone when this runs:
+      // a closing proxy bails out quietly instead of connecting to a
+      // server teardown already closed.
       if (upstreamDelay > Duration.zero) {
         await Future<void>.delayed(upstreamDelay);
       }
+      if (_closing) {
+        client.destroy();
+        return;
+      }
       final Socket upstream =
           await Socket.connect(InternetAddress.loopbackIPv4, targetPort);
+      _sockets.add(upstream);
       input.pipeTo(upstream);
-      upstream.listen(client.add, onDone: client.destroy, onError: (_) {});
+      upstream.listen(
+        (Uint8List data) {
+          try {
+            client.add(data);
+          } on Object {
+            // The client hung up mid-tunnel.
+          }
+        },
+        onDone: client.destroy,
+        onError: (_) {},
+      );
     } on Object {
       client.destroy();
     }
@@ -168,23 +211,45 @@ class FakeHttpProxy {
     final ServerSocket server =
         await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
     final FakeHttpProxy proxy = FakeHttpProxy._(server, targetPort);
-    server.listen(proxy._handle);
+    server.listen((Socket client) {
+      proxy._sockets.add(client);
+      // As the SOCKS5 fake: a handler's error must never ride into the
+      // test zone after its test is over.
+      proxy._inFlight.add(
+        proxy._handle(client).catchError((Object _) {
+          client.destroy();
+        }),
+      );
+    });
     return proxy;
   }
 
   final ServerSocket _server;
   final int targetPort;
+  bool _closing = false;
+  final List<Socket> _sockets = <Socket>[];
+  final List<Future<void>> _inFlight = <Future<void>>[];
   String? requireAuth;
   final List<HttpProxyRequest> requests = <HttpProxyRequest>[];
 
   int get port => _server.port;
 
-  Future<void> close() => _server.close();
+  Future<void> close() async {
+    _closing = true;
+    for (final Socket s in _sockets) {
+      s.destroy();
+    }
+    await _server.close();
+    for (final Future<void> f in _inFlight) {
+      await f;
+    }
+  }
 
   Future<void> _handle(Socket client) async {
     final _Bytes input = _Bytes(client);
     try {
-      final List<int> headBytes = await input.takeUntil(ascii.encode('\r\n\r\n'));
+      final List<int> headBytes =
+          await input.takeUntil(ascii.encode('\r\n\r\n'));
       final List<String> lines = latin1.decode(headBytes).split('\r\n');
       String? auth;
       for (final String l in lines.skip(1)) {
@@ -195,24 +260,32 @@ class FakeHttpProxy {
       }
       requests.add(HttpProxyRequest(lines.first, auth));
       if (requireAuth != null && auth != requireAuth) {
-        client.add(ascii.encode(
-          'HTTP/1.1 407 Proxy Authentication Required\r\n'
-          'Proxy-Authenticate: Basic realm="proxy"\r\n'
-          'Content-Length: 0\r\nConnection: close\r\n\r\n',
-        ),);
+        client.add(
+          ascii.encode(
+            'HTTP/1.1 407 Proxy Authentication Required\r\n'
+            'Proxy-Authenticate: Basic realm="proxy"\r\n'
+            'Content-Length: 0\r\nConnection: close\r\n\r\n',
+          ),
+        );
         // Close, not destroy, so the client reads the whole 407.
         await client.close();
         return;
       }
+      if (_closing) {
+        client.destroy();
+        return;
+      }
       final Socket upstream =
           await Socket.connect(InternetAddress.loopbackIPv4, targetPort);
+      _sockets.add(upstream);
       if (lines.first.startsWith('CONNECT ')) {
         client.add(ascii.encode('HTTP/1.1 200 Connection established\r\n\r\n'));
       } else {
         // Forward the request as origin-form to the target.
         final List<String> parts = lines.first.split(' ');
         final Uri uri = Uri.parse(parts[1]);
-        final String path = uri.hasQuery ? '${uri.path}?${uri.query}' : uri.path;
+        final String path =
+            uri.hasQuery ? '${uri.path}?${uri.query}' : uri.path;
         final String rewritten = <String>[
           '${parts[0]} ${path.isEmpty ? '/' : path} ${parts[2]}',
           ...lines.skip(1).where(
@@ -222,7 +295,17 @@ class FakeHttpProxy {
         upstream.add(latin1.encode(rewritten));
       }
       input.pipeTo(upstream);
-      upstream.listen(client.add, onDone: client.destroy, onError: (_) {});
+      upstream.listen(
+        (Uint8List data) {
+          try {
+            client.add(data);
+          } on Object {
+            // The client hung up mid-tunnel.
+          }
+        },
+        onDone: client.destroy,
+        onError: (_) {},
+      );
     } on Object {
       client.destroy();
     }

@@ -126,9 +126,19 @@ enum _HealthMode {
     case ServiceKind.navidrome:
       // Subsonic's ping, with the credentials the interceptor attaches as
       // query parameters. `authed` rather than `reachable` because the
-      // response is only worth anything once the envelope has been read;
-      // see the navidrome arm of [interpretServiceHealthResponse].
+      // response is only worth anything once the envelope has been read; see
+      // the navidrome arm of [interpretServiceHealthResponse].
       return (path: 'rest/ping.view', mode: _HealthMode.authed);
+    case ServiceKind.aurral:
+      // An Aurral instance is driven by its API key, and the Subsonic u/p
+      // pair beside it is optional - so the probe can depend on neither. The
+      // bootstrap route answers without credentials and reports the app
+      // version, which is the liveness signal the dot needs; the key itself
+      // is proven by the connection test and by the library calls.
+      return (
+        path: 'api/health/bootstrap',
+        mode: _HealthMode.publicEndpoint,
+      );
     case ServiceKind.myspeed:
       return (path: 'api/speedtests', mode: _HealthMode.authed);
     case ServiceKind.adguardHome:
@@ -194,10 +204,7 @@ String? _probeBody(Instance instance) => switch (instance.kind) {
 String _aria2ProbeBody(Instance instance) {
   final String secret = switch (instance.auth) {
     InstanceAuthApiKey(:final String apiKey) => apiKey,
-    InstanceAuthUserPass() ||
-    InstanceAuthPlex() ||
-    InstanceAuthCookie() =>
-      '',
+    InstanceAuthUserPass() || InstanceAuthPlex() || InstanceAuthCookie() => '',
   };
   return jsonEncode(<String, dynamic>{
     'jsonrpc': '2.0',
@@ -253,8 +260,7 @@ class HealthProbe {
             ? <String, dynamic>{anonymousRequestExtra: true}
             : null,
         receiveTimeout: const Duration(seconds: 8),
-        contentType:
-            body == null ? null : _probeContentType(instance.kind),
+        contentType: body == null ? null : _probeContentType(instance.kind),
         responseType: body == null ? null : ResponseType.plain,
       );
       final String probePath = _probePath(instance, cfg.path);
@@ -341,7 +347,7 @@ Health interpretServiceHealthResponse(
           // proof the query actually ran.
           return Health.warning;
         }
-        if (kind == ServiceKind.navidrome && !_subsonicSaysOk(data)) {
+        if (kind.isNavidromeFamily && !_subsonicSaysOk(data)) {
           // Subsonic never reports an error through the HTTP status. A
           // healthy server, a rejected password and a malformed request all
           // answer 200 with JSON; only the `status` inside the envelope

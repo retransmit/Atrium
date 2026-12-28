@@ -4,6 +4,7 @@ import 'package:core_ui/core_ui.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:service_navidrome/service_navidrome.dart';
 import 'package:service_radarr/service_radarr.dart';
 import 'package:service_sonarr/service_sonarr.dart';
 
@@ -100,11 +101,16 @@ class DashboardRecentlyDownloadedWidget extends ConsumerStatefulWidget {
   const DashboardRecentlyDownloadedWidget({
     required this.sonarrInstances,
     required this.radarrInstances,
+    required this.aurralInstances,
     super.key,
   });
 
   final List<Instance> sonarrInstances;
   final List<Instance> radarrInstances;
+
+  /// Aurral instances whose finished download jobs join the feed. A plain
+  /// Navidrome server has no download pipeline, so it is not here.
+  final List<Instance> aurralInstances;
 
   @override
   ConsumerState<DashboardRecentlyDownloadedWidget> createState() =>
@@ -240,6 +246,32 @@ class _DashboardRecentlyDownloadedWidgetState
       }
     }
 
+    // Aurral's finished download jobs join the same feed. The history view
+    // also carries failed grabs and search completions, and only the
+    // completed, stamped ones are downloads; the album's native cover is
+    // the art, keyed on the library album id the history carries.
+    for (final Instance i in widget.aurralInstances) {
+      final AsyncValue<AurralQueuePage> history =
+          ref.watch(aurralDownloadHistoryProvider(i));
+      anyLoading |= history.isLoading && !history.hasValue;
+      anyError |= history.hasError;
+      for (final AurralRequestItem r
+          in history.value?.items ?? const <AurralRequestItem>[]) {
+        final DateTime? date = r.completedAt;
+        if (r.status != 'completed' || date == null) continue;
+        final String key = '${i.localUrl}|${i.externalUrl}|aurral|${r.id}';
+        if (!seenKeys.add(key)) continue;
+        items.add(_RecentDownloadItem(
+          title: r.title.isEmpty ? r.albumName : r.title,
+          date: date,
+          isMovie: false,
+          instance: i,
+          subtitle: r.artistName,
+          posterUrl: aurralCoverUrl(i, 'albums', r.libraryAlbumId ?? ''),
+        ));
+      }
+    }
+
     if (anyLoading) {
       _needsReset = true;
     }
@@ -268,6 +300,9 @@ class _DashboardRecentlyDownloadedWidgetState
           }
           for (final Instance i in widget.radarrInstances) {
             ref.invalidate(radarrHistoryProvider(i));
+          }
+          for (final Instance i in widget.aurralInstances) {
+            ref.invalidate(aurralDownloadHistoryProvider(i));
           }
         },
       );

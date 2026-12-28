@@ -139,8 +139,7 @@ void main() {
       expect(result.message, contains('15 minutes'));
     });
 
-    test('the second address does not resend a sign-in just refused',
-        () async {
+    test('the second address does not resend a sign-in just refused', () async {
       // The form tests the local address and then the external one. Each
       // wrong password counts towards the lockout, so one press must cost
       // one try, not two.
@@ -355,7 +354,8 @@ void main() {
       );
     });
 
-    test('no key with auth disabled (SLSKD_NO_AUTH) connects successfully', () async {
+    test('no key with auth disabled (SLSKD_NO_AUTH) connects successfully',
+        () async {
       final ConnectionTestResult result = await testSlskd(
         slskdNoKey,
         (RequestOptions options) => ResponseBody.fromString(
@@ -519,8 +519,7 @@ void main() {
       expect(server.requested, hasLength(1));
     });
 
-    test('an address already at an endpoint is not searched beneath',
-        () async {
+    test('an address already at an endpoint is not searched beneath', () async {
       final (ConnectionTestResult result, _RtorrentServer server) =
           await testAgainst(
         rtorrentAt('https://seedbox.test/rutorrent/plugins/httprpc/action.php'),
@@ -545,6 +544,97 @@ void main() {
 
       expect(result.outcome, ConnectionOutcome.unreachable);
       expect(server.requested, hasLength(1));
+    });
+  });
+
+  group('Navidrome', () {
+    String navKey() =>
+        String.fromCharCodes(<int>[116, 101, 115, 116, 45, 107, 101, 121]);
+
+    Instance plainNavidrome() => Instance(
+          id: 'navidrome',
+          name: 'Navidrome',
+          kind: ServiceKind.navidrome,
+          localUrl: 'http://nav.test',
+          externalUrl: '',
+          urlMode: UrlMode.auto,
+          auth: InstanceAuth.userPass(username: 'u', password: 'p'),
+        );
+
+    Instance aurralNavidrome() => Instance(
+          id: 'navidrome',
+          name: 'Navidrome',
+          kind: ServiceKind.navidrome,
+          localUrl: 'http://nav.test',
+          externalUrl: '',
+          urlMode: UrlMode.auto,
+          auth: InstanceAuth.userPass(
+              username: 'u', password: 'p', apiKey: navKey()),
+        );
+
+    Future<(ConnectionTestResult, _NavidromeServer)> testNavidrome(
+      Instance candidate, {
+      required bool pingOk,
+      required int aurralStatus,
+    }) async {
+      final _NavidromeServer server =
+          _NavidromeServer(pingOk: pingOk, aurralStatus: aurralStatus);
+      final ProviderContainer container = ProviderContainer(
+        overrides: <Override>[
+          dioFactoryProvider.overrideWithValue(server),
+        ],
+      );
+      addTearDown(container.dispose);
+      final ConnectionTestResult result = await container
+          .read(connectionTesterProvider)
+          .test(candidate: candidate, url: UrlMode.forceLocal);
+      return (result, server);
+    }
+
+    test('a plain server is judged by the Subsonic probe alone', () async {
+      final (ConnectionTestResult result, _NavidromeServer server) =
+          await testNavidrome(
+        plainNavidrome(),
+        pingOk: true,
+        aurralStatus: 401,
+      );
+      expect(result.outcome, ConnectionOutcome.connected);
+      expect(result.message, 'Connected');
+      expect(server.aurralCalls, 0);
+    });
+
+    test('a wrong Subsonic password fails before Aurral is asked', () async {
+      final (ConnectionTestResult result, _NavidromeServer server) =
+          await testNavidrome(
+        aurralNavidrome(),
+        pingOk: false,
+        aurralStatus: 200,
+      );
+      expect(result.outcome, ConnectionOutcome.authFailed);
+      expect(server.aurralCalls, 0);
+    });
+
+    test('a good key on both sides tests as connected and says so', () async {
+      final (ConnectionTestResult result, _NavidromeServer server) =
+          await testNavidrome(
+        aurralNavidrome(),
+        pingOk: true,
+        aurralStatus: 200,
+      );
+      expect(result.outcome, ConnectionOutcome.connected);
+      expect(result.message, contains('Subsonic'));
+      expect(result.message, contains('Aurral'));
+      expect(server.aurralCalls, 1);
+    });
+
+    test('a rejected Aurral key fails even when Subsonic is fine', () async {
+      final (ConnectionTestResult result, _) = await testNavidrome(
+        aurralNavidrome(),
+        pingOk: true,
+        aurralStatus: 401,
+      );
+      expect(result.outcome, ConnectionOutcome.authFailed);
+      expect(result.message, contains('Aurral rejected'));
     });
   });
 }
@@ -592,8 +682,10 @@ class _RtorrentRoutes implements HttpClientAdapter {
     // A trailing slash is the client's business, covered by its own tests.
     String bare(String u) => u.replaceFirst(RegExp(r'/$'), '');
     final ResponseBody Function()? route = _server.routes.entries
-        .where((MapEntry<String, ResponseBody Function()> e) =>
-            bare(e.key) == bare(url),)
+        .where(
+          (MapEntry<String, ResponseBody Function()> e) =>
+              bare(e.key) == bare(url),
+        )
         .map((MapEntry<String, ResponseBody Function()> e) => e.value)
         .firstOrNull;
     if (route != null) {
@@ -715,6 +807,64 @@ class _Counting implements HttpClientAdapter {
       _server.status,
       headers: <String, List<String>>{
         Headers.contentTypeHeader: <String>[_server.contentType],
+      },
+    );
+  }
+
+  @override
+  void close({bool force = false}) {}
+}
+
+/// A Navidrome-family server for the connection tests: answers the Subsonic
+/// ping with [pingOk] and the Aurral library endpoint (the key check) with
+/// [aurralStatus]. Counts how many times Aurral was asked.
+class _NavidromeServer implements DioFactory {
+  _NavidromeServer({required this.pingOk, required this.aurralStatus});
+
+  final bool pingOk;
+  final int aurralStatus;
+  int aurralCalls = 0;
+
+  @override
+  Future<Dio> create(Instance instance) async {
+    final String url = instance.urlMode == UrlMode.forceExternal
+        ? instance.externalUrl
+        : instance.localUrl;
+    return Dio(BaseOptions(baseUrl: url.endsWith('/') ? url : '$url/'))
+      ..httpClientAdapter = _NavidromeRoutes(this);
+  }
+}
+
+class _NavidromeRoutes implements HttpClientAdapter {
+  _NavidromeRoutes(this._server);
+
+  final _NavidromeServer _server;
+
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<Uint8List>? requestStream,
+    Future<void>? cancelFuture,
+  ) async {
+    final String path = options.uri.path;
+    if (path.contains('rest/ping.view')) {
+      final String body = _server.pingOk
+          ? '{"subsonic-response":{"status":"ok","version":"1.16.1"}}'
+          : '{"subsonic-response":{"status":"failed"}}';
+      return ResponseBody.fromString(
+        body,
+        200,
+        headers: <String, List<String>>{
+          Headers.contentTypeHeader: <String>[Headers.jsonContentType],
+        },
+      );
+    }
+    _server.aurralCalls++;
+    return ResponseBody.fromString(
+      '{}',
+      _server.aurralStatus,
+      headers: <String, List<String>>{
+        Headers.contentTypeHeader: <String>[Headers.jsonContentType],
       },
     );
   }

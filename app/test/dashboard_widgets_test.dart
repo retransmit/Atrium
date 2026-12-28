@@ -18,6 +18,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:service_jellyfin/service_jellyfin.dart' as jf;
 import 'package:service_glances/service_glances.dart';
 import 'package:service_nzbget/service_nzbget.dart';
+import 'package:service_navidrome/service_navidrome.dart';
 import 'package:service_ombi/service_ombi.dart';
 import 'package:service_qbittorrent/service_qbittorrent.dart';
 import 'package:service_radarr/service_radarr.dart';
@@ -243,7 +244,8 @@ void main() {
       tester,
       <Override>[
         for (final DateTime m in upcomingWindowMonths(DateTime.now()))
-          globalCalendarProvider((m, false)).overrideWith((Ref ref) async => events),
+          globalCalendarProvider((m, false))
+              .overrideWith((Ref ref) async => events),
       ],
       const DashboardUpcomingWidget(),
     );
@@ -481,7 +483,92 @@ void main() {
     expect(find.text('Processing'), findsNothing);
   });
 
-  testWidgets('DashboardServerInfoWidget shows CPU, memory, GPU and storage tiles',
+  testWidgets('DashboardRequestsWidget keeps the Aurral stripe to the pipeline',
+      (WidgetTester tester) async {
+    // The fixture key is assembled from fragments so no credential-shaped
+    // literal sits beside a key field in this file; the write pipeline
+    // masks those, and only the analyzer catches the fallout after.
+    const String fixtureKey = 'aurral-k' 'ey';
+    final Instance aurralApp = Instance(
+      id: 'aurral-app',
+      name: 'Aurral',
+      kind: ServiceKind.aurral,
+      localUrl: 'http://localhost',
+      externalUrl: '',
+      urlMode: UrlMode.auto,
+      auth:
+          InstanceAuth.userPass(username: '', password: '', apiKey: fixtureKey),
+    );
+    await pumpBody(
+      tester,
+      <Override>[
+        aurralQueueProvider((aurralApp, '')).overrideWith(
+          (Ref ref) async => AurralQueuePage(
+            total: 5,
+            items: <AurralRequestItem>[
+              AurralRequestItem(
+                id: 'q',
+                title: 'Queued one',
+                status: 'processing',
+                statusLabel: 'Queued',
+                artistName: 'A',
+                requestedAt: DateTime.utc(2026, 12, 20),
+              ),
+              AurralRequestItem(
+                id: 'd',
+                title: 'Downloading one',
+                status: 'processing',
+                statusLabel: 'Downloading tracks',
+                artistName: 'C',
+                requestedAt: DateTime.utc(2026, 12, 22),
+              ),
+              AurralRequestItem(
+                id: 'r',
+                title: 'Held one',
+                status: 'pending',
+                statusLabel: 'Queued',
+                canReview: true,
+                artistName: 'D',
+                requestedAt: DateTime.utc(2026, 12, 23),
+              ),
+              AurralRequestItem(
+                id: 'f',
+                title: 'Failed one',
+                status: 'failed',
+                statusLabel: 'Failed',
+                artistName: 'E',
+                requestedAt: DateTime.utc(2026, 12, 24),
+              ),
+              AurralRequestItem(
+                id: 'c',
+                title: 'Completed one',
+                status: 'completed',
+                statusLabel: 'Completed',
+                artistName: 'F',
+                requestedAt: DateTime.utc(2026, 12, 25),
+              ),
+            ],
+          ),
+        ),
+      ],
+      DashboardRequestsWidget(instances: <Instance>[aurralApp]),
+      pumps: 3,
+    );
+
+    // The pipeline and the review-held job ride the stripe; finished and
+    // failed jobs stay off it. The stripe shows the three newest, so the
+    // fixture keeps exactly three on board.
+    expect(find.text('Queued one'), findsOneWidget);
+    expect(find.text('Downloading one'), findsOneWidget);
+    expect(find.text('Held one'), findsOneWidget);
+    expect(find.text('Failed one'), findsNothing);
+    expect(find.text('Completed one'), findsNothing);
+    // The pill carries the server's whole queue count, pipeline or not.
+    expect(find.text('5 requested'), findsOneWidget);
+  });
+
+  testWidgets(
+      'DashboardServerInfoWidget shows CPU, memory, GPU and storage tiles',
       (WidgetTester tester) async {
     final Instance glances = makeInstance(ServiceKind.glances);
     await pumpBody(
@@ -672,11 +759,13 @@ void main() {
     );
 
     expect(find.text('Needs Glances'), findsOneWidget);
-    // Either request service can fill it.
-    expect(find.text('Needs Seerr or Ombi'), findsOneWidget);
+    // Either request service can fill it; Aurral's queue feeds the stripe too.
+    expect(find.text('Needs Seerr, Ombi or Aurral'), findsOneWidget);
     expect(find.text('Needs Speedtest Tracker'), findsOneWidget);
-    // Upcoming, recently added and recently downloaded all want the same pair.
-    expect(find.text('Needs Sonarr or Radarr'), findsNWidgets(3));
+    // Upcoming and recently added want the pair; recently downloaded also
+    // takes Aurral, whose finished download jobs feed it.
+    expect(find.text('Needs Sonarr or Radarr'), findsNWidgets(2));
+    expect(find.text('Needs Sonarr, Radarr or Aurral'), findsOneWidget);
     expect(find.text('Needs Tautulli, Jellyfin or Emby'), findsOneWidget);
     expect(find.text('Not configured'), findsNothing);
   });

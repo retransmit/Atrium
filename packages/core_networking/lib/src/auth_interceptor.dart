@@ -151,7 +151,7 @@ class AuthInterceptor extends Interceptor {
             :final String username,
             :final String password,
           )
-          when kind == ServiceKind.navidrome:
+          when kind == ServiceKind.navidrome || kind == ServiceKind.aurral:
         // Subsonic puts its credentials in the query string rather than a
         // header: the username, a random salt, and an MD5 of the password
         // with that salt appended.
@@ -162,6 +162,12 @@ class AuthInterceptor extends Interceptor {
         // unauthenticated request, Subsonic answers 200 with a `failed`
         // envelope rather than a 401, and every Navidrome instance reads as
         // healthy no matter what its credentials are.
+        //
+        // Aurral serves the same Subsonic surface and its health probe rides
+        // the same rest/ping.view path, so the family shares this arm. Left
+        // out, an Aurral instance probes anonymous, gets a
+        // missing-credentials `failed` envelope back, and its connection
+        // test fails before the API key ever gets a turn.
         if (username.isNotEmpty) {
           options.queryParameters['u'] = username;
           if (password.isNotEmpty) {

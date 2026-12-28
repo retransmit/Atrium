@@ -42,6 +42,7 @@ void main() {
         'gotify',
         'technitium',
         'bookorbit',
+        'aurral',
       ],
     );
   });
@@ -200,6 +201,17 @@ void main() {
     expect(ServiceKind.bookorbit.authStyle, AuthStyle.userPass);
     expect(ServiceKind.bookorbit.role, ServiceRole.mediaServer);
     expect(ServiceKind.bookorbit.acceptsTorrents, isFalse);
+  });
+
+  test('Aurral is registered as a userPass music server', () {
+    expect(ServiceKind.aurral.displayName, 'Aurral');
+    expect(ServiceKind.aurral.tagline, 'Music server & requests');
+    expect(ServiceKind.aurral.isBeta, isTrue);
+    // Aurral's Docker image EXPOSEs 3001.
+    expect(ServiceKind.aurral.defaultPort, 3001);
+    expect(ServiceKind.aurral.authStyle, AuthStyle.userPass);
+    expect(ServiceKind.aurral.role, ServiceRole.mediaServer);
+    expect(ServiceKind.aurral.acceptsTorrents, isFalse);
   });
 
   test('existing services retain their default ports', () {

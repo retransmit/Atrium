@@ -2,6 +2,7 @@ import 'package:atrium/src/screens/calendar_groups.dart';
 import 'package:atrium/src/screens/calendar_screen.dart';
 import 'package:core_models/core_models.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:service_navidrome/service_navidrome.dart';
 import 'package:service_radarr/service_radarr.dart';
 import 'package:service_sonarr/service_sonarr.dart';
 
@@ -20,7 +21,8 @@ final Instance _b = _sonarr('sonarr-b');
 
 const SonarrSeries _bladeRunner =
     SonarrSeries(id: 7, title: 'Blade Runner 2099', monitored: true);
-const SonarrSeries _stick = SonarrSeries(id: 8, title: 'Stick', monitored: true);
+const SonarrSeries _stick =
+    SonarrSeries(id: 8, title: 'Stick', monitored: true);
 
 int _ids = 0;
 
@@ -149,6 +151,39 @@ void main() {
       );
     });
 
+    test('navidrome releases keep one row each', () {
+      final Instance aurral = Instance(
+        id: 'aurral',
+        name: 'aurral',
+        kind: ServiceKind.navidrome,
+        localUrl: 'http://aurral.test',
+        externalUrl: '',
+        urlMode: UrlMode.auto,
+        auth: const InstanceAuth.apiKey(apiKey: 'k'),
+      );
+      NavidromeCalendarEvent release(String id, DateTime when) =>
+          NavidromeCalendarEvent(
+            AurralRelease(id: id, title: 'Album $id', releaseDate: when),
+            aurral,
+          );
+      // Two different releases on one day stay two rows, and the same
+      // release on two days stays two rows.
+      expect(
+        groupCalendarEvents(<CalendarEvent>[
+          release('rg-1', day),
+          release('rg-2', day),
+        ]),
+        hasLength(2),
+      );
+      expect(
+        groupCalendarEvents(<CalendarEvent>[
+          release('rg-1', day),
+          release('rg-1', day.add(const Duration(days: 1))),
+        ]),
+        hasLength(2),
+      );
+    });
+
     test('groups come out in time order', () {
       final List<CalendarGroup> groups = groupCalendarEvents(<CalendarEvent>[
         _ep(_stick, 5, day.add(const Duration(hours: 3))),
@@ -202,10 +237,10 @@ void main() {
     });
 
     test('a single episode keeps its own status', () {
-      expect(of(<CalendarEvent>[_ep(_stick, 5, after)]),
-          CalendarStatus.upcoming);
-      expect(of(<CalendarEvent>[_ep(_stick, 5, before)]),
-          CalendarStatus.missing);
+      expect(
+          of(<CalendarEvent>[_ep(_stick, 5, after)]), CalendarStatus.upcoming);
+      expect(
+          of(<CalendarEvent>[_ep(_stick, 5, before)]), CalendarStatus.missing);
     });
 
     test('monitored when any episode is', () {

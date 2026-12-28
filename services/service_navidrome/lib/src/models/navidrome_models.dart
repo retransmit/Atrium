@@ -117,6 +117,36 @@ class NavidromeAlbum {
 
   bool get isStarred => starred != null && starred!.isNotEmpty;
 
+  NavidromeAlbum copyWith({
+    String? id,
+    String? name,
+    String? artist,
+    String? artistId,
+    String? coverArt,
+    int? songCount,
+    int? duration,
+    int? year,
+    String? genre,
+    int? playCount,
+    int? userRating,
+    String? starred,
+  }) {
+    return NavidromeAlbum(
+      id: id ?? this.id,
+      name: name ?? this.name,
+      artist: artist ?? this.artist,
+      artistId: artistId ?? this.artistId,
+      coverArt: coverArt ?? this.coverArt,
+      songCount: songCount ?? this.songCount,
+      duration: duration ?? this.duration,
+      year: year ?? this.year,
+      genre: genre ?? this.genre,
+      playCount: playCount ?? this.playCount,
+      userRating: userRating ?? this.userRating,
+      starred: starred ?? this.starred,
+    );
+  }
+
   factory NavidromeAlbum.fromJson(Map<String, dynamic> json) {
     return NavidromeAlbum(
       id: (json['id'] as String?) ?? '',

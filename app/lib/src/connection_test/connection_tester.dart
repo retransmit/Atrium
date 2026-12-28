@@ -7,6 +7,7 @@ import 'package:service_beszel/service_beszel.dart';
 import 'package:service_bookorbit/service_bookorbit.dart';
 import 'package:service_emby/service_emby.dart';
 import 'package:service_jellyfin/service_jellyfin.dart';
+import 'package:service_navidrome/service_navidrome.dart';
 import 'package:service_plex/service_plex.dart';
 import 'package:service_qbittorrent/service_qbittorrent.dart';
 import 'package:service_rtorrent/service_rtorrent.dart';
@@ -14,6 +15,18 @@ import 'package:service_seerr/service_seerr.dart';
 import 'package:service_technitium/service_technitium.dart';
 
 import 'connection_test_result.dart';
+
+/// How the Aurral half of a Navidrome connection test went.
+enum _AurralKeyVerdict {
+  /// The key was accepted.
+  ok,
+
+  /// The key was rejected.
+  rejected,
+
+  /// The Aurral surface did not answer.
+  unreachable,
+}
 
 /// Tests one URL of a not-yet-saved [Instance] and reports whether it is
 /// reachable and whether its credentials are valid.
@@ -131,6 +144,8 @@ class ConnectionTester {
         return _testRtorrent(forced);
       case ServiceKind.technitium:
         return _testTechnitium(forced);
+      case ServiceKind.navidrome || ServiceKind.aurral:
+        return _testNavidrome(forced);
       default:
         final HealthProbe probe =
             HealthProbe(dioFactory: _ref.read(dioFactoryProvider));
@@ -220,7 +235,8 @@ class ConnectionTester {
       // A forward-auth login portal answers 200 with a web page. The API
       // always answers with a JSON object, so anything else did not reach it.
       final String contentType =
-          response.headers.value(Headers.contentTypeHeader)?.toLowerCase() ?? '';
+          response.headers.value(Headers.contentTypeHeader)?.toLowerCase() ??
+              '';
       if (contentType.contains('text/html') || response.data is! Map) {
         return connectionResultFromHealth(Health.warning);
       }
@@ -432,6 +448,126 @@ class ConnectionTester {
         );
       }
       return connectionResultFromError(error);
+    } finally {
+      dio?.close(force: true);
+    }
+  }
+
+  /// Verifies a Navidrome-family candidate.
+  ///
+  /// An Aurral app instance is driven by its API key alone, so the key is the
+  /// credential the test leads with and the Subsonic u/p pair is optional -
+  /// probed only when one is present, so a key-only instance is not sent on a
+  /// doomed probe. A plain Navidrome server, with or without a key for its
+  /// Requests tab, still leads with Subsonic, its library protocol; with a key
+  /// present both halves are reported together so a wrong Subsonic password
+  /// and a wrong Aurral key are told apart.
+  Future<ConnectionTestResult> _testNavidrome(Instance forced) async {
+    final HealthProbe probe =
+        HealthProbe(dioFactory: _ref.read(dioFactoryProvider));
+    final String aurralKey = aurralApiKey(forced).trim();
+
+    if (forced.kind == ServiceKind.aurral && aurralKey.isNotEmpty) {
+      return _testAurralNative(forced, probe, aurralKey);
+    }
+
+    final Health subsonic = await probe.check(forced, connectionOnly: true);
+    if (aurralKey.isEmpty) {
+      // A plain Navidrome server: the Subsonic probe is the whole test.
+      return connectionResultFromHealth(subsonic);
+    }
+
+    final ConnectionTestResult subsonicResult =
+        connectionResultFromHealth(subsonic);
+    if (subsonicResult.outcome != ConnectionOutcome.connected) {
+      // The server is unreachable or refused the Subsonic login; the Aurral
+      // half cannot redeem that, so surface the Subsonic verdict.
+      return subsonicResult;
+    }
+
+    return switch (await _verifyAurralKey(forced, aurralKey)) {
+      _AurralKeyVerdict.ok => const ConnectionTestResult(
+          ConnectionOutcome.connected,
+          'Connected — Subsonic and Aurral API key both OK',
+        ),
+      _AurralKeyVerdict.rejected => const ConnectionTestResult(
+          ConnectionOutcome.authFailed,
+          'Subsonic connected, but Aurral rejected the API key',
+        ),
+      _AurralKeyVerdict.unreachable => const ConnectionTestResult(
+          ConnectionOutcome.unreachable,
+          'Subsonic connected, but the Aurral API did not answer',
+        ),
+    };
+  }
+
+  /// The Aurral app's own test: the API key is the credential, verified
+  /// against the native API. Subsonic is probed only when a u/p pair is
+  /// present, and never gates the verdict - the key alone connects.
+  Future<ConnectionTestResult> _testAurralNative(
+    Instance forced,
+    HealthProbe probe,
+    String aurralKey,
+  ) async {
+    switch (await _verifyAurralKey(forced, aurralKey)) {
+      case _AurralKeyVerdict.rejected:
+        return const ConnectionTestResult(
+          ConnectionOutcome.authFailed,
+          'Aurral rejected the API key',
+        );
+      case _AurralKeyVerdict.unreachable:
+        return const ConnectionTestResult(
+          ConnectionOutcome.unreachable,
+          'The Aurral API did not answer',
+        );
+      case _AurralKeyVerdict.ok:
+        break;
+    }
+    final InstanceAuth auth = forced.auth;
+    final bool hasSubsonicCreds =
+        auth is InstanceAuthUserPass && auth.username.trim().isNotEmpty;
+    if (!hasSubsonicCreds) {
+      return const ConnectionTestResult(
+        ConnectionOutcome.connected,
+        'Connected — Aurral API key OK',
+      );
+    }
+    final Health subsonic = await probe.check(forced, connectionOnly: true);
+    if (connectionResultFromHealth(subsonic).outcome ==
+        ConnectionOutcome.connected) {
+      return const ConnectionTestResult(
+        ConnectionOutcome.connected,
+        'Connected — Aurral API key and Subsonic both OK',
+      );
+    }
+    return const ConnectionTestResult(
+      ConnectionOutcome.connected,
+      'Connected — Aurral API key OK, but Subsonic did not connect',
+    );
+  }
+
+  /// Asks Aurral's private API to prove [apiKey] works. A 401 or 403 means
+  /// the key was rejected; anything else that goes wrong means the Aurral
+  /// surface did not answer.
+  Future<_AurralKeyVerdict> _verifyAurralKey(
+    Instance forced,
+    String apiKey,
+  ) async {
+    Dio? dio;
+    try {
+      dio = await _ref.read(dioFactoryProvider).create(forced);
+      final AurralClient client =
+          AurralClient(instance: forced, dio: dio, apiKey: apiKey);
+      await client.verifyApiKey();
+      return _AurralKeyVerdict.ok;
+    } on DioException catch (error) {
+      final int? status = error.response?.statusCode;
+      if (status == 401 || status == 403) {
+        return _AurralKeyVerdict.rejected;
+      }
+      return _AurralKeyVerdict.unreachable;
+    } on Object catch (_) {
+      return _AurralKeyVerdict.unreachable;
     } finally {
       dio?.close(force: true);
     }

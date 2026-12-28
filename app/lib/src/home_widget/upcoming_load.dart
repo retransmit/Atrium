@@ -7,6 +7,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show ProviderListenable;
 import 'package:service_lidarr/service_lidarr.dart';
+import 'package:service_navidrome/service_navidrome.dart';
 import 'package:service_radarr/service_radarr.dart';
 import 'package:service_sonarr/service_sonarr.dart';
 
@@ -31,8 +32,9 @@ Future<T> _settle<T>(
   }
 }
 
-/// The next 7 days from the active profile's Sonarr, Radarr and Lidarr, with
-/// how many of them could not be reached.
+/// The next 7 days from the active profile's Sonarr, Radarr, Lidarr and
+/// Navidrome-kind (Aurral) release feed, with how many of them could not
+/// be reached.
 ///
 /// Unlike the dashboard's calendar, a server that fails is counted rather
 /// than skipped, so the widget can tell a quiet week from an outage.
@@ -45,7 +47,8 @@ Future<UpcomingLoadResult> loadUpcoming(
       .where((Instance i) =>
           i.kind == ServiceKind.sonarr ||
           i.kind == ServiceKind.radarr ||
-          i.kind == ServiceKind.lidarr)
+          i.kind == ServiceKind.lidarr ||
+          i.kind.isNavidromeFamily)
       .toList();
   final List<DateTime> months = upcomingWindowMonths(now ?? DateTime.now());
 
@@ -61,20 +64,30 @@ Future<UpcomingLoadResult> loadUpcoming(
                 await _settle(container, radarrApiProvider(instance).future);
             final List<RadarrMovie> movies = await _settle(container,
                 radarrCalendarProvider((instance, month, false)).future);
-            found.addAll(movies.map(
-                (RadarrMovie m) => radarrCalendarEvent(api, instance, month, m)));
+            found.addAll(movies.map((RadarrMovie m) =>
+                radarrCalendarEvent(api, instance, month, m)));
           case ServiceKind.sonarr:
             final SonarrApi api =
                 await _settle(container, sonarrApiProvider(instance).future);
             final List<SonarrEpisode> episodes = await _settle(container,
                 sonarrCalendarProvider((instance, month, false)).future);
-            found.addAll(episodes
-                .map((SonarrEpisode e) => sonarrCalendarEvent(api, instance, e)));
+            found.addAll(episodes.map(
+                (SonarrEpisode e) => sonarrCalendarEvent(api, instance, e)));
           case ServiceKind.lidarr:
             final List<AlbumResource> albums = await _settle(
                 container, lidarrCalendarProvider((instance, month)).future);
             found.addAll(albums
                 .map((AlbumResource a) => lidarrCalendarEvent(instance, a)));
+          case ServiceKind.navidrome || ServiceKind.aurral:
+            // The release feed answers its own date window, so asking
+            // once per month would duplicate it; only the first month
+            // asks. The feed is what the web UI's releases page shows;
+            // no extra filtering here.
+            if (month != months.first) break;
+            final List<AurralRelease> releases = await _settle(
+                container, aurralUpcomingReleasesProvider(instance).future);
+            found.addAll(releases
+                .map((AurralRelease r) => navidromeCalendarEvent(instance, r)));
           default:
             break;
         }
