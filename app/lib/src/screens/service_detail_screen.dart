@@ -30,6 +30,7 @@ import 'package:service_lidarr/service_lidarr.dart';
 import 'package:service_unraid/service_unraid.dart';
 import 'package:service_gluetun/service_gluetun.dart';
 import 'package:service_navidrome/service_navidrome.dart';
+import 'package:service_silo/service_silo.dart';
 import 'package:service_ombi/service_ombi.dart';
 import 'package:service_myspeed/service_myspeed.dart';
 import 'package:service_adguard_home/service_adguard_home.dart';
@@ -425,7 +426,14 @@ class _ServiceDetailScreenState extends ConsumerState<ServiceDetailScreen> {
       ServiceKind.tautulli => TautulliHome(instance: instance),
       ServiceKind.jellyfin => JellyfinHome(instance: instance),
       // Silo reuses the Jellyfin home; its jellycompat surface is Jellyfin's.
-      ServiceKind.silo => JellyfinHome(instance: instance),
+      // The Requests tab rides beside the libraries, fed by the native API -
+      // the in-service list keeps the whole queue, the way the board's
+      // stripe keeps only what needs attention.
+      ServiceKind.silo => JellyfinHome(
+          instance: instance,
+          trailingTab: SiloRequestsTab(instance: instance),
+          trailingTabLabel: 'Requests',
+        ),
       ServiceKind.emby => EmbyHome(instance: instance),
       ServiceKind.plex => PlexHome(instance: instance),
       ServiceKind.qbittorrent => QbittorrentHome(instance: instance),
