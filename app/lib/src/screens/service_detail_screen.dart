@@ -41,6 +41,7 @@ import 'package:service_bookorbit/service_bookorbit.dart';
 import 'package:service_technitium/service_technitium.dart';
 
 import 'dashboard_screen.dart';
+import 'silo_search.dart';
 
 /// Routes an instance to its service-specific screen, dispatching on
 /// [ServiceKind]. The switch is exhaustive - every service has a UI module.
@@ -305,6 +306,11 @@ class _ServiceDetailScreenState extends ConsumerState<ServiceDetailScreen> {
                           SeerrSearchDelegate(instance: instance),
                         ServiceKind.navidrome =>
                           NavidromeSearchDelegate(instance: instance),
+                        // Silo's search carries the request flow beside
+                        // the library results - the generic delegate has
+                        // no notion of a requestable section.
+                        ServiceKind.silo =>
+                          SiloSearchDelegate(instance: instance),
                         _ => JellyfinSearchDelegate(instance: instance),
                       },
                     );
