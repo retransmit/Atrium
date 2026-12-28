@@ -32,6 +32,9 @@ abstract final class ServiceVisuals {
         ServiceKind.unraid => Icons.storage_rounded,
         ServiceKind.gluetun => Icons.shield_outlined,
         ServiceKind.navidrome => Icons.queue_music_rounded,
+        // The bundled brand icon carries the real look; this is the
+        // no-asset fallback only.
+        ServiceKind.aurral => Icons.music_note_rounded,
         ServiceKind.ombi => Icons.movie_filter_outlined,
         ServiceKind.myspeed => Icons.network_check_outlined,
         ServiceKind.adguardHome => Icons.gpp_good_outlined,
@@ -68,6 +71,8 @@ abstract final class ServiceVisuals {
         ServiceKind.unraid => const Color(0xFFF15A2C),
         ServiceKind.gluetun => const Color(0xFF3B82F6),
         ServiceKind.navidrome => const Color(0xFF0086D6),
+        // Sampled from the bundled Aurral brand icon (its lime accent).
+        ServiceKind.aurral => const Color(0xFF84CC16),
         ServiceKind.ombi => const Color(0xFFDF691A),
         ServiceKind.myspeed => const Color(0xFF06B6D4),
         ServiceKind.adguardHome => const Color(0xFF68BC71),
