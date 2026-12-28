@@ -200,7 +200,7 @@ void main() {
           }),
         },
       );
-      final String key = 'silo-key-9';
+      const String key = 'silo-key-9';
       final SiloClient client = SiloClient(
         baseUrl: 'https://silo.example.test',
         apiKey: key,
@@ -228,7 +228,7 @@ void main() {
           }),
         },
       );
-      final String key = 'silo-key-9';
+      const String key = 'silo-key-9';
       final SiloClient client = SiloClient(
         baseUrl: 'https://silo.example.test',
         apiKey: key,
