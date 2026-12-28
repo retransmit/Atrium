@@ -254,9 +254,30 @@ final transmissionScrollToTopProvider =
 final transmissionSearchProvider =
     StateProvider.family<String, Instance>((Ref ref, Instance _) => '');
 
-/// Compact rows, the web UI's toggle. Kept for the session.
+/// Compact rows, the web UI's toggle.
 final transmissionCompactProvider =
-    StateProvider.family<bool, Instance>((Ref ref, Instance _) => false);
+    NotifierProvider.family<TransmissionCompact, bool, String>(
+  TransmissionCompact.new,
+);
+
+/// Whether a Transmission list uses compact rows, remembered per instance
+/// across launches. Off until someone turns it on. Keyed by id, like
+/// [TransmissionSort].
+class TransmissionCompact extends Notifier<bool> {
+  TransmissionCompact(this.instanceId);
+
+  final String instanceId;
+
+  String get _key => 'transmission.compact.$instanceId';
+
+  @override
+  bool build() => _settingsBox?.get(_key) == 'true';
+
+  Future<void> toggle() async {
+    state = !state;
+    await _settingsBox?.put(_key, '$state');
+  }
+}
 
 /// Hashes of the rows the user long-pressed into a selection. Non-empty is
 /// selection mode. autoDispose so leaving the screen clears it.

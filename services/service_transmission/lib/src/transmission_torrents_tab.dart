@@ -114,7 +114,7 @@ class _TransmissionTorrentsTabState
         ref.watch(transmissionTorrentsProvider(instance));
     final Set<String> selection =
         ref.watch(transmissionSelectionProvider(instance));
-    final bool compact = ref.watch(transmissionCompactProvider(instance));
+    final bool compact = ref.watch(transmissionCompactProvider(instance.id));
     final bool labelsSupported = ref
             .watch(transmissionSessionProvider(instance))
             .value
@@ -399,7 +399,7 @@ class _TransferPanel extends ConsumerWidget {
     final TransmissionSessionStats stats =
         ref.watch(transmissionSessionStatsProvider(instance)).value ??
             const TransmissionSessionStats();
-    final bool compact = ref.watch(transmissionCompactProvider(instance));
+    final bool compact = ref.watch(transmissionCompactProvider(instance.id));
     final int downloading =
         all.where((TransmissionTorrent t) => t.status.isDownloading).length;
     final int seeding =
@@ -588,8 +588,8 @@ class _TransferPanel extends ConsumerWidget {
                           onSet: onSetUp,
                         ),
                       _ => ref
-                          .read(transmissionCompactProvider(instance).notifier)
-                          .update((bool c) => !c),
+                          .read(transmissionCompactProvider(instance.id).notifier)
+                          .toggle(),
                     },
                     itemBuilder: (BuildContext _) => <PopupMenuEntry<String>>[
                       const PopupMenuItem<String>(
