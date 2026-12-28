@@ -7,6 +7,26 @@ import 'package:flutter_staggered_grid_view/flutter_staggered_grid_view.dart';
 import 'package:service_jellyfin/service_jellyfin.dart';
 import 'package:service_silo/service_silo.dart';
 
+/// What an on-server hit is, in the words the requestable section uses:
+/// the kind label Silo's search puts over each library result. Episodes
+/// name their series; kinds outside the three ride unlabeled rather than
+/// guessed at.
+String? siloSearchHitLabel(JellyfinItem item) {
+  switch (item.type) {
+    case 'Movie':
+      return 'Movie';
+    case 'Series':
+      return 'Series';
+    case 'Episode':
+      final String? series = item.seriesName;
+      return (series == null || series.isEmpty)
+          ? 'Episode'
+          : 'Episode of $series';
+    default:
+      return null;
+  }
+}
+
 /// Silo's search: the library surface's results first, and below them
 /// the titles the request flow can act on - Silo's own convention of an
 /// "available to request" section at the bottom of a search. The app bar
@@ -144,6 +164,7 @@ class _SiloSearchResults extends ConsumerWidget {
                           item: item,
                           imageUrl: client.imageUrl(item),
                           backdropUrl: client.bannerOrPosterUrl(item),
+                          label: siloSearchHitLabel(item),
                           onTap: () => openJellyfinSearchItem(
                             context,
                             instance,
@@ -167,6 +188,7 @@ class _SiloSearchResults extends ConsumerWidget {
                         instance: instance,
                         item: item,
                         imageUrl: client.imageUrl(item),
+                        label: siloSearchHitLabel(item),
                         onTap: () => openJellyfinSearchItem(
                           context,
                           instance,
