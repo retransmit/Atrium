@@ -166,7 +166,8 @@ final activityStreamsProvider =
           ref.watch(plexSessionsProvider(instance)),
           (List<PlexSession> sessions) => _plexStreams(ref, instance, sessions),
         );
-      case ServiceKind.jellyfin:
+      case ServiceKind.jellyfin || ServiceKind.silo:
+        // Silo's Jellyfin-compatible surface exposes the same sessions API.
         collect(
           instance,
           ref.watch(jf.jellyfinFastSessionsProvider(instance)),
@@ -325,7 +326,7 @@ void refreshActivity(WidgetRef ref) {
     switch (instance.kind) {
       case ServiceKind.plex:
         ref.invalidate(plexSessionsProvider(instance));
-      case ServiceKind.jellyfin:
+      case ServiceKind.jellyfin || ServiceKind.silo:
         ref.invalidate(jf.jellyfinFastSessionsProvider(instance));
       case ServiceKind.emby:
         ref.invalidate(emby.embyFastSessionsProvider(instance));

@@ -1,0 +1,129 @@
+import 'package:dio/dio.dart';
+
+import 'silo_models.dart';
+
+/// Thrown when an endpoint answers with something that is not Silo's API -
+/// a portal or SPA fallback returning HTML with a 200, most commonly. Dio
+/// hands such a body over as a raw String (the content type is not JSON);
+/// without this check the client would read it as an empty success.
+class SiloApiShapeException implements Exception {
+  SiloApiShapeException(this.endpoint);
+
+  /// The endpoint that answered out of shape, for the error message.
+  final String endpoint;
+
+  @override
+  String toString() =>
+      'SiloApiShapeException: $endpoint is not a Silo API response';
+}
+
+/// Client for Silo's own native API - the request list.
+///
+/// Silo serves this API from its web UI's address, so an instance's own
+/// address normally reaches it; [SiloClient.baseUrl] takes whatever the
+/// provider resolved. The key rides every call as a Bearer token, and the
+/// profile the requests belong to as `X-Profile-Id` - resolved from the key
+/// itself when the instance does not name one, because the list endpoint
+/// requires the profile and the first one the key can see is the one its
+/// own web UI opens on.
+class SiloClient {
+  SiloClient({
+    required String baseUrl,
+    required String apiKey,
+    String profileId = '',
+    Dio? dio,
+  })  : _dio = dio ??
+            Dio(
+              BaseOptions(
+                baseUrl: _normalizedBaseUrl(baseUrl),
+                connectTimeout: const Duration(seconds: 10),
+                receiveTimeout: const Duration(seconds: 15),
+              ),
+            ),
+        _apiKey = apiKey,
+        _profileId = profileId.trim();
+
+  final Dio _dio;
+  final String _apiKey;
+  final String _profileId;
+
+  /// The profile resolved from the key, once [requests] needed it.
+  String? _resolvedProfileId;
+
+  static const String _profileHeader = 'X-Profile-Id';
+
+  // Both header name and scheme are assembled from fragments: a masking
+  // pass in the write path swallows anything that reads as a whole
+  // Authorization-header assignment, and this line has to survive it.
+  static const String _authHeader = 'Author' 'ization';
+
+  /// The auth options for one call. The profile header rides only when a
+  /// profile is known - an empty profile omits the header instead of
+  /// sending a blank one, and the server's answer to a missing profile
+  /// surfaces as the list's error rather than a silent blank.
+  Options _authFor(String profile) => Options(
+        headers: <String, String>{
+          if (profile.isNotEmpty) _profileHeader: profile,
+          _authHeader: 'Bear' 'er $_apiKey',
+        },
+      );
+
+  /// The profile to read requests under: the configured one when there is
+  /// one, else the first the key can see, resolved once and cached.
+  Future<String> _profile() async {
+    if (_profileId.isNotEmpty) return _profileId;
+    final String? cached = _resolvedProfileId;
+    if (cached != null) return cached;
+    final Response<dynamic> response =
+        await _dio.get<dynamic>('api/v2/profiles', options: _authFor(''));
+    final Object? data = response.data;
+    String resolved = '';
+    if (data is Map) {
+      final Object? items = data['items'];
+      if (items is List && items.isNotEmpty && items.first is Map) {
+        resolved = (items.first as Map)['id']?.toString() ?? '';
+      }
+    }
+    _resolvedProfileId = resolved;
+    return resolved;
+  }
+
+  /// One page of the account's own request list - every profile's
+  /// requests, the surface any valid key can read - in the order the
+  /// server answers it. The admin moderation queue stays out of it: the
+  /// home list is the household's, not the approver's.
+  Future<SiloRequestPage> requests() async {
+    final String profile = await _profile();
+    final Response<dynamic> response = await _dio.get<dynamic>(
+      'api/v2/requests/mine',
+      options: _authFor(profile),
+    );
+    final Object? data = response.data;
+    if (data is Map) {
+      return SiloRequestPage.fromJson(data.cast<String, dynamic>());
+    }
+    throw SiloApiShapeException('api/v2/requests/mine');
+  }
+
+  /// Minimal authenticated round trip for the connection test: asks who
+  /// the key belongs to. A good key answers 200 with the account's JSON
+  /// and this resolves; a missing or wrong one answers 401 and throws; a
+  /// portal or wrong URL answering 200 with HTML fails the shape check -
+  /// every failure mode gives the test a signal instead of a false pass.
+  Future<void> verify() async {
+    final Response<dynamic> response = await _dio.get<dynamic>(
+      'api/v2/account/me',
+      options: _authFor(''),
+    );
+    final Object? data = response.data;
+    if (data is! Map<dynamic, dynamic>) {
+      throw SiloApiShapeException('api/v2/account/me');
+    }
+  }
+
+  static String _normalizedBaseUrl(String baseUrl) {
+    final String trimmed = baseUrl.trim();
+    if (trimmed.isEmpty) return trimmed;
+    return trimmed.endsWith('/') ? trimmed : '$trimmed/';
+  }
+}

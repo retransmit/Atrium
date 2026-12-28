@@ -22,7 +22,8 @@ final activeStreamCountProvider = Provider.autoDispose<int>((Ref ref) {
       case ServiceKind.tautulli:
         count +=
             ref.watch(tautulliActivityProvider(i)).value?.sessions.length ?? 0;
-      case ServiceKind.jellyfin:
+      case ServiceKind.jellyfin || ServiceKind.silo:
+        // Silo's Jellyfin-compatible surface exposes the same sessions API.
         count += ref.watch(jf.jellyfinSessionsProvider(i)).value?.length ?? 0;
       case ServiceKind.emby:
         count += ref.watch(emby.embySessionsProvider(i)).value?.length ?? 0;

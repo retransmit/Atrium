@@ -42,6 +42,7 @@ void main() {
         'gotify',
         'technitium',
         'bookorbit',
+        'silo',
       ],
     );
   });
@@ -194,12 +195,26 @@ void main() {
 
   test('BookOrbit is registered as a userPass media server', () {
     expect(ServiceKind.bookorbit.displayName, 'BookOrbit');
-    expect(ServiceKind.bookorbit.tagline, 'Books & audiobooks');
+    expect(ServiceKind.bookorbit.tagline, 'Books & requests');
     expect(ServiceKind.bookorbit.isBeta, isTrue);
     expect(ServiceKind.bookorbit.defaultPort, 3000);
     expect(ServiceKind.bookorbit.authStyle, AuthStyle.userPass);
     expect(ServiceKind.bookorbit.role, ServiceRole.mediaServer);
     expect(ServiceKind.bookorbit.acceptsTorrents, isFalse);
+  });
+
+  test('Silo is registered as an apiKey media service', () {
+    expect(ServiceKind.silo.displayName, 'Silo');
+    expect(ServiceKind.silo.tagline, 'Requests & media server');
+    expect(ServiceKind.silo.isBeta, isTrue);
+    // Silo's Jellyfin-compatible surface listens where Jellyfin's would.
+    expect(ServiceKind.silo.defaultPort, 8096);
+    // One key for both surfaces: the Jellyfin-compatible token and the
+    // Bearer key of Silo's own native API.
+    expect(ServiceKind.silo.authStyle, AuthStyle.apiKey);
+    // Media and requests together: the card sits among the media servers.
+    expect(ServiceKind.silo.role, ServiceRole.mediaServer);
+    expect(ServiceKind.silo.acceptsTorrents, isFalse);
   });
 
   test('existing services retain their default ports', () {

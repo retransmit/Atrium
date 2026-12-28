@@ -36,16 +36,15 @@ enum ServiceKind {
   slskd,
   gotify,
   technitium,
-  bookorbit;
+  bookorbit,
+  silo;
 
   /// All [ServiceKind] entries sorted alphabetically by their display name.
-  static List<ServiceKind> get sortedValues =>
-      ServiceKind.values.toList()
-        ..sort(
-          (ServiceKind a, ServiceKind b) => a.displayName
-              .toLowerCase()
-              .compareTo(b.displayName.toLowerCase()),
-        );
+  static List<ServiceKind> get sortedValues => ServiceKind.values.toList()
+    ..sort(
+      (ServiceKind a, ServiceKind b) =>
+          a.displayName.toLowerCase().compareTo(b.displayName.toLowerCase()),
+    );
 }
 
 /// Static metadata about a [ServiceKind] - display name, default port, the
@@ -88,6 +87,7 @@ extension ServiceKindX on ServiceKind {
         ServiceKind.gotify => 'Gotify',
         ServiceKind.technitium => 'Technitium DNS',
         ServiceKind.bookorbit => 'BookOrbit',
+        ServiceKind.silo => 'Silo',
       };
 
   /// One-line role description.
@@ -124,7 +124,10 @@ extension ServiceKindX on ServiceKind {
         ServiceKind.slskd => 'Soulseek client',
         ServiceKind.gotify => 'Notifications',
         ServiceKind.technitium => 'Network-wide DNS & ad blocking',
-        ServiceKind.bookorbit => 'Books & audiobooks',
+        ServiceKind.bookorbit => 'Books & requests',
+        // Silo replicates Seerr's requests beside a Jellyfin-compatible
+        // media server, so the tagline says both.
+        ServiceKind.silo => 'Requests & media server',
       };
 
   /// Whether this service's integration is still in beta. Surfaced as a
@@ -138,7 +141,8 @@ extension ServiceKindX on ServiceKind {
         ServiceKind.slskd ||
         ServiceKind.gotify ||
         ServiceKind.technitium ||
-        ServiceKind.bookorbit =>
+        ServiceKind.bookorbit ||
+        ServiceKind.silo =>
           true,
         _ => false,
       };
@@ -191,6 +195,9 @@ extension ServiceKindX on ServiceKind {
         ServiceKind.technitium => 5380,
         // BookOrbit's own Docker image listens on 3000.
         ServiceKind.bookorbit => 3000,
+        // Silo's Jellyfin-compatible surface listens where Jellyfin's
+        // would: 8096.
+        ServiceKind.silo => 8096,
       };
 
   /// What auth flow the service uses by default. Some services (Jellyfin) can
@@ -210,6 +217,9 @@ extension ServiceKindX on ServiceKind {
         ServiceKind.myspeed ||
         ServiceKind.cleanuparr ||
         ServiceKind.ombi ||
+        // Silo's single key is both its Jellyfin-compatible token and the
+        // Bearer key of its own native API.
+        ServiceKind.silo ||
         // A client token; an application token can only post messages.
         ServiceKind.gotify ||
         ServiceKind.technitium =>
@@ -218,9 +228,7 @@ extension ServiceKindX on ServiceKind {
         // first RPC parameter rather than as a header. It is optional - a
         // daemon with no secret answers anyone - so the form must not
         // demand one.
-        ServiceKind.aria2 ||
-        ServiceKind.slskd =>
-          AuthStyle.apiKey,
+        ServiceKind.aria2 || ServiceKind.slskd => AuthStyle.apiKey,
         // Transmission and rTorrent both use HTTP Basic, and for both it is
         // *optional* - rTorrent's XML-RPC has no auth of its own and is only
         // protected when someone puts a proxy in front - so the form must not
@@ -267,7 +275,10 @@ extension ServiceKindX on ServiceKind {
         ServiceKind.plex ||
         ServiceKind.navidrome ||
         // A library server for books and audiobooks, requests included.
-        ServiceKind.bookorbit =>
+        ServiceKind.bookorbit ||
+        // Silo replicates Seerr's requests beside a Jellyfin-compatible
+        // media server - media and requests together.
+        ServiceKind.silo =>
           ServiceRole.mediaServer,
         ServiceKind.qbittorrent ||
         ServiceKind.sabnzbd ||

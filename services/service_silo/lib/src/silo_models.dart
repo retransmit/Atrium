@@ -1,0 +1,156 @@
+/// One request on Silo's list.
+///
+/// [state] is the one state to show a user (pending, approved, processing,
+/// partially_available, available, declined, cancelled or failed);
+/// [status] is the download job's own progress (pending, approved, queued,
+/// downloading, completed); [outcome] says whether the request still
+/// stands (active, declined, cancelled or failed).
+class SiloRequestItem {
+  const SiloRequestItem({
+    required this.id,
+    required this.title,
+    this.year,
+    this.tmdbId,
+    required this.mediaType,
+    required this.state,
+    required this.status,
+    required this.outcome,
+    required this.source,
+    required this.provider,
+    required this.isAnime,
+    required this.seasons,
+    this.posterPath,
+    this.posterUrl,
+    this.overview,
+    this.downloadPercent,
+    this.downloadPhase,
+    this.requestedByUserId,
+    this.lastError,
+    this.approvedAt,
+    required this.createdAt,
+    this.updatedAt,
+  });
+
+  final String id;
+  final String title;
+  final int? year;
+  final int? tmdbId;
+  final String mediaType;
+  final String state;
+  final String status;
+  final String outcome;
+  final String source;
+  final String provider;
+  final bool isAnime;
+  final List<int> seasons;
+  final String? posterPath;
+  final String? posterUrl;
+
+  /// The request's synopsis, when the server carries one.
+  final String? overview;
+
+  /// How far the request's downloads are over all its servers, while any
+  /// reports them: the percentage, and the phase needing the most
+  /// attention. Absent when no server reports a download yet.
+  final int? downloadPercent;
+  final String? downloadPhase;
+  final String? requestedByUserId;
+  final String? lastError;
+  final DateTime? approvedAt;
+  final DateTime createdAt;
+  final DateTime? updatedAt;
+
+  /// When the request was filed - the dashboard line sorts on it.
+  DateTime get requestedAt => createdAt;
+
+  /// Whether the request still waits on someone's approval.
+  bool get needsApproval => state == 'pending';
+
+  factory SiloRequestItem.fromJson(Map<String, dynamic> json) {
+    return SiloRequestItem(
+      id: json['id'] as String? ?? '',
+      title: json['title'] as String? ?? '',
+      year: json['year'] as int?,
+      tmdbId: json['tmdb_id'] as int?,
+      mediaType: json['media_type'] as String? ?? '',
+      state: json['state'] as String? ?? '',
+      status: json['status'] as String? ?? '',
+      outcome: json['outcome'] as String? ?? '',
+      source: json['source'] as String? ?? '',
+      provider: json['provider'] as String? ?? '',
+      isAnime: json['is_anime'] as bool? ?? false,
+      seasons: (json['seasons'] as List<dynamic>? ?? const <dynamic>[])
+          .whereType<int>()
+          .toList(),
+      posterPath: json['poster_path'] as String?,
+      posterUrl: json['poster_url'] as String?,
+      overview: json['overview'] as String?,
+      downloadPercent: _download(json)?['percent'] as int?,
+      downloadPhase: _download(json)?['phase'] as String?,
+      requestedByUserId: json['requested_by_user_id'] as String?,
+      lastError: json['last_error'] as String?,
+      approvedAt: _parseDate(json['approved_at']),
+      createdAt: _parseDate(json['created_at']) ?? DateTime(1970),
+      updatedAt: _parseDate(json['updated_at']),
+    );
+  }
+
+  static DateTime? _parseDate(Object? value) =>
+      value is String ? DateTime.tryParse(value) : null;
+
+  static Map<String, dynamic>? _download(Map<String, dynamic> json) =>
+      json['download'] is Map<String, dynamic>
+          ? json['download'] as Map<String, dynamic>
+          : null;
+}
+
+const String _tmdbImages = 'https://image.tmdb.org/t/p/';
+
+/// A poster URL for the TMDB image path Silo stores on the request. TMDB
+/// paths arrive relative (`/abc.jpg`) and resolve through TMDB's public
+/// image CDN - no key, no proxy; a source that stores a full URL has it
+/// used as it is. The server's own poster proxy (`poster_url`) is an
+/// admin-read field that needs the row's credentials, so it is not the
+/// carrier here.
+String? siloPosterUrl(String? path, {String size = 'w342'}) {
+  final String? p = path?.trim();
+  if (p == null || p.isEmpty) {
+    return null;
+  }
+  if (p.startsWith('http://') || p.startsWith('https://')) {
+    return p;
+  }
+  return '$_tmdbImages$size${p.startsWith('/') ? p : '/$p'}';
+}
+
+/// One page of Silo's request list. The wire envelope carries the items
+/// plus a cursor page of its own.
+class SiloRequestPage {
+  const SiloRequestPage({
+    this.items = const <SiloRequestItem>[],
+    this.hasMore = false,
+    this.nextCursor,
+  });
+
+  final List<SiloRequestItem> items;
+  final bool hasMore;
+  final String? nextCursor;
+
+  /// The wire envelope: `items` plus a `page` of cursor information.
+  factory SiloRequestPage.fromJson(Map<String, dynamic> json) {
+    final Object? pageInfo = json['page'];
+    final Object? rawItems = json['items'];
+    return SiloRequestPage(
+      items: rawItems is List
+          ? rawItems
+              .whereType<Map<String, dynamic>>()
+              .map(SiloRequestItem.fromJson)
+              .toList()
+          : const <SiloRequestItem>[],
+      hasMore: pageInfo is Map<String, dynamic> && pageInfo['has_more'] == true,
+      nextCursor: pageInfo is Map<String, dynamic>
+          ? pageInfo['next_cursor'] as String?
+          : null,
+    );
+  }
+}

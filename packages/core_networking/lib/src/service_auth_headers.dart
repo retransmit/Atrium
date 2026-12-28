@@ -17,7 +17,10 @@ Set<String> serviceAuthHeaderNames(ServiceKind kind, InstanceAuth auth) {
       switch (kind) {
         case ServiceKind.speedtestTracker ||
               ServiceKind.tracearr ||
-              ServiceKind.technitium:
+              ServiceKind.technitium ||
+              // Silo's native API reads its key as a Bearer token, the
+              // same way the interceptor sends it for the health probe.
+              ServiceKind.silo:
           return const <String>{'Authorization', 'Accept'};
         case ServiceKind.sabnzbd || ServiceKind.tautulli:
           // Query parameter, not a header, so nothing collides.

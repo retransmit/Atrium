@@ -82,6 +82,7 @@ void main() {
       ServiceKind.rtorrent,
       ServiceKind.adguardHome,
       ServiceKind.glances,
+      ServiceKind.silo,
     });
   });
 
