@@ -72,7 +72,10 @@ class AuthInterceptor extends Interceptor {
         switch (kind) {
           case ServiceKind.speedtestTracker ||
                 ServiceKind.tracearr ||
-                ServiceKind.technitium:
+                ServiceKind.technitium ||
+                // Silo's native API reads its key as a Bearer token, and
+                // the health probe rides the instance's shared client.
+                ServiceKind.silo:
             options.headers['Authorization'] = 'Bearer $apiKey';
             options.headers['Accept'] = 'application/json';
           case ServiceKind.sabnzbd || ServiceKind.tautulli:

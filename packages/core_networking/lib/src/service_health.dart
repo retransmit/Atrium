@@ -78,9 +78,11 @@ enum _HealthMode {
     // Plex: X-Plex-Token is attached; /identity returns server identity.
     case ServiceKind.plex:
       return (path: 'identity', mode: _HealthMode.authed);
-    // Media servers expose an unauthenticated public-info endpoint.
+    // Media servers expose an unauthenticated public-info endpoint. Silo's
+    // Jellyfin-compatible surface answers the same one.
     case ServiceKind.jellyfin:
     case ServiceKind.emby:
+    case ServiceKind.silo:
       return (path: 'System/Info/Public', mode: _HealthMode.publicEndpoint);
     // qBittorrent needs a session cookie we don't mint in a probe; any
     // response means the WebUI is up.
@@ -194,10 +196,7 @@ String? _probeBody(Instance instance) => switch (instance.kind) {
 String _aria2ProbeBody(Instance instance) {
   final String secret = switch (instance.auth) {
     InstanceAuthApiKey(:final String apiKey) => apiKey,
-    InstanceAuthUserPass() ||
-    InstanceAuthPlex() ||
-    InstanceAuthCookie() =>
-      '',
+    InstanceAuthUserPass() || InstanceAuthPlex() || InstanceAuthCookie() => '',
   };
   return jsonEncode(<String, dynamic>{
     'jsonrpc': '2.0',
@@ -253,8 +252,7 @@ class HealthProbe {
             ? <String, dynamic>{anonymousRequestExtra: true}
             : null,
         receiveTimeout: const Duration(seconds: 8),
-        contentType:
-            body == null ? null : _probeContentType(instance.kind),
+        contentType: body == null ? null : _probeContentType(instance.kind),
         responseType: body == null ? null : ResponseType.plain,
       );
       final String probePath = _probePath(instance, cfg.path);
