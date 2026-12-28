@@ -130,7 +130,8 @@ class _SearchResults extends ConsumerWidget {
                 item: item,
                 imageUrl: client.imageUrl(item),
                 backdropUrl: client.bannerOrPosterUrl(item),
-                onTap: () => _openItem(context, client, item),
+                onTap: () =>
+                    openJellyfinSearchItem(context, instance, client, item),
               );
             },
           );
@@ -148,59 +149,64 @@ class _SearchResults extends ConsumerWidget {
               instance: instance,
               item: item,
               imageUrl: client.imageUrl(item),
-              onTap: () => _openItem(context, client, item),
+              onTap: () =>
+                  openJellyfinSearchItem(context, instance, client, item),
             );
           },
         );
       },
     );
   }
+}
 
-  void _openItem(
-    BuildContext context,
-    JellyfinClient client,
-    JellyfinItem item,
-  ) {
-    if (item.type == 'MusicAlbum') {
-      pushScreen<void>(
-        context,
-        JellyfinAlbumScreen(
-          instance: instance,
-          albumId: item.id,
-          albumName: item.name,
-          albumArtist:
-              item.artists.isNotEmpty ? item.artists.first : 'Unknown Artist',
-          albumOverview: item.overview,
-          albumGenres: item.genres,
-          albumImageUrl: client.imageUrl(item),
-        ),
-      );
-    } else if (item.type == 'Series') {
-      pushScreen<void>(
-        context,
-        JellyfinItemDetailScreen(instance: instance, itemId: item.id),
-      );
-    } else if (item.type == 'Season') {
-      pushScreen<void>(
-        context,
-        JellyfinSeasonScreen(
-          instance: instance,
-          seriesId: item.seriesId ?? item.parentId ?? '',
-          seasonId: item.id,
-          seasonName: item.name,
-          seasonImageUrl: client.imageUrl(item),
-        ),
-      );
-    } else if (jellyfinContainerTypes.contains(item.type)) {
-      pushScreen<void>(
-        context,
-        JellyfinFolderScreen(instance: instance, item: item),
-      );
-    } else {
-      pushScreen<void>(
-        context,
-        JellyfinItemDetailScreen(instance: instance, itemId: item.id),
-      );
-    }
+/// Where a search result opens: the item's type decides the screen, the
+/// way the library grid routes it. Shared by the Jellyfin delegate and
+/// Silo's, whose library half searches the same jellycompat surface.
+void openJellyfinSearchItem(
+  BuildContext context,
+  Instance instance,
+  JellyfinClient client,
+  JellyfinItem item,
+) {
+  if (item.type == 'MusicAlbum') {
+    pushScreen<void>(
+      context,
+      JellyfinAlbumScreen(
+        instance: instance,
+        albumId: item.id,
+        albumName: item.name,
+        albumArtist:
+            item.artists.isNotEmpty ? item.artists.first : 'Unknown Artist',
+        albumOverview: item.overview,
+        albumGenres: item.genres,
+        albumImageUrl: client.imageUrl(item),
+      ),
+    );
+  } else if (item.type == 'Series') {
+    pushScreen<void>(
+      context,
+      JellyfinItemDetailScreen(instance: instance, itemId: item.id),
+    );
+  } else if (item.type == 'Season') {
+    pushScreen<void>(
+      context,
+      JellyfinSeasonScreen(
+        instance: instance,
+        seriesId: item.seriesId ?? item.parentId ?? '',
+        seasonId: item.id,
+        seasonName: item.name,
+        seasonImageUrl: client.imageUrl(item),
+      ),
+    );
+  } else if (jellyfinContainerTypes.contains(item.type)) {
+    pushScreen<void>(
+      context,
+      JellyfinFolderScreen(instance: instance, item: item),
+    );
+  } else {
+    pushScreen<void>(
+      context,
+      JellyfinItemDetailScreen(instance: instance, itemId: item.id),
+    );
   }
 }

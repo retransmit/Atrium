@@ -65,3 +65,16 @@ final siloRequestsProvider =
   final SiloClient client = ref.watch(siloClientProvider(instance));
   return client.requests();
 });
+
+/// One page of the catalog search behind the request flow: the titles a
+/// query matches, each carrying the server's verdict on whether the
+/// viewer may request it now. The search's requestable section filters on
+/// that verdict alone - it already accounts for library presence and
+/// active requests.
+final siloRequestSearchProvider =
+    FutureProvider.family<SiloRequestSearchPage, (Instance, String)>(
+        (Ref ref, (Instance, String) args) async {
+  final (Instance instance, String query) = args;
+  final SiloClient client = ref.watch(siloClientProvider(instance));
+  return client.requestSearch(query);
+});

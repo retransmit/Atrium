@@ -105,6 +105,49 @@ class SiloClient {
     throw SiloApiShapeException('api/v2/requests/mine');
   }
 
+  /// One page of Silo's catalog search for the request flow: every title
+  /// the server knows for [query], each carrying its availability and the
+  /// server's verdict on whether the viewer may request it now.
+  Future<SiloRequestSearchPage> requestSearch(String query) async {
+    final String profile = await _profile();
+    final Response<dynamic> response = await _dio.get<dynamic>(
+      'api/v2/requests/search',
+      queryParameters: <String, dynamic>{'q': query},
+      options: _authFor(profile),
+    );
+    final Object? data = response.data;
+    if (data is Map) {
+      return SiloRequestSearchPage.fromJson(data.cast<String, dynamic>());
+    }
+    throw SiloApiShapeException('api/v2/requests/search');
+  }
+
+  /// Submit a request for one catalog title. A series sends no season
+  /// list: the server requests every aired season not yet complete in the
+  /// library, which is what a viewer asking for a show means. A created
+  /// request answers 201; a refusal - already requested, not allowed -
+  /// arrives as a problem document and throws.
+  Future<void> createRequest({
+    required String mediaType,
+    required int tmdbId,
+    required String title,
+    int? year,
+    String? posterPath,
+  }) async {
+    final String profile = await _profile();
+    await _dio.post<dynamic>(
+      'api/v2/requests',
+      data: <String, dynamic>{
+        'media_type': mediaType,
+        'tmdb_id': tmdbId,
+        'title': title,
+        if (year != null) 'year': year,
+        if (posterPath != null) 'poster_path': posterPath,
+      },
+      options: _authFor(profile),
+    );
+  }
+
   /// Minimal authenticated round trip for the connection test: asks who
   /// the key belongs to. A good key answers 200 with the account's JSON
   /// and this resolves; a missing or wrong one answers 401 and throws; a

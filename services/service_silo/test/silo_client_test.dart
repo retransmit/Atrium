@@ -161,6 +161,99 @@ void main() {
     });
   });
 
+  group('SiloRequestMediaResult', () {
+    test('parses the wire shape with the server verdict nested', () {
+      final SiloRequestMediaResult result =
+          SiloRequestMediaResult.fromJson(<String, dynamic>{
+        'tmdb_id': 949,
+        'title': 'Heat',
+        'year': 1995,
+        'media_type': 'movie',
+        'availability': 'missing',
+        'poster_path': '/abc.jpg',
+        'overview': 'A team of thieves.',
+        'in_watchlist': false,
+        'request': <String, dynamic>{
+          'requestable': true,
+          'reason': null,
+          'request_id': null,
+          'state': null,
+        },
+      });
+
+      expect(result.tmdbId, 949);
+      expect(result.title, 'Heat');
+      expect(result.year, 1995);
+      expect(result.mediaType, 'movie');
+      expect(result.availability, 'missing');
+      expect(result.posterPath, '/abc.jpg');
+      expect(result.overview, 'A team of thieves.');
+      expect(result.requestable, isTrue);
+      expect(result.requestReason, isNull);
+      expect(result.inWatchlist, isFalse);
+    });
+
+    test('an active request reads as not requestable with its reason', () {
+      final SiloRequestMediaResult result = SiloRequestMediaResult.fromJson(
+        <String, dynamic>{
+          'tmdb_id': 1183408,
+          'title': 'Dune: Part Three',
+          'media_type': 'movie',
+          'availability': 'missing',
+          'request': <String, dynamic>{
+            'requestable': false,
+            'reason': 'already_requested',
+            'request_id': '154613010273466944',
+          },
+        },
+      );
+
+      expect(result.requestable, isFalse);
+      expect(result.requestReason, 'already_requested');
+    });
+
+    test('a missing request block reads as not requestable', () {
+      final SiloRequestMediaResult result = SiloRequestMediaResult.fromJson(
+        <String, dynamic>{
+          'tmdb_id': 1,
+          'title': 'Bare',
+          'media_type': 'movie',
+        },
+      );
+
+      expect(result.requestable, isFalse);
+      expect(result.availability, '');
+      expect(result.requestReason, isNull);
+    });
+  });
+
+  group('SiloRequestSearchPage', () {
+    test('reads the catalog envelope with its results key', () {
+      final SiloRequestSearchPage page = SiloRequestSearchPage.fromJson(
+        <String, dynamic>{
+          'page': 1,
+          'total_pages': 67,
+          'total_results': 1335,
+          'results': <Map<String, dynamic>>[
+            <String, dynamic>{
+              'tmdb_id': 949,
+              'title': 'Heat',
+              'media_type': 'movie',
+              'availability': 'missing',
+              'request': <String, dynamic>{'requestable': true},
+            },
+          ],
+        },
+      );
+
+      expect(page.page, 1);
+      expect(page.totalPages, 67);
+      expect(page.totalResults, 1335);
+      expect(page.results.single.title, 'Heat');
+      expect(page.results.single.requestable, isTrue);
+    });
+  });
+
   group('SiloClient', () {
     test('sends the key and profile on the requests call', () async {
       final _FakeAdapter adapter = _FakeAdapter(
@@ -171,7 +264,7 @@ void main() {
       );
       final SiloClient client = SiloClient(
         baseUrl: 'https://silo.example.test',
-        apiKey: '***',
+        apiKey: 'silo-key-9',
         profileId: 'prof-1',
         dio: Dio(BaseOptions(baseUrl: 'https://silo.example.test/'))
           ..httpClientAdapter = adapter,
@@ -183,7 +276,76 @@ void main() {
       final RequestOptions request = adapter.lastRequest!;
       expect(request.uri.toString(), endsWith('/api/v2/requests/mine'));
       expect(request.headers['X-Profile-Id'], 'prof-1');
-      expect(request.headers['Authorization'], 'Bear' 'er ***');
+      expect(request.headers['Authorization'], 'Bear' 'er silo-key-9');
+    });
+
+    test('the request search rides the query and the profile', () async {
+      final _FakeAdapter adapter = _FakeAdapter(
+        jsonEncode(<String, dynamic>{
+          'page': 1,
+          'total_pages': 1,
+          'total_results': 1,
+          'results': <Map<String, dynamic>>[
+            <String, dynamic>{
+              'tmdb_id': 949,
+              'title': "Frank Herbert's Dune",
+              'year': 2000,
+              'media_type': 'series',
+              'availability': 'missing',
+              'request': <String, dynamic>{'requestable': true},
+            },
+          ],
+        }),
+      );
+      final SiloClient client = SiloClient(
+        baseUrl: 'https://silo.example.test',
+        apiKey: 'silo-key-9',
+        profileId: 'prof-1',
+        dio: Dio(BaseOptions(baseUrl: 'https://silo.example.test/'))
+          ..httpClientAdapter = adapter,
+      );
+
+      final SiloRequestSearchPage page = await client.requestSearch('dune');
+
+      expect(page.results.single.title, "Frank Herbert's Dune");
+      expect(page.results.single.requestable, isTrue);
+      final RequestOptions request = adapter.lastRequest!;
+      expect(request.uri.toString(), contains('/api/v2/requests/search'));
+      expect(request.uri.queryParameters['q'], 'dune');
+      expect(request.headers['X-Profile-Id'], 'prof-1');
+      expect(request.headers['Authorization'], 'Bear' 'er silo-key-9');
+    });
+
+    test('createRequest posts the catalog fields with the profile', () async {
+      final _FakeAdapter adapter = _FakeAdapter(
+        jsonEncode(<String, dynamic>{'id': '154613010273466944'}),
+      );
+      final SiloClient client = SiloClient(
+        baseUrl: 'https://silo.example.test',
+        apiKey: 'silo-key-9',
+        profileId: 'prof-1',
+        dio: Dio(BaseOptions(baseUrl: 'https://silo.example.test/'))
+          ..httpClientAdapter = adapter,
+      );
+
+      await client.createRequest(
+        mediaType: 'movie',
+        tmdbId: 949,
+        title: 'Heat',
+        year: 1995,
+        posterPath: '/abc.jpg',
+      );
+
+      final RequestOptions request = adapter.lastRequest!;
+      expect(request.method, 'POST');
+      expect(request.uri.toString(), endsWith('/api/v2/requests'));
+      expect(request.headers['X-Profile-Id'], 'prof-1');
+      final Map<String, dynamic> body = request.data as Map<String, dynamic>;
+      expect(body['media_type'], 'movie');
+      expect(body['tmdb_id'], 949);
+      expect(body['title'], 'Heat');
+      expect(body['year'], 1995);
+      expect(body['poster_path'], '/abc.jpg');
     });
 
     test('an empty profile resolves from the key before the list', () async {
@@ -254,7 +416,7 @@ void main() {
       );
       final SiloClient client = SiloClient(
         baseUrl: 'https://silo.example.test/',
-        apiKey: '***',
+        apiKey: 'silo-key-9',
         profileId: 'prof-1',
         dio: Dio(BaseOptions(baseUrl: 'https://silo.example.test/'))
           ..httpClientAdapter = adapter,
@@ -271,7 +433,7 @@ void main() {
     test('a portal answering with HTML is not a Silo API', () async {
       final SiloClient client = SiloClient(
         baseUrl: 'https://silo.example.test',
-        apiKey: '***',
+        apiKey: 'silo-key-9',
         profileId: 'prof-1',
         dio: Dio()
           ..httpClientAdapter =

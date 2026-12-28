@@ -154,3 +154,92 @@ class SiloRequestPage {
     );
   }
 }
+
+/// One catalog title from Silo's request search: what the server knows
+/// about a TMDB title, whether the library holds it, and the server's
+/// verdict on whether the viewer may request it now. The verdict is the
+/// server's alone - it already accounts for library presence and active
+/// requests - so the app filters on it rather than re-deriving it.
+class SiloRequestMediaResult {
+  const SiloRequestMediaResult({
+    required this.tmdbId,
+    required this.title,
+    required this.mediaType,
+    this.year,
+    this.posterPath,
+    this.overview,
+    this.availability = '',
+    this.requestable = false,
+    this.requestReason,
+    this.inWatchlist = false,
+  });
+
+  final int tmdbId;
+  final String title;
+  final String mediaType;
+  final int? year;
+  final String? posterPath;
+  final String? overview;
+
+  /// "missing" or "available": whether the server's catalog holds it.
+  final String availability;
+
+  /// Whether the viewer may request this title now.
+  final bool requestable;
+
+  /// Why the title is not requestable, when it is not - "already_available",
+  /// "already_requested", and the like.
+  final String? requestReason;
+
+  final bool inWatchlist;
+
+  factory SiloRequestMediaResult.fromJson(Map<String, dynamic> json) {
+    final Object? request = json['request'];
+    final Map<String, dynamic>? state =
+        request is Map ? request.cast<String, dynamic>() : null;
+    return SiloRequestMediaResult(
+      tmdbId: json['tmdb_id'] as int? ?? 0,
+      title: json['title'] as String? ?? '',
+      mediaType: json['media_type'] as String? ?? '',
+      year: json['year'] as int?,
+      posterPath: json['poster_path'] as String?,
+      overview: json['overview'] as String?,
+      availability: json['availability'] as String? ?? '',
+      requestable: state?['requestable'] == true,
+      requestReason: state?['reason'] as String?,
+      inWatchlist: json['in_watchlist'] as bool? ?? false,
+    );
+  }
+}
+
+/// One page of the request search. The envelope is
+/// {page, total_pages, total_results, results} - note the results key,
+/// which differs from the request list's items.
+class SiloRequestSearchPage {
+  const SiloRequestSearchPage({
+    this.page = 1,
+    this.totalPages = 0,
+    this.totalResults = 0,
+    this.results = const <SiloRequestMediaResult>[],
+  });
+
+  final int page;
+  final int totalPages;
+  final int totalResults;
+  final List<SiloRequestMediaResult> results;
+
+  factory SiloRequestSearchPage.fromJson(Map<String, dynamic> json) {
+    final Object? raw = json['results'];
+    return SiloRequestSearchPage(
+      page: json['page'] as int? ?? 1,
+      totalPages: json['total_pages'] as int? ?? 0,
+      totalResults: json['total_results'] as int? ?? 0,
+      results: raw is List
+          ? raw
+              .whereType<Map<String, dynamic>>()
+              .map(SiloRequestMediaResult.fromJson)
+              .toList()
+          : const <SiloRequestMediaResult>[],
+    );
+  }
+}
