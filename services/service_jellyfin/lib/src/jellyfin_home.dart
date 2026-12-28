@@ -604,6 +604,7 @@ class JellyfinPosterCard extends ConsumerWidget {
     required this.instance,
     required this.item,
     required this.imageUrl,
+    this.label,
     required this.onTap,
     super.key,
   });
@@ -611,6 +612,9 @@ class JellyfinPosterCard extends ConsumerWidget {
   final Instance instance;
   final JellyfinItem item;
   final String? imageUrl;
+
+  /// Small kind label above the name - see [JellyfinBannerCard.label].
+  final String? label;
   final VoidCallback? onTap;
 
   @override
@@ -785,6 +789,17 @@ class JellyfinPosterCard extends ConsumerWidget {
             ),
           ),
           const SizedBox(height: Insets.xs),
+          if (label != null) ...<Widget>[
+            Text(
+              label!,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.labelSmall?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+            const SizedBox(height: 2),
+          ],
           Text(
             item.seriesName ?? item.name,
             maxLines: 1,
@@ -869,6 +884,7 @@ class JellyfinBannerCard extends ConsumerWidget {
     required this.item,
     required this.imageUrl,
     this.backdropUrl,
+    this.label,
     required this.onTap,
     super.key,
   });
@@ -877,6 +893,11 @@ class JellyfinBannerCard extends ConsumerWidget {
   final JellyfinItem item;
   final String? imageUrl;
   final String? backdropUrl;
+
+  /// Small kind label above the name - what the item IS (movie, series,
+  /// episode of a named series). Null renders nothing, so callers that
+  /// do not label keep the card exactly as it was.
+  final String? label;
   final VoidCallback? onTap;
 
   @override
@@ -1103,6 +1124,17 @@ class JellyfinBannerCard extends ConsumerWidget {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: <Widget>[
+                            if (label != null) ...<Widget>[
+                              Text(
+                                label!,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color: theme.colorScheme.onSurfaceVariant,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                            ],
                             Text(
                               item.seriesName ?? item.name,
                               maxLines: 1,
