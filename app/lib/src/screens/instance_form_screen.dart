@@ -72,6 +72,19 @@ class _InstanceFormScreenState extends ConsumerState<InstanceFormScreen> {
   final TextEditingController _username = TextEditingController();
   final TextEditingController _password = TextEditingController();
 
+  /// Silo's native API address and profile. Both derive from the key and
+  /// the instance's own address; a saved value - an older build's form
+  /// could set them - outranks the derivation, so the fields show whenever
+  /// one exists, making an invisible override clearable instead of
+  /// permanent.
+  final TextEditingController _siloApiUrl = TextEditingController();
+  final TextEditingController _siloProfileId = TextEditingController();
+
+  /// Whether the instance carries a saved Silo profile override. The form
+  /// shows the field only when its value exists, so it never appears on a
+  /// clean instance and never vanishes mid-edit.
+  bool _siloProfileIdSaved = false;
+
   /// qBittorrent 5.2+ supports both username/password and API-key auth; this
   /// tracks which the user picked (qBit only).
   bool _qbitUseApiKey = false;
@@ -128,6 +141,8 @@ class _InstanceFormScreenState extends ConsumerState<InstanceFormScreen> {
     _apiKey.dispose();
     _username.dispose();
     _password.dispose();
+    _siloApiUrl.dispose();
+    _siloProfileId.dispose();
     _pollingInterval.dispose();
     super.dispose();
   }
@@ -159,6 +174,12 @@ class _InstanceFormScreenState extends ConsumerState<InstanceFormScreen> {
         _username.text = username;
         _password.text = password;
     }
+    // Silo's native-API fields ride the instance: a saved value outranks
+    // what the key and address derive, so it must survive an edit - and
+    // show as a field, so it can be seen and cleared.
+    _siloApiUrl.text = instance.siloApiUrl;
+    _siloProfileId.text = instance.siloProfileId;
+    _siloProfileIdSaved = instance.siloProfileId.trim().isNotEmpty;
     // A qBittorrent instance saved with key auth reopens on the API-key tab.
     _qbitUseApiKey = instance.kind == ServiceKind.qbittorrent &&
         instance.auth is InstanceAuthApiKey;
@@ -216,6 +237,8 @@ class _InstanceFormScreenState extends ConsumerState<InstanceFormScreen> {
         useProxy: _useProxy,
         pollingIntervalSeconds: int.tryParse(_pollingInterval.text.trim()) ?? 5,
         customHeaders: _customHeaders,
+        siloApiUrl: _siloApiUrl.text.trim(),
+        siloProfileId: _siloProfileId.text.trim(),
       );
 
   void _clearConnectionTest(String _) {
@@ -258,9 +281,7 @@ class _InstanceFormScreenState extends ConsumerState<InstanceFormScreen> {
   }) {
     final List<String> ordered = <String>[];
     void offer(String? address) {
-      if (address != null &&
-          address.isNotEmpty &&
-          !ordered.contains(address)) {
+      if (address != null && address.isNotEmpty && !ordered.contains(address)) {
         ordered.add(address);
       }
     }
@@ -582,7 +603,8 @@ class _InstanceFormScreenState extends ConsumerState<InstanceFormScreen> {
     // addresses — in the fields themselves, nowhere else on the form.
     // Watching the active profile means the suggestions appear once it has
     // loaded, even when the form opened before it did.
-    final Preferences prefs = _isEdit ? const Preferences() : _readPreferences();
+    final Preferences prefs =
+        _isEdit ? const Preferences() : _readPreferences();
     final List<Instance> existingInstances = _isEdit
         ? const <Instance>[]
         : ref.watch(activeProfileProvider)?.instances ?? const <Instance>[];
@@ -675,7 +697,8 @@ class _InstanceFormScreenState extends ConsumerState<InstanceFormScreen> {
                                   Flexible(
                                     child: Text(
                                       _kind.displayName,
-                                      style: theme.textTheme.titleLarge?.copyWith(
+                                      style:
+                                          theme.textTheme.titleLarge?.copyWith(
                                         fontWeight: FontWeight.bold,
                                       ),
                                       overflow: TextOverflow.ellipsis,
@@ -821,6 +844,25 @@ class _InstanceFormScreenState extends ConsumerState<InstanceFormScreen> {
                     _connectionResults = <String, ConnectionTestResult>{};
                   }),
                 ),
+                if (_kind == ServiceKind.silo) ...<Widget>[
+                  const SizedBox(height: Insets.md),
+                  TextFormField(
+                    controller: _siloApiUrl,
+                    decoration: const InputDecoration(
+                      border: OutlineInputBorder(),
+                      labelText: 'Silo API URL',
+                      helperText: 'Silo\'s own API - the address its web UI '
+                          'answers on. Requests are read from here; it sits '
+                          'beside the Jellyfin-compatible surface above.',
+                      helperMaxLines: 2,
+                    ),
+                    keyboardType: TextInputType.url,
+                    autocorrect: false,
+                    onChanged: _clearConnectionTest,
+                    validator: (String? v) =>
+                        (v == null || v.trim().isEmpty) ? 'Required' : null,
+                  ),
+                ],
               ],
             ),
             const SizedBox(height: Insets.lg),
@@ -965,11 +1007,13 @@ class _InstanceFormScreenState extends ConsumerState<InstanceFormScreen> {
                   Container(
                     padding: const EdgeInsets.all(Insets.sm),
                     decoration: BoxDecoration(
-                      color: _connectionOutcomeColor(context, entry.value.outcome)
-                          .withValues(alpha: 0.1),
+                      color:
+                          _connectionOutcomeColor(context, entry.value.outcome)
+                              .withValues(alpha: 0.1),
                       borderRadius: BorderRadius.circular(Radii.sm),
                       border: Border.all(
-                        color: _connectionOutcomeColor(context, entry.value.outcome)
+                        color: _connectionOutcomeColor(
+                                context, entry.value.outcome)
                             .withValues(alpha: 0.3),
                       ),
                     ),
@@ -1098,8 +1142,7 @@ class _InstanceFormScreenState extends ConsumerState<InstanceFormScreen> {
             border: const OutlineInputBorder(),
             labelText: local ? 'Email' : 'Username',
           ),
-          keyboardType:
-              local ? TextInputType.emailAddress : TextInputType.text,
+          keyboardType: local ? TextInputType.emailAddress : TextInputType.text,
           autocorrect: false,
           textInputAction: TextInputAction.next,
           onChanged: _clearConnectionTest,
@@ -1192,6 +1235,50 @@ class _InstanceFormScreenState extends ConsumerState<InstanceFormScreen> {
               validator: (String? v) =>
                   (v == null || v.trim().isEmpty) ? 'Required' : null,
             ),
+          ];
+        }
+        if (_kind == ServiceKind.silo) {
+          // One key for the native API: it signs in to Silo's own API,
+          // where the requests are read from. The API address lives in
+          // the address card above, beside the Jellyfin-compatible
+          // address the media screens use; the profile resolves from the
+          // key when the instance does not name one.
+          return <Widget>[
+            TextFormField(
+              controller: _apiKey,
+              decoration: const InputDecoration(
+                border: OutlineInputBorder(),
+                labelText: 'Silo API key',
+                helperText: 'Silo\'s API key. It signs in to Silo\'s own '
+                    'API, where the requests are read from.',
+                helperMaxLines: 2,
+              ),
+              obscureText: true,
+              autocorrect: false,
+              onChanged: _clearConnectionTest,
+              validator: (String? v) =>
+                  (v == null || v.trim().isEmpty) ? 'Required' : null,
+            ),
+            // An older build saved a profile override: it outranks the
+            // profile the key would derive, and an invisible override is
+            // a page that silently reads the wrong place. Shown only
+            // when a value exists, so a clean form stays clean.
+            if (_siloProfileIdSaved) ...<Widget>[
+              const SizedBox(height: Insets.md),
+              TextFormField(
+                controller: _siloProfileId,
+                decoration: const InputDecoration(
+                  border: OutlineInputBorder(),
+                  labelText: 'Silo profile (saved override)',
+                  helperText: 'Requests are read under this profile '
+                      'instead of the one the key picks. Clear it and '
+                      'save to let the key choose.',
+                  helperMaxLines: 3,
+                ),
+                autocorrect: false,
+                onChanged: _clearConnectionTest,
+              ),
+            ],
           ];
         }
         // Gluetun's control server and slskd can run without auth, through a role with

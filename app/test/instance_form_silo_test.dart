@@ -128,8 +128,7 @@ void main() {
     expect(find.text('Silo profile ID'), findsNothing);
   });
 
-  testWidgets('the API address edits and saves',
-      (WidgetTester tester) async {
+  testWidgets('the API address edits and saves', (WidgetTester tester) async {
     await editSiloed(tester);
 
     await tester.enterText(

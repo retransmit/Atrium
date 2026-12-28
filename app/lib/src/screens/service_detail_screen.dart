@@ -280,6 +280,8 @@ class _ServiceDetailScreenState extends ConsumerState<ServiceDetailScreen> {
             actions: <Widget>[
               if (instance.kind == ServiceKind.emby ||
                   instance.kind == ServiceKind.jellyfin ||
+                  // Silo's Jellyfin-compatible surface searches like Jellyfin's.
+                  instance.kind == ServiceKind.silo ||
                   instance.kind == ServiceKind.plex ||
                   instance.kind == ServiceKind.seerr ||
                   instance.kind == ServiceKind.navidrome)
@@ -390,7 +392,8 @@ class _ServiceDetailScreenState extends ConsumerState<ServiceDetailScreen> {
               if (instance.kind == ServiceKind.deluge)
                 DelugeFilterAppBarAction(instance: instance),
               if (instance.kind == ServiceKind.emby ||
-                  instance.kind == ServiceKind.jellyfin)
+                  instance.kind == ServiceKind.jellyfin ||
+                  instance.kind == ServiceKind.silo)
                 IconButton(
                   tooltip: 'Settings',
                   icon: const Icon(Icons.settings),
@@ -421,6 +424,8 @@ class _ServiceDetailScreenState extends ConsumerState<ServiceDetailScreen> {
       ServiceKind.seerr => SeerrHome(instance: instance),
       ServiceKind.tautulli => TautulliHome(instance: instance),
       ServiceKind.jellyfin => JellyfinHome(instance: instance),
+      // Silo reuses the Jellyfin home; its jellycompat surface is Jellyfin's.
+      ServiceKind.silo => JellyfinHome(instance: instance),
       ServiceKind.emby => EmbyHome(instance: instance),
       ServiceKind.plex => PlexHome(instance: instance),
       ServiceKind.qbittorrent => QbittorrentHome(instance: instance),
