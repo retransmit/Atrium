@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/intl.dart';
 import 'package:service_lidarr/service_lidarr.dart';
 import 'package:service_radarr/service_radarr.dart';
+import 'package:service_silo/service_silo.dart';
 import 'package:service_sonarr/service_sonarr.dart';
 
 Instance _instance(String name, ServiceKind kind) => Instance(
@@ -55,6 +56,40 @@ RadarrCalendarEvent _movie(DateTime release, {int id = 550}) => RadarrCalendarEv
       DateTime(release.year, release.month),
     );
 
+final Instance _silo = _instance('Silo', ServiceKind.silo);
+
+SiloCalendarEvent _siloEp(
+  DateTime day, {
+  int episode = 1,
+  int season = 1,
+  DateTime? airAt,
+}) =>
+    SiloCalendarEvent(
+      SiloCalendarItem(
+        contentId: 'ep-$season-$episode',
+        type: 'episode',
+        title: 'Test Show',
+        seriesId: 'series-1',
+        seasonNumber: season,
+        episodeNumber: episode,
+        localAirDate: DateFormat('yyyy-MM-dd').format(day),
+        airAt: airAt,
+      ),
+      _silo,
+    );
+
+SiloCalendarEvent _siloMovie(DateTime day, {DateTime? airAt}) =>
+    SiloCalendarEvent(
+      SiloCalendarItem(
+        contentId: 'movie-1',
+        type: 'movie',
+        title: 'Test Movie',
+        localAirDate: DateFormat('yyyy-MM-dd').format(day),
+        airAt: airAt,
+      ),
+      _silo,
+    );
+
 void main() {
   final DateTime now = DateTime(2026, 12, 12, 10);
   final DateTime today = DateTime(2026, 12, 12);
@@ -97,6 +132,37 @@ void main() {
     expect(s.rows[0].airTime, DateFormat.jm().format(at));
     expect(s.rows[1].airTime, isNull);
     expect(s.rows[1].subtitle, endsWith('Movie'));
+  });
+
+  test('a Silo episode with an air instant carries its time', () {
+    final DateTime airs = today.add(const Duration(hours: 21));
+    final UpcomingSnapshot s = buildUpcomingSnapshot(
+      <CalendarEvent>[_siloEp(airs, airAt: airs)],
+      now: now,
+      hasServices: true,
+    );
+    expect(s.rows.single.airTime, DateFormat.jm().format(airs));
+  });
+
+  test('a Silo episode without an air instant shows the day alone', () {
+    final UpcomingSnapshot s = buildUpcomingSnapshot(
+      <CalendarEvent>[_siloEp(today.add(const Duration(hours: 21)))],
+      now: now,
+      hasServices: true,
+    );
+    expect(s.rows.single.airTime, isNull);
+  });
+
+  test('a Silo movie carries no air time even with an instant', () {
+    final DateTime day = today.add(const Duration(days: 2));
+    final UpcomingSnapshot s = buildUpcomingSnapshot(
+      <CalendarEvent>[
+        _siloMovie(day, airAt: day.add(const Duration(hours: 20))),
+      ],
+      now: now,
+      hasServices: true,
+    );
+    expect(s.rows.single.airTime, isNull);
   });
 
   test('day is the local calendar day', () {
@@ -248,6 +314,30 @@ void main() {
     test('a movie', () {
       expect(tagOf(<CalendarEvent>[_movie(today.add(const Duration(days: 1)))]),
           'Movie');
+    });
+
+    test('a Silo episode carries its code, not the movie fallback', () {
+      expect(tagOf(<CalendarEvent>[_siloEp(at, season: 2, episode: 4)]), 'S2E4');
+    });
+
+    test('Silo episodes of a season are a range', () {
+      expect(
+        tagOf(<CalendarEvent>[
+          _siloEp(at, season: 2, episode: 6),
+          _siloEp(at, season: 2, episode: 4),
+          _siloEp(at, season: 2, episode: 5),
+        ]),
+        'S2E4-E6',
+      );
+    });
+
+    test('a Silo movie keeps the movie fallback', () {
+      expect(
+        tagOf(<CalendarEvent>[
+          _siloMovie(today.add(const Duration(days: 1))),
+        ]),
+        'Movie',
+      );
     });
 
     test('an album uses its type', () {

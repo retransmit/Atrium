@@ -1,7 +1,6 @@
 import 'dart:convert';
 
 import 'package:intl/intl.dart';
-import 'package:service_sonarr/service_sonarr.dart';
 
 import '../screens/calendar_groups.dart';
 import '../screens/calendar_screen.dart';
@@ -195,9 +194,7 @@ UpcomingSnapshot buildUpcomingSnapshot(
         title: g.first.primaryTitle,
         subtitle: g.first.subtitle,
         more: g.more,
-        airTime: g.first is SonarrCalendarEvent
-            ? DateFormat.jm().format(g.date.toLocal())
-            : null,
+        airTime: _rowAirTime(g),
         downloaded: g.allHaveFiles,
         link: upcomingRowLink(g.first),
         tag: upcomingRowTag(g.events),
@@ -221,30 +218,62 @@ UpcomingSnapshot buildUpcomingSnapshot(
 String upcomingRowTag(List<CalendarEvent> events) {
   final CalendarEvent first = events.first;
   if (first is SonarrCalendarEvent) {
-    final List<SonarrCalendarEvent> eps = events
+    return _episodeRangeTag(events
         .whereType<SonarrCalendarEvent>()
-        .toList()
-      ..sort((SonarrCalendarEvent a, SonarrCalendarEvent b) {
-        final int s =
-            a.episode.seasonNumber.compareTo(b.episode.seasonNumber);
-        return s != 0
-            ? s
-            : a.episode.episodeNumber.compareTo(b.episode.episodeNumber);
-      });
-    final SonarrEpisode lo = eps.first.episode;
-    final SonarrEpisode hi = eps.last.episode;
-    final String start = 'S${lo.seasonNumber}E${lo.episodeNumber}';
-    // A range only when the episodes are one season and consecutive, so
-    // E4 and E6 never read as if E5 were included.
-    final int distinct =
-        eps.map((SonarrCalendarEvent e) => (e.episode.seasonNumber, e.episode.episodeNumber)).toSet().length;
-    if (distinct == 1) return start;
-    if (lo.seasonNumber == hi.seasonNumber &&
-        hi.episodeNumber - lo.episodeNumber == distinct - 1) {
-      return '$start-E${hi.episodeNumber}';
-    }
-    return '$start +${distinct - 1}';
+        .map((SonarrCalendarEvent e) =>
+            (e.episode.seasonNumber, e.episode.episodeNumber))
+        .toList());
+  }
+  if (first is SiloCalendarEvent && first.item.type == 'episode') {
+    return _episodeRangeTag(events
+        .whereType<SiloCalendarEvent>()
+        .map((SiloCalendarEvent e) =>
+            (e.item.seasonNumber ?? 0, e.item.episodeNumber ?? 0))
+        .toList());
   }
   if (first is LidarrCalendarEvent) return first.album.albumType ?? 'Album';
   return 'Movie';
+}
+
+/// Orders episode codes by season, then episode number.
+int _episodeCodeOrder((int, int) a, (int, int) b) {
+  final int bySeason = a.$1.compareTo(b.$1);
+  return bySeason != 0 ? bySeason : a.$2.compareTo(b.$2);
+}
+
+/// The tag for a run of episode codes - (season, episode) pairs: the
+/// single code, a consecutive range within one season, or a start plus a
+/// count. A range only when the episodes are one season and consecutive,
+/// so E4 and E6 never read as if E5 were included.
+String _episodeRangeTag(List<(int, int)> codes) {
+  final List<(int, int)> sorted = codes.toList()..sort(_episodeCodeOrder);
+  final (int loSeason, int loEpisode) = sorted.first;
+  final (int hiSeason, int hiEpisode) = sorted.last;
+  final String start = 'S${loSeason}E$loEpisode';
+  final int distinct = sorted.toSet().length;
+  if (distinct == 1) return start;
+  if (loSeason == hiSeason && hiEpisode - loEpisode == distinct - 1) {
+    return '$start-E$hiEpisode';
+  }
+  return '$start +${distinct - 1}';
+}
+
+/// The air time a row shows: the episode's moment for a Sonarr episode,
+/// and for a Silo episode the group's earliest air instant - but only
+/// when every episode in the group carries one, since a member without
+/// an instant would drag the group's earliest moment down to the day's
+/// midnight and read as 12:00 AM. Movies, albums, and a day without an
+/// instant show none: the day alone is the honest answer.
+String? _rowAirTime(CalendarGroup g) {
+  final CalendarEvent first = g.first;
+  if (first is SonarrCalendarEvent) {
+    return DateFormat.jm().format(g.date.toLocal());
+  }
+  if (first is SiloCalendarEvent &&
+      first.item.type == 'episode' &&
+      g.events.every((CalendarEvent e) =>
+          e is SiloCalendarEvent && e.item.airAt != null)) {
+    return DateFormat.jm().format(g.airMoment.toLocal());
+  }
+  return null;
 }
