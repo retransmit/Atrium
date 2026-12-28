@@ -177,13 +177,17 @@ class FakeSocks5Proxy {
           await Socket.connect(InternetAddress.loopbackIPv4, targetPort);
       _sockets.add(upstream);
       input.pipeTo(upstream);
-      upstream.listen((Uint8List data) {
-        try {
-          client.add(data);
-        } on Object {
-          // The client hung up mid-tunnel.
-        }
-      }, onDone: client.destroy, onError: (_) {});
+      upstream.listen(
+        (Uint8List data) {
+          try {
+            client.add(data);
+          } on Object {
+            // The client hung up mid-tunnel.
+          }
+        },
+        onDone: client.destroy,
+        onError: (_) {},
+      );
     } on Object {
       client.destroy();
     }
@@ -291,13 +295,17 @@ class FakeHttpProxy {
         upstream.add(latin1.encode(rewritten));
       }
       input.pipeTo(upstream);
-      upstream.listen((Uint8List data) {
-        try {
-          client.add(data);
-        } on Object {
-          // The client hung up mid-tunnel.
-        }
-      }, onDone: client.destroy, onError: (_) {});
+      upstream.listen(
+        (Uint8List data) {
+          try {
+            client.add(data);
+          } on Object {
+            // The client hung up mid-tunnel.
+          }
+        },
+        onDone: client.destroy,
+        onError: (_) {},
+      );
     } on Object {
       client.destroy();
     }
