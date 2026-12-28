@@ -9,16 +9,19 @@ import 'package:service_silo/service_silo.dart';
 
 /// What an on-server hit is, in the words the requestable section uses:
 /// the kind label Silo's search puts over each library result. Episodes
-/// name their series; kinds outside the three ride unlabeled rather than
-/// guessed at.
-String? siloSearchHitLabel(JellyfinItem item) {
+/// name their series - [seriesName] carrying the resolved name when the
+/// hit's own projection omitted it - and kinds outside the three ride
+/// unlabeled rather than guessed at.
+String? siloSearchHitLabel(JellyfinItem item, {String? seriesName}) {
   switch (item.type) {
     case 'Movie':
       return 'Movie';
     case 'Series':
       return 'Series';
     case 'Episode':
-      final String? series = item.seriesName;
+      final String? series = (seriesName == null || seriesName.isEmpty)
+          ? item.seriesName
+          : seriesName;
       return (series == null || series.isEmpty)
           ? 'Episode'
           : 'Episode of $series';
@@ -26,6 +29,70 @@ String? siloSearchHitLabel(JellyfinItem item) {
       return null;
   }
 }
+
+/// One library half: the jellycompat search hits, plus the series name of
+/// every episode whose hit omits it. The search projection carries no
+/// SeriesName - measured on Silo's compat surface, episodes come back
+/// with neither SeriesName nor SeriesId - so each such episode costs one
+/// item-detail fetch, the same backfill shape the recently-added row
+/// uses. Fetches run in parallel, and a failure rides the bare "Episode"
+/// label rather than blocking or blanking the page.
+Future<(List<JellyfinItem>, Map<String, String>)> siloLibraryHalf(
+  JellyfinClient client,
+  String query,
+) async {
+  final List<JellyfinItem> hits = await client.searchItems(query);
+  return (hits, await siloEpisodeSeriesNames(client, hits));
+}
+
+/// Episode id → series name, resolved from the item-detail endpoint for
+/// every episode hit that arrived without one.
+Future<Map<String, String>> siloEpisodeSeriesNames(
+  JellyfinClient client,
+  List<JellyfinItem> hits,
+) async {
+  final List<JellyfinItem> episodes = hits
+      .where((JellyfinItem item) =>
+          item.type == 'Episode' &&
+          (item.seriesName == null || item.seriesName!.isEmpty))
+      .toList();
+  if (episodes.isEmpty) {
+    return const <String, String>{};
+  }
+  final List<String?> names = await Future.wait(
+    episodes.map((JellyfinItem episode) async {
+      try {
+        final JellyfinItem details = await client.getItemDetails(episode.id);
+        final String? name = details.seriesName;
+        return (name == null || name.isEmpty) ? null : name;
+      } catch (_) {
+        return null;
+      }
+    }),
+  );
+  return <String, String>{
+    for (int i = 0; i < episodes.length; i++)
+      if (names[i] != null) episodes[i].id: names[i]!,
+  };
+}
+
+/// The library half, cached per instance and query. Watching the client
+/// provider inside means the half re-runs the moment the client resolves;
+/// the cache means a view-mode toggle or the requestable section settling
+/// never re-searches or re-fetches episode names.
+final siloLibraryHalfProvider = FutureProvider.family<
+    (List<JellyfinItem>, Map<String, String>),
+    (Instance, String)>((Ref ref, (Instance, String) args) async {
+  final (Instance instance, String query) = args;
+  final JellyfinClient? client =
+      ref.watch(jellyfinClientProvider(instance)).value;
+  if (client == null) {
+    // The client has not resolved yet; the page gates on it and shows
+    // its spinner, and watching it here re-runs this half when it lands.
+    return (<JellyfinItem>[], const <String, String>{});
+  }
+  return siloLibraryHalf(client, query);
+});
 
 /// Silo's search: the library surface's results first, and below them
 /// the titles the request flow can act on - Silo's own convention of an
@@ -77,9 +144,11 @@ class SiloSearchDelegate extends JellyfinSearchDelegate {
 
 /// The search page itself: two halves that search independently. The
 /// library half queries the jellycompat surface the way the generic
-/// delegate does; the request half asks Silo's native catalog what it can
-/// act on. One half failing is not the other's problem, and "no results"
-/// shows only when both halves come up empty.
+/// delegate does - its cards and open-item routing shared, not
+/// duplicated - and resolves the series of every episode hit that
+/// arrived without one; the request half asks Silo's native catalog
+/// what it can act on. One half failing is not the other's problem, and
+/// "no results" shows only when both halves come up empty.
 class _SiloSearchResults extends ConsumerWidget {
   const _SiloSearchResults({
     required this.instance,
@@ -102,109 +171,112 @@ class _SiloSearchResults extends ConsumerWidget {
     if (client == null) {
       return const Center(child: ExpressiveProgressIndicator());
     }
+    final AsyncValue<(List<JellyfinItem>, Map<String, String>)> libraryHalf =
+        ref.watch(siloLibraryHalfProvider((instance, q)));
     final AsyncValue<SiloRequestSearchPage> requestSearch =
         ref.watch(siloRequestSearchProvider((instance, q)));
+    final List<JellyfinItem> library =
+        libraryHalf.value?.$1 ?? <JellyfinItem>[];
+    final Map<String, String> episodeSeries =
+        libraryHalf.value?.$2 ?? const <String, String>{};
+    final bool libraryPending = libraryHalf.isLoading;
+    final bool libraryFailed = libraryHalf.hasError;
+    final List<SiloRequestMediaResult> requestable = requestSearch
+            .value?.results
+            .where((SiloRequestMediaResult r) => r.requestable)
+            .toList() ??
+        const <SiloRequestMediaResult>[];
+    final bool sectionPending = requestSearch.isLoading;
+    final bool sectionFailed = requestSearch.hasError;
 
-    return FutureBuilder<List<JellyfinItem>>(
-      future: client.searchItems(q),
-      builder:
-          (BuildContext context, AsyncSnapshot<List<JellyfinItem>> snapshot) {
-        final List<JellyfinItem> library = snapshot.data ?? <JellyfinItem>[];
-        final bool libraryPending =
-            snapshot.connectionState == ConnectionState.waiting;
-        final bool libraryFailed = snapshot.hasError;
-        final List<SiloRequestMediaResult> requestable = requestSearch
-                .value?.results
-                .where((SiloRequestMediaResult r) => r.requestable)
-                .toList() ??
-            const <SiloRequestMediaResult>[];
-        final bool sectionPending = requestSearch.isLoading;
-        final bool sectionFailed = requestSearch.hasError;
+    if (!libraryPending &&
+        !libraryFailed &&
+        library.isEmpty &&
+        !sectionPending &&
+        !sectionFailed &&
+        requestable.isEmpty) {
+      return const EmptyView(
+        icon: Icons.search_off,
+        title: 'No results',
+        message: 'No items found matching your search.',
+      );
+    }
 
-        if (!libraryPending &&
-            !libraryFailed &&
-            library.isEmpty &&
-            !sectionPending &&
-            !sectionFailed &&
-            requestable.isEmpty) {
-          return const EmptyView(
-            icon: Icons.search_off,
-            title: 'No results',
-            message: 'No items found matching your search.',
-          );
-        }
-
-        final JellyfinViewMode viewMode =
-            ref.watch(jellyfinViewModeProvider(instance));
-        return SingleChildScrollView(
-          padding: Insets.page,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: <Widget>[
-              if (libraryPending)
-                const Padding(
-                  padding: EdgeInsets.all(Insets.lg),
-                  child: Center(child: ExpressiveProgressIndicator()),
-                ),
-              if (libraryFailed)
-                Padding(
-                  padding: const EdgeInsets.all(Insets.md),
-                  child: Text(
-                    'Library search failed: ${snapshot.error}',
-                    style: Theme.of(context).textTheme.bodySmall,
-                  ),
-                ),
-              if (!libraryPending && !libraryFailed && library.isNotEmpty)
-                if (viewMode == JellyfinViewMode.list)
-                  Column(
-                    children: <Widget>[
-                      for (final JellyfinItem item in library)
-                        JellyfinBannerCard(
-                          instance: instance,
-                          item: item,
-                          imageUrl: client.imageUrl(item),
-                          backdropUrl: client.bannerOrPosterUrl(item),
-                          label: siloSearchHitLabel(item),
-                          onTap: () => openJellyfinSearchItem(
-                            context,
-                            instance,
-                            client,
-                            item,
-                          ),
-                        ),
-                    ],
-                  )
-                else
-                  MasonryGridView.extent(
-                    shrinkWrap: true,
-                    physics: const NeverScrollableScrollPhysics(),
-                    maxCrossAxisExtent: 140.0,
-                    crossAxisSpacing: Insets.md,
-                    mainAxisSpacing: Insets.md,
-                    itemCount: library.length,
-                    itemBuilder: (BuildContext context, int index) {
-                      final JellyfinItem item = library[index];
-                      return JellyfinPosterCard(
-                        instance: instance,
-                        item: item,
-                        imageUrl: client.imageUrl(item),
-                        label: siloSearchHitLabel(item),
-                        onTap: () => openJellyfinSearchItem(
-                          context,
-                          instance,
-                          client,
-                          item,
-                        ),
-                      );
-                    },
-                  ),
-              _sectionHeader(context),
-              ..._sectionContent(
-                  context, ref, requestable, sectionPending, sectionFailed),
-            ],
-          ),
-        );
-      },
+    final JellyfinViewMode viewMode =
+        ref.watch(jellyfinViewModeProvider(instance));
+    return SingleChildScrollView(
+      padding: Insets.page,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          if (libraryPending)
+            const Padding(
+              padding: EdgeInsets.all(Insets.lg),
+              child: Center(child: ExpressiveProgressIndicator()),
+            ),
+          if (libraryFailed)
+            Padding(
+              padding: const EdgeInsets.all(Insets.md),
+              child: Text(
+                'Library search failed: ${libraryHalf.error}',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ),
+          if (!libraryPending && !libraryFailed && library.isNotEmpty)
+            if (viewMode == JellyfinViewMode.list)
+              Column(
+                children: <Widget>[
+                  for (final JellyfinItem item in library)
+                    JellyfinBannerCard(
+                      instance: instance,
+                      item: item,
+                      imageUrl: client.imageUrl(item),
+                      backdropUrl: client.bannerOrPosterUrl(item),
+                      label: siloSearchHitLabel(
+                        item,
+                        seriesName: episodeSeries[item.id],
+                      ),
+                      onTap: () => openJellyfinSearchItem(
+                        context,
+                        instance,
+                        client,
+                        item,
+                      ),
+                    ),
+                ],
+              )
+            else
+              MasonryGridView.extent(
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                maxCrossAxisExtent: 140.0,
+                crossAxisSpacing: Insets.md,
+                mainAxisSpacing: Insets.md,
+                itemCount: library.length,
+                itemBuilder: (BuildContext context, int index) {
+                  final JellyfinItem item = library[index];
+                  return JellyfinPosterCard(
+                    instance: instance,
+                    item: item,
+                    imageUrl: client.imageUrl(item),
+                    label: siloSearchHitLabel(
+                      item,
+                      seriesName: episodeSeries[item.id],
+                    ),
+                    onTap: () => openJellyfinSearchItem(
+                      context,
+                      instance,
+                      client,
+                      item,
+                    ),
+                  );
+                },
+              ),
+          _sectionHeader(context),
+          ..._sectionContent(
+              context, ref, requestable, sectionPending, sectionFailed),
+        ],
+      ),
     );
   }
 
