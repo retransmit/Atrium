@@ -29,6 +29,12 @@ sealed class CalendarEvent {
 
   String get title;
   DateTime get date;
+
+  /// The instant the release airs, for the status check and the air-time
+  /// display. [date] is the server's day - the grouping key - and carries no
+  /// time of day; this is that day's moment when the event knows one, and
+  /// [date] itself otherwise.
+  DateTime get airMoment => date;
   bool get hasFile;
   bool get monitored;
 
@@ -250,6 +256,15 @@ class SiloCalendarEvent extends CalendarEvent {
         day == null || day.isEmpty ? null : DateTime.tryParse(day);
     if (parsed == null) return clock.now();
     return DateTime(parsed.year, parsed.month, parsed.day);
+  }
+
+  @override
+  DateTime get airMoment {
+    // The server's precise air instant when it carries one, so the status
+    // check and the airtime read the moment the episode lands rather than
+    // the day's midnight; the day alone otherwise.
+    final DateTime? at = item.airAt;
+    return at == null ? date : at.toLocal();
   }
 
   @override
@@ -1549,7 +1564,7 @@ class _EventTileState extends ConsumerState<_EventTile> {
                         ),
                         const SizedBox(width: 4),
                         Text(
-                          DateFormat.jm().format(group.date.toLocal()),
+                          DateFormat.jm().format(group.airMoment.toLocal()),
                           style: theme.textTheme.labelMedium?.copyWith(
                             color: theme.colorScheme.outline,
                           ),
@@ -1599,7 +1614,7 @@ class _EventTileState extends ConsumerState<_EventTile> {
                 for (final CalendarEvent other in group.events.skip(1))
                   _GroupedEpisode(
                     event: other,
-                    shownTime: group.date,
+                    shownTime: group.airMoment,
                     now: now,
                   ),
             ],
@@ -1689,8 +1704,9 @@ class _GroupedEpisode extends StatelessWidget {
       CalendarStatus.upcoming => cs.primary,
       CalendarStatus.missing => cs.error,
     };
-    final bool sameTime = event.date.toLocal().hour == shownTime.toLocal().hour &&
-        event.date.toLocal().minute == shownTime.toLocal().minute;
+    final bool sameTime = event.airMoment.toLocal().hour ==
+            shownTime.toLocal().hour &&
+        event.airMoment.toLocal().minute == shownTime.toLocal().minute;
     return Padding(
       padding: const EdgeInsets.only(top: Insets.sm),
       child: Row(
@@ -1721,7 +1737,7 @@ class _GroupedEpisode extends StatelessWidget {
           if (!sameTime) ...<Widget>[
             const SizedBox(width: Insets.sm),
             Text(
-              DateFormat.jm().format(event.date.toLocal()),
+              DateFormat.jm().format(event.airMoment.toLocal()),
               style: theme.textTheme.labelSmall?.copyWith(color: cs.outline),
             ),
           ],

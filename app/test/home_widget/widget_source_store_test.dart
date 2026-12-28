@@ -25,6 +25,8 @@ final Profile _profile = Profile(
         const InstanceAuth.apiKey(apiKey: 'sonarr-secret')),
     _instance('radarr', ServiceKind.radarr,
         const InstanceAuth.userPass(username: 'me', password: 'radarr-pass')),
+    _instance('silo', ServiceKind.silo,
+        const InstanceAuth.apiKey(apiKey: 'silo-secret')),
     _instance('qbit', ServiceKind.qbittorrent,
         const InstanceAuth.userPass(username: 'me', password: 'qbit-pass')),
   ],
@@ -49,6 +51,7 @@ void main() {
     final String text = redacted.toJson().toString();
     expect(text, isNot(contains('sonarr-secret')));
     expect(text, isNot(contains('radarr-pass')));
+    expect(text, isNot(contains('silo-secret')));
     expect(await secrets.rehydrate(redacted), _profile);
   });
 
@@ -68,6 +71,7 @@ void main() {
     expect(back!.instances.map((Instance i) => i.auth), <InstanceAuth>[
       const InstanceAuth.apiKey(apiKey: 'sonarr-secret'),
       const InstanceAuth.userPass(username: 'me', password: 'radarr-pass'),
+      const InstanceAuth.apiKey(apiKey: 'silo-secret'),
     ]);
   });
 

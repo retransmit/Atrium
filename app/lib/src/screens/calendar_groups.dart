@@ -4,10 +4,12 @@ import 'calendar_screen.dart';
 enum CalendarStatus { downloaded, upcoming, missing }
 
 /// [event]'s own status at [now]: downloaded with a file, upcoming until it
-/// airs, missing once it has aired without one.
+/// airs, missing once it has aired without one. The air moment, not the day,
+/// decides aired-vs-upcoming, so an episode is not called missing before its
+/// air time passes.
 CalendarStatus calendarStatusOf(CalendarEvent event, DateTime now) {
   if (event.hasFile) return CalendarStatus.downloaded;
-  return event.date.isAfter(now)
+  return event.airMoment.isAfter(now)
       ? CalendarStatus.upcoming
       : CalendarStatus.missing;
 }
@@ -34,6 +36,13 @@ class CalendarGroup {
   /// The earliest air time in the group.
   DateTime get date => events
       .map((CalendarEvent e) => e.date)
+      .reduce((DateTime a, DateTime b) => b.isBefore(a) ? b : a);
+
+  /// The earliest air moment in the group, for the airtime the row shows.
+  /// Unlike [date] - the server's day, the grouping key - this carries the
+  /// time of day when the events have one.
+  DateTime get airMoment => events
+      .map((CalendarEvent e) => e.airMoment)
       .reduce((DateTime a, DateTime b) => b.isBefore(a) ? b : a);
 
   /// Monitored when any of them is, since Sonarr will grab that one.

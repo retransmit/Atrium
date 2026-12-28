@@ -84,6 +84,9 @@ extension DashboardWidgetKindX on DashboardWidgetKind {
     DashboardWidgetKind.upcoming => const <ServiceKind>[
       ServiceKind.sonarr,
       ServiceKind.radarr,
+      // Silo's calendar carries upcoming episodes and movies the same way the
+      // arr stack's does, so a Silo household configures this widget too.
+      ServiceKind.silo,
     ],
     DashboardWidgetKind.recentlyAdded => const <ServiceKind>[
       ServiceKind.sonarr,

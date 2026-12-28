@@ -30,6 +30,7 @@ SiloCalendarItem episode({
   String? episodeTitle = 'Pilot',
   String? localAirDate = '2026-12-28',
   String? airDate,
+  DateTime? airAt,
 }) =>
     SiloCalendarItem(
       contentId: contentId,
@@ -41,6 +42,7 @@ SiloCalendarItem episode({
       episodeNumber: number,
       localAirDate: localAirDate,
       airDate: airDate,
+      airAt: airAt,
       posterUrl: '/api/v2/artwork/x.webp?exp=1&sig=b',
     );
 
@@ -97,6 +99,34 @@ void main() {
       expect(
         e.posterUrl,
         'http://silo.test/api/v2/artwork/x.webp?exp=1&sig=b',
+      );
+    });
+  });
+
+  group('the air moment decides aired-vs-upcoming', () {
+    test('an episode is upcoming until its air instant, not its day', () {
+      final SiloCalendarEvent e = SiloCalendarEvent(
+        episode(airAt: DateTime.utc(2026, 12, 28, 2)),
+        makeSilo(),
+      );
+      // The server's day has begun but the instant has not: reading the
+      // day's midnight called this Missing an hour before it aired.
+      expect(
+        calendarStatusOf(e, DateTime.utc(2026, 12, 28, 1)),
+        CalendarStatus.upcoming,
+      );
+      expect(
+        calendarStatusOf(e, DateTime.utc(2026, 12, 28, 3)),
+        CalendarStatus.missing,
+      );
+    });
+
+    test('without an air instant the server day decides', () {
+      final SiloCalendarEvent e = SiloCalendarEvent(episode(), makeSilo());
+      expect(e.airMoment, e.date);
+      expect(
+        calendarStatusOf(e, DateTime(2026, 12, 28, 12)),
+        CalendarStatus.missing,
       );
     });
   });

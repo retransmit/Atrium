@@ -857,9 +857,9 @@ void main() {
     // Any request service can fill it; the label names all three.
     expect(find.text('Needs Seerr, Ombi or Silo'), findsOneWidget);
     expect(find.text('Needs Speedtest Tracker'), findsOneWidget);
-    // Upcoming wants the pair; the two recents rows take Silo too.
-    expect(find.text('Needs Sonarr or Radarr'), findsOneWidget);
-    expect(find.text('Needs Sonarr, Radarr or Silo'), findsNWidgets(2));
+    // Upcoming joined the two recents rows in taking Silo alongside the pair.
+    expect(find.text('Needs Sonarr or Radarr'), findsNothing);
+    expect(find.text('Needs Sonarr, Radarr or Silo'), findsNWidgets(3));
     expect(find.text('Needs Tautulli, Jellyfin, Emby or Silo'), findsOneWidget);
     expect(find.text('Not configured'), findsNothing);
   });
