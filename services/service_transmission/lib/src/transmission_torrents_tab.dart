@@ -321,10 +321,10 @@ class _TransmissionTorrentsTabState
       showDragHandle: true,
       builder: (BuildContext _) => Consumer(
         builder: (BuildContext context, WidgetRef ref, Widget? _) {
-          final TransmissionSortField field =
-              ref.watch(transmissionSortFieldProvider(instance));
-          final bool descending =
-              ref.watch(transmissionSortDescendingProvider(instance));
+          final TransmissionSortConfig(:field, :descending) =
+              ref.watch(transmissionSortProvider(instance.id));
+          final TransmissionSort sort =
+              ref.read(transmissionSortProvider(instance.id).notifier);
           return SafeArea(
             child: ListView(
               shrinkWrap: true,
@@ -337,17 +337,9 @@ class _TransmissionTorrentsTabState
                   title: Text(descending ? 'Descending' : 'Ascending'),
                   trailing: Switch(
                     value: descending,
-                    onChanged: (_) => ref
-                        .read(
-                          transmissionSortDescendingProvider(instance).notifier,
-                        )
-                        .state = !descending,
+                    onChanged: (_) => sort.toggleDirection(),
                   ),
-                  onTap: () => ref
-                      .read(
-                        transmissionSortDescendingProvider(instance).notifier,
-                      )
-                      .state = !descending,
+                  onTap: sort.toggleDirection,
                 ),
                 const Divider(),
                 for (final TransmissionSortField f
@@ -356,11 +348,7 @@ class _TransmissionTorrentsTabState
                     title: Text(f.displayName),
                     trailing: field == f ? const Icon(Icons.check) : null,
                     onTap: () {
-                      ref
-                          .read(
-                            transmissionSortFieldProvider(instance).notifier,
-                          )
-                          .state = f;
+                      sort.setField(f);
                       Navigator.of(context).pop();
                     },
                   ),

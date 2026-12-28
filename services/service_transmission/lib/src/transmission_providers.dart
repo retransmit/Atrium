@@ -1,5 +1,6 @@
 import 'package:core_models/core_models.dart';
 import 'package:core_networking/core_networking.dart';
+import 'package:core_storage/core_storage.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/legacy.dart';
@@ -148,16 +149,89 @@ extension TransmissionSortFieldX on TransmissionSortField {
       };
 }
 
-final transmissionSortFieldProvider =
-    StateProvider.family<TransmissionSortField, Instance>((
-  Ref ref,
-  Instance _,
-) {
-  return TransmissionSortField.queue;
-});
+/// The shared settings box, or null where Hive was never booted (widget tests,
+/// for one). Without it the list settings work in memory and forget.
+Box<String>? get _settingsBox => Hive.isBoxOpen(AtriumBoxes.settings)
+    ? Hive.box<String>(AtriumBoxes.settings)
+    : null;
 
-final transmissionSortDescendingProvider =
-    StateProvider.family<bool, Instance>((Ref ref, Instance _) => false);
+/// A sort field and its direction.
+@immutable
+class TransmissionSortConfig {
+  const TransmissionSortConfig({required this.field, required this.descending});
+
+  final TransmissionSortField field;
+  final bool descending;
+
+  TransmissionSortConfig copyWith({
+    TransmissionSortField? field,
+    bool? descending,
+  }) =>
+      TransmissionSortConfig(
+        field: field ?? this.field,
+        descending: descending ?? this.descending,
+      );
+
+  @override
+  bool operator ==(Object other) =>
+      other is TransmissionSortConfig &&
+      other.field == field &&
+      other.descending == descending;
+
+  @override
+  int get hashCode => Object.hash(field, descending);
+}
+
+final transmissionSortProvider = NotifierProvider.family<TransmissionSort,
+    TransmissionSortConfig, String>(TransmissionSort.new);
+
+/// The order a Transmission list is shown in, remembered per instance across
+/// launches.
+///
+/// Keyed by the instance's id, as the stored value is: keyed by the whole
+/// [Instance], editing it would leave a second, stale notifier on the same key.
+class TransmissionSort extends Notifier<TransmissionSortConfig> {
+  TransmissionSort(this.instanceId);
+
+  final String instanceId;
+
+  /// Queue order, until someone says otherwise.
+  static const TransmissionSortConfig fallback = TransmissionSortConfig(
+    field: TransmissionSortField.queue,
+    descending: false,
+  );
+
+  String get _key => 'transmission.sort.$instanceId';
+
+  @override
+  TransmissionSortConfig build() {
+    // Stored as `<fieldName>:<asc|desc>`. The name, unlike an index, survives
+    // the enum being reordered; one the enum no longer has falls back.
+    final List<String> parts = (_settingsBox?.get(_key) ?? '').split(':');
+    final TransmissionSortField? field =
+        TransmissionSortField.values.asNameMap()[parts.first];
+    if (parts.length != 2 || field == null) return fallback;
+    return switch (parts[1]) {
+      'asc' => TransmissionSortConfig(field: field, descending: false),
+      'desc' => TransmissionSortConfig(field: field, descending: true),
+      _ => fallback,
+    };
+  }
+
+  Future<void> setField(TransmissionSortField field) =>
+      _write(state.copyWith(field: field));
+
+  Future<void> toggleDirection() =>
+      _write(state.copyWith(descending: !state.descending));
+
+  Future<void> _write(TransmissionSortConfig config) async {
+    state = config;
+    await _settingsBox?.put(
+      _key,
+      '${config.field.name}:${config.descending ? 'desc' : 'asc'}',
+    );
+  }
+}
 
 /// Which of the home's tabs is showing: 0 Torrents, 1 Settings.
 final transmissionTabProvider =
@@ -180,7 +254,7 @@ final transmissionScrollToTopProvider =
 final transmissionSearchProvider =
     StateProvider.family<String, Instance>((Ref ref, Instance _) => '');
 
-/// Compact rows, the web UI's toggle. Kept for the session like the sort.
+/// Compact rows, the web UI's toggle. Kept for the session.
 final transmissionCompactProvider =
     StateProvider.family<bool, Instance>((Ref ref, Instance _) => false);
 
@@ -232,17 +306,15 @@ final transmissionTorrentsProvider =
   // happens whenever the list refreshes with nobody listening yet.
   final TransmissionFilter filter =
       ref.watch(transmissionFilterProvider(instance));
-  final TransmissionSortField sort =
-      ref.watch(transmissionSortFieldProvider(instance));
-  final bool descending =
-      ref.watch(transmissionSortDescendingProvider(instance));
+  final TransmissionSortConfig sort =
+      ref.watch(transmissionSortProvider(instance.id));
   final String search = ref.watch(transmissionSearchProvider(instance));
   final List<TransmissionTorrent> all =
       await ref.watch(transmissionRawTorrentsProvider(instance).future);
   return sortTransmissionTorrents(
     filterTransmissionTorrents(all, filter, search: search),
-    sort,
-    descending: descending,
+    sort.field,
+    descending: sort.descending,
   );
 });
 
