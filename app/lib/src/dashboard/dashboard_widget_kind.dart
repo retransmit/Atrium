@@ -90,27 +90,29 @@ extension DashboardWidgetKindX on DashboardWidgetKind {
           ],
         DashboardWidgetKind.recentlyDownloaded => const <ServiceKind>[
             ServiceKind.sonarr,
-            ServiceKind.radarr
+            ServiceKind.radarr,
+            // Aurral's finished download jobs join the feed; a plain
+            // Navidrome server has no download pipeline to contribute.
+            ServiceKind.aurral,
           ],
         DashboardWidgetKind.requests => const <ServiceKind>[
             ServiceKind.seerr,
             ServiceKind.ombi,
+            // Aurral's queue feeds the stripe beside the two request
+            // services.
+            ServiceKind.aurral,
           ],
         DashboardWidgetKind.serverInfo => const <ServiceKind>[
             ServiceKind.glances
           ],
-        DashboardWidgetKind.dashdot => const <ServiceKind>[
-            ServiceKind.dashdot
-          ],
+        DashboardWidgetKind.dashdot => const <ServiceKind>[ServiceKind.dashdot],
         DashboardWidgetKind.speedtestResults => const <ServiceKind>[
             ServiceKind.speedtestTracker
           ],
         DashboardWidgetKind.gluetunStatus => const <ServiceKind>[
             ServiceKind.gluetun
           ],
-        DashboardWidgetKind.myspeed => const <ServiceKind>[
-            ServiceKind.myspeed
-          ],
+        DashboardWidgetKind.myspeed => const <ServiceKind>[ServiceKind.myspeed],
         DashboardWidgetKind.adguardHome => const <ServiceKind>[
             ServiceKind.adguardHome
           ],

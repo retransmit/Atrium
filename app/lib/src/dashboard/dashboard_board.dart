@@ -199,6 +199,7 @@ class DashboardBoard extends ConsumerWidget {
         return DashboardRecentlyDownloadedWidget(
           sonarrInstances: _byKind(instances, ServiceKind.sonarr),
           radarrInstances: _byKind(instances, ServiceKind.radarr),
+          aurralInstances: _byKind(instances, ServiceKind.aurral),
         );
       case DashboardWidgetKind.requests:
         return DashboardRequestsWidget(

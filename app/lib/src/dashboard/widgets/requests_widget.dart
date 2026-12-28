@@ -4,6 +4,7 @@ import 'package:core_ui/core_ui.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:service_navidrome/service_navidrome.dart';
 import 'package:service_ombi/service_ombi.dart';
 import 'package:service_seerr/service_seerr.dart';
 
@@ -38,8 +39,18 @@ class _OmbiEntry extends _Entry {
   DateTime get at => request.requestedAt ?? DateTime(1970);
 }
 
-/// Recent requests across every Seerr and Ombi instance, newest first, each
-/// with its poster and where it stands, not just the approval queue.
+class _AurralEntry extends _Entry {
+  const _AurralEntry(super.instance, this.request);
+
+  final AurralRequestItem request;
+
+  @override
+  DateTime get at => request.requestedAt ?? DateTime(1970);
+}
+
+/// Recent requests across every Seerr, Ombi and Aurral-backed instance,
+/// newest first, each with its poster and where it stands, not just the
+/// approval queue.
 class DashboardRequestsWidget extends ConsumerWidget {
   const DashboardRequestsWidget({required this.instances, super.key});
 
@@ -74,6 +85,21 @@ class DashboardRequestsWidget extends ConsumerWidget {
           anyError |= list.hasError;
           for (final OmbiRequest r in list.value ?? const <OmbiRequest>[]) {
             entries.add(_OmbiEntry(i, r));
+          }
+        case ServiceKind.aurral:
+          // The gate the Navidrome home uses decides: an Aurral app
+          // instance always carries its key, so it passes.
+          if (!ref.watch(aurralRequestsConfiguredProvider(i))) break;
+          final AsyncValue<AurralQueuePage> page =
+              ref.watch(aurralQueueProvider((i, '')));
+          anyLoading |= page.isLoading && !page.hasValue;
+          anyError |= page.hasError;
+          totalRequested += page.value?.total ?? 0;
+          // The pill carries the server's whole queue count; the tiles
+          // below are the stripe's filtered view of it.
+          for (final AurralRequestItem r
+              in page.value?.items ?? const <AurralRequestItem>[]) {
+            if (_aurralOnBoard(r)) entries.add(_AurralEntry(i, r));
           }
         default:
           break;
@@ -122,6 +148,7 @@ class DashboardRequestsWidget extends ConsumerWidget {
             switch (top[j]) {
               final _SeerrEntry e => _SeerrRequestRow(entry: e),
               final _OmbiEntry e => _OmbiRequestRow(entry: e),
+              final _AurralEntry e => _AurralRequestRow(entry: e),
             },
           ],
           if (entries.length > top.length)
@@ -259,8 +286,76 @@ class _OmbiRequestRow extends StatelessWidget {
   }
 }
 
-/// The row layout both services share: artwork thumb, title, a status chip
-/// and who asked. Tapping it opens the instance.
+/// An Aurral queue item, worded the way the Navidrome requests tab words
+/// it: the server pre-renders the title and the status label, and the
+/// artist rides beside it. A queue item that names its library album
+/// resolves the native cover route for the tile's artwork; one that does
+/// not keeps the fallback icon.
+class _AurralRequestRow extends StatelessWidget {
+  const _AurralRequestRow({required this.entry});
+
+  final _AurralEntry entry;
+
+  @override
+  Widget build(BuildContext context) {
+    final ColorScheme cs = Theme.of(context).colorScheme;
+    final AurralRequestItem r = entry.request;
+    final String title = r.title.isNotEmpty
+        ? r.title
+        : (r.albumName.isNotEmpty ? r.albumName : r.artistName);
+    return _RequestRowShell(
+      instance: entry.instance,
+      title: title.isEmpty ? 'Untitled' : title,
+      posterUrl:
+          aurralCoverUrl(entry.instance, 'albums', r.libraryAlbumId ?? ''),
+      fallbackIcon: Icons.queue_music_rounded,
+      statusLabel: r.statusLabel.isNotEmpty ? r.statusLabel : r.status,
+      statusColor: _aurralStatusColor(cs, r.status),
+      by: r.artistName,
+    );
+  }
+}
+
+/// The board's Aurral stripe keeps only what is moving or waiting on a
+/// human: a job queued, searching or downloading, and a track held for
+/// review (the download landed; an admin must listen and decide).
+/// Finished and failed jobs stay off it - recents belong to the recently
+/// added and recently downloaded rows, not the request stripe.
+///
+/// The raw [AurralRequestItem.status] is coarse ('processing' covers both
+/// searching and downloading), so the server-rendered statusLabel and the
+/// review flags carry the distinction; the raw-status set keeps the older
+/// vocabulary ('downloading', 'queued', 'review') working as well.
+bool _aurralOnBoard(AurralRequestItem r) {
+  if (r.canReview || r.isHeld) return true;
+  const Set<String> activeStatuses = <String>{
+    'downloading',
+    'searching',
+    'queued',
+    'review',
+  };
+  if (activeStatuses.contains(r.status.toLowerCase())) return true;
+  final String label = r.statusLabel.toLowerCase();
+  return label.contains('download') ||
+      label.contains('search') ||
+      label.contains('queue') ||
+      label.contains('review');
+}
+
+/// The Navidrome requests tab's status colours, mirrored so a queue tile on
+/// the board reads the same as the same row inside the service.
+Color _aurralStatusColor(ColorScheme cs, String status) {
+  return switch (status) {
+    'blocked' => Colors.orange,
+    'downloading' => cs.primary,
+    'searching' => cs.tertiary,
+    'queued' => cs.secondary,
+    _ => cs.onSurfaceVariant,
+  };
+}
+
+/// The row layout the request rows share: artwork thumb, title, a status
+/// chip and who asked. Tapping it opens the instance.
 class _RequestRowShell extends StatelessWidget {
   const _RequestRowShell({
     required this.instance,
