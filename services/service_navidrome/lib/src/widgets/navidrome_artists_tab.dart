@@ -46,8 +46,9 @@ class _NavidromeArtistsTabState extends ConsumerState<NavidromeArtistsTab> {
       },
       child: artistsAsync.when(
         data: (List<NavidromeArtistIndex> indexes) {
-          final List<NavidromeArtistIndex> nonEmptyGroups =
-              indexes.where((NavidromeArtistIndex g) => g.artists.isNotEmpty).toList();
+          final List<NavidromeArtistIndex> nonEmptyGroups = indexes
+              .where((NavidromeArtistIndex g) => g.artists.isNotEmpty)
+              .toList();
 
           if (nonEmptyGroups.isEmpty) {
             return const Center(child: Text('No artists found'));
@@ -62,7 +63,8 @@ class _NavidromeArtistsTabState extends ConsumerState<NavidromeArtistsTab> {
               ),
 
               // Content Groups
-              for (final NavidromeArtistIndex group in nonEmptyGroups) ...<Widget>[
+              for (final NavidromeArtistIndex group
+                  in nonEmptyGroups) ...<Widget>[
                 SliverToBoxAdapter(
                   child: _buildSectionHeader(theme, cs, group),
                 ),
@@ -192,13 +194,12 @@ class _NavidromeArtistsTabState extends ConsumerState<NavidromeArtistsTab> {
     final String? coverArt = artist.coverArt;
     // A native Aurral cover path or an absolute image URL is used as-is; only
     // a Subsonic artist falls back to the `ar-<id>` convention.
-    final String artistArtId =
-        (coverArt != null &&
+    final String artistArtId = (coverArt != null &&
             (coverArt.startsWith('ar-') ||
                 coverArt.startsWith('/') ||
                 coverArt.startsWith('http')))
-            ? coverArt
-            : 'ar-$cleanId';
+        ? coverArt
+        : 'ar-$cleanId';
     final String? coverUrl =
         (artist.artistImageUrl != null && artist.artistImageUrl!.isNotEmpty)
             ? artist.artistImageUrl

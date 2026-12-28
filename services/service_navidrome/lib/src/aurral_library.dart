@@ -187,9 +187,8 @@ class AurralLibraryClient {
     final Map<String, dynamic>? full =
         await _getMap('api/library/albums/$albumId');
     final String artistMbid = (full?['artistMbid'] as String?)?.trim() ?? '';
-    final NavidromeAlbum album = artistMbid.isEmpty
-        ? listed
-        : listed.copyWith(artistId: artistMbid);
+    final NavidromeAlbum album =
+        artistMbid.isEmpty ? listed : listed.copyWith(artistId: artistMbid);
     final List<dynamic> raw = await _getList(
         'api/library/tracks', <String, dynamic>{'albumId': albumId});
     final List<NavidromeSong> songs = raw

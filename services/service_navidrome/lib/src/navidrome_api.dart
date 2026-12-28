@@ -803,4 +803,3 @@ class NavidromeClient {
     return _parseSongs(nowPlaying['entry']);
   }
 }
-

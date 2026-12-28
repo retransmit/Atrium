@@ -356,8 +356,7 @@ final navidromeLastListenedProvider =
   } catch (_) {}
 
   try {
-    final List<NavidromeAlbum> recent =
-        await client.getAlbumList(size: 1);
+    final List<NavidromeAlbum> recent = await client.getAlbumList(size: 1);
     if (recent.isNotEmpty) {
       final NavidromeAlbum alb = recent.first;
       final NavidromeAlbumDetail detail = await client.getAlbum(alb.id);
@@ -430,4 +429,3 @@ Future<void> hardRefreshNavidrome(dynamic ref, Instance instance) async {
     ref.invalidate(aurralArtistMonitoringProvider);
   }
 }
-

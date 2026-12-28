@@ -208,8 +208,8 @@ class NavidromeAlbumScreen extends ConsumerWidget {
                           vertical: 12,
                         ),
                         decoration: BoxDecoration(
-                          color:
-                              cs.surfaceContainerHighest.withValues(alpha: 0.45),
+                          color: cs.surfaceContainerHighest
+                              .withValues(alpha: 0.45),
                           borderRadius: BorderRadius.circular(16),
                         ),
                         child: Column(
@@ -257,7 +257,8 @@ class NavidromeAlbumScreen extends ConsumerWidget {
                                     ref.invalidate(navidromeAlbumsProvider);
                                   } catch (e) {
                                     if (context.mounted) {
-                                      ScaffoldMessenger.of(context).showSnackBar(
+                                      ScaffoldMessenger.of(context)
+                                          .showSnackBar(
                                         SnackBar(
                                           content:
                                               Text('Failed to set rating: $e'),
@@ -285,7 +286,8 @@ class NavidromeAlbumScreen extends ConsumerWidget {
                         'Add to Playlist',
                         style: TextStyle(fontWeight: FontWeight.w600),
                       ),
-                      trailing: const Icon(Icons.chevron_right_rounded, size: 20),
+                      trailing:
+                          const Icon(Icons.chevron_right_rounded, size: 20),
                       onTap: () {
                         Navigator.of(ctx).pop();
                         showNavidromePlaylistPicker(
@@ -298,53 +300,53 @@ class NavidromeAlbumScreen extends ConsumerWidget {
                     ),
                     const SizedBox(height: Insets.sm),
                     const Divider(),
-                _DetailTile(
-                  label: 'Duration',
-                  value: _formatDuration(song.duration),
-                  icon: Icons.schedule_rounded,
+                    _DetailTile(
+                      label: 'Duration',
+                      value: _formatDuration(song.duration),
+                      icon: Icons.schedule_rounded,
+                    ),
+                    if (song.track != null)
+                      _DetailTile(
+                        label: 'Track',
+                        value:
+                            '${song.track}${song.discNumber != null ? ' (Disc ${song.discNumber})' : ''}',
+                        icon: Icons.numbers_rounded,
+                      ),
+                    if (song.suffix != null && song.suffix!.isNotEmpty)
+                      _DetailTile(
+                        label: 'Format',
+                        value:
+                            '${song.suffix!.toUpperCase()}${song.bitRate != null ? ' • ${song.bitRate} kbps' : ''}',
+                        icon: Icons.audio_file_rounded,
+                      ),
+                    if (song.size != null && song.size! > 0)
+                      _DetailTile(
+                        label: 'File Size',
+                        value: _formatFileSize(song.size),
+                        icon: Icons.storage_rounded,
+                      ),
+                    if (song.genre != null && song.genre!.isNotEmpty)
+                      _DetailTile(
+                        label: 'Genre',
+                        value: song.genre!,
+                        icon: Icons.category_rounded,
+                      ),
+                    if (song.playCount > 0)
+                      _DetailTile(
+                        label: 'Play Count',
+                        value: '${song.playCount} plays',
+                        icon: Icons.play_arrow_rounded,
+                      ),
+                    const SizedBox(height: Insets.sm),
+                  ],
                 ),
-                if (song.track != null)
-                  _DetailTile(
-                    label: 'Track',
-                    value:
-                        '${song.track}${song.discNumber != null ? ' (Disc ${song.discNumber})' : ''}',
-                    icon: Icons.numbers_rounded,
-                  ),
-                if (song.suffix != null && song.suffix!.isNotEmpty)
-                  _DetailTile(
-                    label: 'Format',
-                    value:
-                        '${song.suffix!.toUpperCase()}${song.bitRate != null ? ' • ${song.bitRate} kbps' : ''}',
-                    icon: Icons.audio_file_rounded,
-                  ),
-                if (song.size != null && song.size! > 0)
-                  _DetailTile(
-                    label: 'File Size',
-                    value: _formatFileSize(song.size),
-                    icon: Icons.storage_rounded,
-                  ),
-                if (song.genre != null && song.genre!.isNotEmpty)
-                  _DetailTile(
-                    label: 'Genre',
-                    value: song.genre!,
-                    icon: Icons.category_rounded,
-                  ),
-                if (song.playCount > 0)
-                  _DetailTile(
-                    label: 'Play Count',
-                    value: '${song.playCount} plays',
-                    icon: Icons.play_arrow_rounded,
-                  ),
-                const SizedBox(height: Insets.sm),
-              ],
-            ),
-          ),
+              ),
+            );
+          },
         );
       },
     );
-  },
-);
-}
+  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -494,410 +496,415 @@ class NavidromeAlbumScreen extends ConsumerWidget {
                 // Top Section: Half-page album cover banner with bottom fade
                 SliverToBoxAdapter(
                   child: SizedBox(
-                  height: bannerHeight,
-                  child: Stack(
-                    children: <Widget>[
-                      // 1. Background: the artist, else the cover
-                      Positioned.fill(
-                        child: bannerUrl != null
-                            ? AtriumNetworkImage(
-                                key: ValueKey<String>(bannerUrl),
-                                imageUrl: bannerUrl,
-                                fit: BoxFit.cover,
-                                errorWidget: (_, __, ___) => noBanner,
-                              )
-                            : noBanner,
-                      ),
-                      // 2. Dim overlay for readability
-                      Positioned.fill(
-                        child: ColoredBox(
-                          color: Colors.black.withValues(alpha: 0.35),
+                    height: bannerHeight,
+                    child: Stack(
+                      children: <Widget>[
+                        // 1. Background: the artist, else the cover
+                        Positioned.fill(
+                          child: bannerUrl != null
+                              ? AtriumNetworkImage(
+                                  key: ValueKey<String>(bannerUrl),
+                                  imageUrl: bannerUrl,
+                                  fit: BoxFit.cover,
+                                  errorWidget: (_, __, ___) => noBanner,
+                                )
+                              : noBanner,
                         ),
-                      ),
-                      // 3. Bottom gradient fade into surface
-                      Positioned.fill(
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(
-                            gradient: LinearGradient(
-                              begin: Alignment.topCenter,
-                              end: Alignment.bottomCenter,
-                              colors: <Color>[
-                                cs.surface.withValues(alpha: 0.0),
-                                cs.surface.withValues(alpha: 0.2),
-                                cs.surface.withValues(alpha: 0.7),
-                                cs.surface,
-                              ],
-                              stops: const <double>[0.3, 0.55, 0.85, 1.0],
+                        // 2. Dim overlay for readability
+                        Positioned.fill(
+                          child: ColoredBox(
+                            color: Colors.black.withValues(alpha: 0.35),
+                          ),
+                        ),
+                        // 3. Bottom gradient fade into surface
+                        Positioned.fill(
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              gradient: LinearGradient(
+                                begin: Alignment.topCenter,
+                                end: Alignment.bottomCenter,
+                                colors: <Color>[
+                                  cs.surface.withValues(alpha: 0.0),
+                                  cs.surface.withValues(alpha: 0.2),
+                                  cs.surface.withValues(alpha: 0.7),
+                                  cs.surface,
+                                ],
+                                stops: const <double>[0.3, 0.55, 0.85, 1.0],
+                              ),
                             ),
                           ),
                         ),
-                      ),
-                      // 4. Album header info at the bottom of the banner
-                      Positioned(
-                        left: Insets.lg,
-                        right: Insets.lg,
-                        bottom: Insets.sm,
-                        child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.end,
-                          children: <Widget>[
-                            ClipRRect(
-                              borderRadius: Radii.card,
-                              child: coverUrl != null
-                                  ? AtriumNetworkImage(
-                                      imageUrl: coverUrl,
-                                      width: 140,
-                                      height: 140,
-                                      fit: BoxFit.contain,
-                                      // Without one a cover that fails to
-                                      // load is an empty square that still
-                                      // pushes the title aside.
-                                      errorWidget: (_, __, ___) => noCover,
-                                    )
-                                  : noCover,
-                            ),
-                            const SizedBox(width: Insets.lg),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                mainAxisSize: MainAxisSize.min,
-                                children: <Widget>[
-                                  // The whole title on a tap. A
-                                  // tooltip, since a snackbar queues one
-                                  // per tap and holds up real messages.
-                                  Tooltip(
-                                    message: album.name,
-                                    triggerMode: TooltipTriggerMode.tap,
-                                    child: Text(
-                                      album.name,
-                                      style: theme.textTheme.headlineMedium?.copyWith(
-                                        fontWeight: FontWeight.bold,
-                                        shadows: const <Shadow>[
-                                          Shadow(
-                                            color: Colors.black87,
-                                            offset: Offset(0, 1.5),
-                                            blurRadius: 6,
+                        // 4. Album header info at the bottom of the banner
+                        Positioned(
+                          left: Insets.lg,
+                          right: Insets.lg,
+                          bottom: Insets.sm,
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.end,
+                            children: <Widget>[
+                              ClipRRect(
+                                borderRadius: Radii.card,
+                                child: coverUrl != null
+                                    ? AtriumNetworkImage(
+                                        imageUrl: coverUrl,
+                                        width: 140,
+                                        height: 140,
+                                        fit: BoxFit.contain,
+                                        // Without one a cover that fails to
+                                        // load is an empty square that still
+                                        // pushes the title aside.
+                                        errorWidget: (_, __, ___) => noCover,
+                                      )
+                                    : noCover,
+                              ),
+                              const SizedBox(width: Insets.lg),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: <Widget>[
+                                    // The whole title on a tap. A
+                                    // tooltip, since a snackbar queues one
+                                    // per tap and holds up real messages.
+                                    Tooltip(
+                                      message: album.name,
+                                      triggerMode: TooltipTriggerMode.tap,
+                                      child: Text(
+                                        album.name,
+                                        style: theme.textTheme.headlineMedium
+                                            ?.copyWith(
+                                          fontWeight: FontWeight.bold,
+                                          shadows: const <Shadow>[
+                                            Shadow(
+                                              color: Colors.black87,
+                                              offset: Offset(0, 1.5),
+                                              blurRadius: 6,
+                                            ),
+                                          ],
+                                        ),
+                                        maxLines: 3,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 6),
+                                    GestureDetector(
+                                      onTap: album.artistId != null
+                                          ? () {
+                                              pushScreen<void>(
+                                                context,
+                                                NavidromeArtistScreen(
+                                                  instance: instance,
+                                                  artistId: album.artistId!,
+                                                  initialArtistName:
+                                                      album.artist,
+                                                ),
+                                              );
+                                            }
+                                          : null,
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: <Widget>[
+                                          Flexible(
+                                            child: Text(
+                                              album.artist,
+                                              style: theme.textTheme.titleMedium
+                                                  ?.copyWith(
+                                                color: cs.primary,
+                                                fontWeight: FontWeight.w600,
+                                                shadows: const <Shadow>[
+                                                  Shadow(
+                                                    color: Colors.black87,
+                                                    offset: Offset(0, 1),
+                                                    blurRadius: 4,
+                                                  ),
+                                                ],
+                                              ),
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                            ),
                                           ),
+                                          if (album.artistId !=
+                                              null) ...<Widget>[
+                                            const SizedBox(width: 4),
+                                            Icon(
+                                              Icons.chevron_right_rounded,
+                                              size: 18,
+                                              color: cs.primary,
+                                            ),
+                                          ],
                                         ],
                                       ),
-                                      maxLines: 3,
-                                      overflow: TextOverflow.ellipsis,
                                     ),
-                                  ),
-                                  const SizedBox(height: 6),
-                                  GestureDetector(
-                                    onTap: album.artistId != null
-                                        ? () {
-                                            pushScreen<void>(
-                                              context,
-                                              NavidromeArtistScreen(
-                                                instance: instance,
-                                                artistId: album.artistId!,
-                                                initialArtistName: album.artist,
-                                              ),
-                                            );
-                                          }
-                                        : null,
-                                    child: Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: <Widget>[
-                                        Flexible(
-                                          child: Text(
-                                            album.artist,
-                                            style:
-                                                theme.textTheme.titleMedium?.copyWith(
-                                              color: cs.primary,
-                                              fontWeight: FontWeight.w600,
-                                              shadows: const <Shadow>[
-                                                Shadow(
-                                                  color: Colors.black87,
-                                                  offset: Offset(0, 1),
-                                                  blurRadius: 4,
-                                                ),
-                                              ],
-                                            ),
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                          ),
-                                        ),
-                                        if (album.artistId != null) ...<Widget>[
-                                          const SizedBox(width: 4),
-                                          Icon(
-                                            Icons.chevron_right_rounded,
-                                            size: 18,
-                                            color: cs.primary,
-                                          ),
-                                        ],
-                                      ],
-                                    ),
-                                  ),
-                                ],
+                                  ],
+                                ),
                               ),
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              // The facts as badges under the header: one line or two,
-              // which leaves the tracklist the rest of the screen.
-              SliverPadding(
-                padding: const EdgeInsets.fromLTRB(
-                  Insets.lg,
-                  Insets.sm,
-                  Insets.lg,
-                  Insets.xs,
-                ),
-                sliver: SliverToBoxAdapter(
-                  child: Wrap(
-                    spacing: 6,
-                    runSpacing: 6,
-                    children: <Widget>[
-                      if (album.year != null)
-                        _AlbumBadge(
-                          icon: Icons.calendar_today_rounded,
-                          label: '${album.year}',
-                        ),
-                      if (album.genre != null && album.genre!.isNotEmpty)
-                        _AlbumBadge(
-                          icon: Icons.music_note_rounded,
-                          label: album.genre!,
-                        ),
-                      _AlbumBadge(
-                        icon: Icons.queue_music_rounded,
-                        label:
-                            '${detail.songs.length} ${detail.songs.length == 1 ? 'Track' : 'Tracks'}',
-                      ),
-                      if (album.duration > 0)
-                        _AlbumBadge(
-                          icon: Icons.schedule_rounded,
-                          label: _formatAlbumDuration(album.duration),
-                        ),
-                    ],
-                  ),
-                ),
-              ),
-              if (aurralConfigured &&
-                  artistMbid != null &&
-                  artistMbid.isNotEmpty)
-                SliverToBoxAdapter(
-                  child: AurralMonitoringControl(
-                    instance: instance,
-                    artistMbid: artistMbid,
-                    title: 'Artist monitoring',
-                  ),
-                ),
-              const SliverPadding(
-                padding: EdgeInsets.symmetric(
-                  horizontal: Insets.lg,
-                  vertical: Insets.sm,
-                ),
-                sliver: SliverToBoxAdapter(
-                  child: Divider(height: 1),
-                ),
-              ),
-              SliverPadding(
-                padding: const EdgeInsets.fromLTRB(
-                  Insets.lg,
-                  Insets.xs,
-                  Insets.lg,
-                  Insets.xs,
-                ),
-                sliver: SliverToBoxAdapter(
-                  child: Text(
-                    'Tracks',
-                    style: theme.textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.bold,
+                      ],
                     ),
                   ),
                 ),
-              ),
-              if (detail.songs.isEmpty)
-                const SliverFillRemaining(
-                  hasScrollBody: false,
-                  child: Center(
-                    child: Text('No tracks found in this album'),
-                  ),
-                )
-              else
+                // The facts as badges under the header: one line or two,
+                // which leaves the tracklist the rest of the screen.
                 SliverPadding(
-                  padding: const EdgeInsets.only(bottom: Insets.xl),
-                  sliver: SliverList(
-                    delegate: SliverChildBuilderDelegate(
-                      (BuildContext ctx, int index) {
-                        final NavidromeSong song = detail.songs[index];
-                        final String? songCoverArt =
-                            song.coverArt ?? album.coverArt;
-                        final String? songCoverUrl = client?.getCoverArtUrl(
-                          songCoverArt,
-                          size: 160,
-                        );
+                  padding: const EdgeInsets.fromLTRB(
+                    Insets.lg,
+                    Insets.sm,
+                    Insets.lg,
+                    Insets.xs,
+                  ),
+                  sliver: SliverToBoxAdapter(
+                    child: Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: <Widget>[
+                        if (album.year != null)
+                          _AlbumBadge(
+                            icon: Icons.calendar_today_rounded,
+                            label: '${album.year}',
+                          ),
+                        if (album.genre != null && album.genre!.isNotEmpty)
+                          _AlbumBadge(
+                            icon: Icons.music_note_rounded,
+                            label: album.genre!,
+                          ),
+                        _AlbumBadge(
+                          icon: Icons.queue_music_rounded,
+                          label:
+                              '${detail.songs.length} ${detail.songs.length == 1 ? 'Track' : 'Tracks'}',
+                        ),
+                        if (album.duration > 0)
+                          _AlbumBadge(
+                            icon: Icons.schedule_rounded,
+                            label: _formatAlbumDuration(album.duration),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+                if (aurralConfigured &&
+                    artistMbid != null &&
+                    artistMbid.isNotEmpty)
+                  SliverToBoxAdapter(
+                    child: AurralMonitoringControl(
+                      instance: instance,
+                      artistMbid: artistMbid,
+                      title: 'Artist monitoring',
+                    ),
+                  ),
+                const SliverPadding(
+                  padding: EdgeInsets.symmetric(
+                    horizontal: Insets.lg,
+                    vertical: Insets.sm,
+                  ),
+                  sliver: SliverToBoxAdapter(
+                    child: Divider(height: 1),
+                  ),
+                ),
+                SliverPadding(
+                  padding: const EdgeInsets.fromLTRB(
+                    Insets.lg,
+                    Insets.xs,
+                    Insets.lg,
+                    Insets.xs,
+                  ),
+                  sliver: SliverToBoxAdapter(
+                    child: Text(
+                      'Tracks',
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
+                ),
+                if (detail.songs.isEmpty)
+                  const SliverFillRemaining(
+                    hasScrollBody: false,
+                    child: Center(
+                      child: Text('No tracks found in this album'),
+                    ),
+                  )
+                else
+                  SliverPadding(
+                    padding: const EdgeInsets.only(bottom: Insets.xl),
+                    sliver: SliverList(
+                      delegate: SliverChildBuilderDelegate(
+                        (BuildContext ctx, int index) {
+                          final NavidromeSong song = detail.songs[index];
+                          final String? songCoverArt =
+                              song.coverArt ?? album.coverArt;
+                          final String? songCoverUrl = client?.getCoverArtUrl(
+                            songCoverArt,
+                            size: 160,
+                          );
 
-                        return ListTile(
-                          leading: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: <Widget>[
-                              SizedBox(
-                                width: 24,
-                                child: Text(
-                                  song.track != null
-                                      ? '${song.track}'
-                                      : '${index + 1}',
-                                  textAlign: TextAlign.center,
-                                  style: theme.textTheme.bodySmall?.copyWith(
-                                    color: cs.onSurfaceVariant,
-                                    fontWeight: FontWeight.w600,
+                          return ListTile(
+                            leading: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: <Widget>[
+                                SizedBox(
+                                  width: 24,
+                                  child: Text(
+                                    song.track != null
+                                        ? '${song.track}'
+                                        : '${index + 1}',
+                                    textAlign: TextAlign.center,
+                                    style: theme.textTheme.bodySmall?.copyWith(
+                                      color: cs.onSurfaceVariant,
+                                      fontWeight: FontWeight.w600,
+                                    ),
                                   ),
                                 ),
-                              ),
-                              const SizedBox(width: Insets.xs),
-                              ClipRRect(
-                                borderRadius: BorderRadius.circular(8),
-                                child: SizedBox(
-                                  width: 44,
-                                  height: 44,
-                                  child: songCoverUrl != null
-                                      ? AtriumNetworkImage(
-                                          imageUrl: songCoverUrl,
-                                          fit: BoxFit.cover,
-                                          errorWidget: (_, __, ___) =>
-                                              Container(
+                                const SizedBox(width: Insets.xs),
+                                ClipRRect(
+                                  borderRadius: BorderRadius.circular(8),
+                                  child: SizedBox(
+                                    width: 44,
+                                    height: 44,
+                                    child: songCoverUrl != null
+                                        ? AtriumNetworkImage(
+                                            imageUrl: songCoverUrl,
+                                            fit: BoxFit.cover,
+                                            errorWidget: (_, __, ___) =>
+                                                Container(
+                                              color: cs.surfaceContainerHighest,
+                                              child: const Icon(
+                                                Icons.music_note_rounded,
+                                                size: 22,
+                                              ),
+                                            ),
+                                          )
+                                        : Container(
                                             color: cs.surfaceContainerHighest,
                                             child: const Icon(
                                               Icons.music_note_rounded,
                                               size: 22,
                                             ),
                                           ),
-                                        )
-                                      : Container(
-                                          color: cs.surfaceContainerHighest,
-                                          child: const Icon(
-                                            Icons.music_note_rounded,
-                                            size: 22,
+                                  ),
+                                ),
+                              ],
+                            ),
+                            title: Text(
+                              song.title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.bodyMedium?.copyWith(
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
+                            subtitle: Row(
+                              children: <Widget>[
+                                if (song.userRating != null &&
+                                    song.userRating! > 0) ...<Widget>[
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 4,
+                                      vertical: 1,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color:
+                                          Colors.amber.withValues(alpha: 0.18),
+                                      borderRadius: BorderRadius.circular(4),
+                                    ),
+                                    child: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: <Widget>[
+                                        const Icon(
+                                          Icons.star_rounded,
+                                          size: 11,
+                                          color: Colors.amber,
+                                        ),
+                                        const SizedBox(width: 2),
+                                        Text(
+                                          '${song.userRating}',
+                                          style: theme.textTheme.labelSmall
+                                              ?.copyWith(
+                                            fontSize: 9,
+                                            fontWeight: FontWeight.bold,
+                                            color: Colors.amber[800] ??
+                                                Colors.amber,
                                           ),
                                         ),
-                                ),
-                              ),
-                            ],
-                          ),
-                          title: Text(
-                            song.title,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.bodyMedium?.copyWith(
-                              fontWeight: FontWeight.w500,
-                            ),
-                          ),
-                          subtitle: Row(
-                            children: <Widget>[
-                              if (song.userRating != null &&
-                                  song.userRating! > 0) ...<Widget>[
-                                Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 4,
-                                    vertical: 1,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: Colors.amber.withValues(alpha: 0.18),
-                                    borderRadius: BorderRadius.circular(4),
-                                  ),
-                                  child: Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: <Widget>[
-                                      const Icon(
-                                        Icons.star_rounded,
-                                        size: 11,
-                                        color: Colors.amber,
-                                      ),
-                                      const SizedBox(width: 2),
-                                      Text(
-                                        '${song.userRating}',
-                                        style:
-                                            theme.textTheme.labelSmall?.copyWith(
-                                          fontSize: 9,
-                                          fontWeight: FontWeight.bold,
-                                          color:
-                                              Colors.amber[800] ?? Colors.amber,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                                const SizedBox(width: 6),
-                              ],
-                              if (song.suffix != null &&
-                                  song.suffix!.isNotEmpty) ...<Widget>[
-                                Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 4,
-                                    vertical: 1,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: cs.surfaceContainerHighest,
-                                    borderRadius: BorderRadius.circular(4),
-                                  ),
-                                  child: Text(
-                                    song.suffix!.toUpperCase(),
-                                    style: theme.textTheme.labelSmall
-                                        ?.copyWith(fontSize: 9),
-                                  ),
-                                ),
-                                const SizedBox(width: 6),
-                              ],
-                              if (song.artist != album.artist)
-                                Expanded(
-                                  child: Text(
-                                    song.artist,
-                                    style: theme.textTheme.bodySmall?.copyWith(
-                                      color: cs.onSurfaceVariant,
+                                      ],
                                     ),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                  const SizedBox(width: 6),
+                                ],
+                                if (song.suffix != null &&
+                                    song.suffix!.isNotEmpty) ...<Widget>[
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 4,
+                                      vertical: 1,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: cs.surfaceContainerHighest,
+                                      borderRadius: BorderRadius.circular(4),
+                                    ),
+                                    child: Text(
+                                      song.suffix!.toUpperCase(),
+                                      style: theme.textTheme.labelSmall
+                                          ?.copyWith(fontSize: 9),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 6),
+                                ],
+                                if (song.artist != album.artist)
+                                  Expanded(
+                                    child: Text(
+                                      song.artist,
+                                      style:
+                                          theme.textTheme.bodySmall?.copyWith(
+                                        color: cs.onSurfaceVariant,
+                                      ),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ),
+                              ],
+                            ),
+                            trailing: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: <Widget>[
+                                Text(
+                                  _formatDuration(song.duration),
+                                  style: theme.textTheme.bodySmall?.copyWith(
+                                    color: cs.onSurfaceVariant,
                                   ),
                                 ),
-                            ],
-                          ),
-                          trailing: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: <Widget>[
-                              Text(
-                                _formatDuration(song.duration),
-                                style: theme.textTheme.bodySmall?.copyWith(
-                                  color: cs.onSurfaceVariant,
+                                const SizedBox(width: 4),
+                                IconButton(
+                                  icon: const Icon(
+                                    Icons.info_outline_rounded,
+                                    size: 18,
+                                  ),
+                                  onPressed: () => _showSongDetails(
+                                    context,
+                                    ref,
+                                    song,
+                                    coverUrl: songCoverUrl,
+                                  ),
                                 ),
-                              ),
-                              const SizedBox(width: 4),
-                              IconButton(
-                                icon: const Icon(
-                                  Icons.info_outline_rounded,
-                                  size: 18,
-                                ),
-                                onPressed: () => _showSongDetails(
-                                  context,
-                                  ref,
-                                  song,
-                                  coverUrl: songCoverUrl,
-                                ),
-                              ),
-                            ],
-                          ),
-                          onTap: () => _showSongDetails(
-                            context,
-                            ref,
-                            song,
-                            coverUrl: songCoverUrl,
-                          ),
-                        );
-                      },
-                      childCount: detail.songs.length,
+                              ],
+                            ),
+                            onTap: () => _showSongDetails(
+                              context,
+                              ref,
+                              song,
+                              coverUrl: songCoverUrl,
+                            ),
+                          );
+                        },
+                        childCount: detail.songs.length,
+                      ),
                     ),
                   ),
-                ),
-            ],
-          ),
-        );
-      },
+              ],
+            ),
+          );
+        },
         loading: () => const Center(child: CircularProgressIndicator()),
         error: (Object err, _) => Center(
           child: Column(
@@ -1010,4 +1017,3 @@ class _DetailTile extends StatelessWidget {
     );
   }
 }
-
