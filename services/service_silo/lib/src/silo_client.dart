@@ -95,7 +95,11 @@ class SiloClient {
       );
 
   /// The profile to read requests under: the configured one when there is
-  /// one, else the first the key can see, resolved once and cached.
+  /// one, else the first the key can see, resolved once and cached. A
+  /// response that is not the profiles envelope is rejected before the
+  /// cache, so a malformed answer - a portal or SPA fallback 200ing HTML -
+  /// does not stick as "no profile" for this client's lifetime: a retry
+  /// can rediscover the profile once the server answers in shape.
   Future<String> _profile() async {
     if (_profileId.isNotEmpty) return _profileId;
     final String? cached = _resolvedProfileId;
@@ -103,12 +107,13 @@ class SiloClient {
     final Response<dynamic> response =
         await _dio.get<dynamic>('api/v2/profiles', options: _authFor(''));
     final Object? data = response.data;
+    if (data is! Map) {
+      throw SiloApiShapeException('api/v2/profiles');
+    }
     String resolved = '';
-    if (data is Map) {
-      final Object? items = data['items'];
-      if (items is List && items.isNotEmpty && items.first is Map) {
-        resolved = (items.first as Map)['id']?.toString() ?? '';
-      }
+    final Object? items = data['items'];
+    if (items is List && items.isNotEmpty && items.first is Map) {
+      resolved = (items.first as Map)['id']?.toString() ?? '';
     }
     _resolvedProfileId = resolved;
     return resolved;
@@ -133,8 +138,10 @@ class SiloClient {
 
   /// The calendar window [start]..[end] (inclusive local days): the
   /// episodes and movies Silo has scheduled to land, day-grouped on the
-  /// wire and flattened here. The server takes at most 30 days per call,
-  /// which is exactly what one month needs.
+  /// wire and flattened here. The server's window limit is 31 days
+  /// counted inclusively - measured against the deployed server: a
+  /// December 1-31 window answers, December 1 - January 1 is refused -
+  /// and a month never exceeds it, so one call covers the month.
   Future<List<SiloCalendarItem>> calendar(DateTime start, DateTime end) async {
     final String profile = await _profile();
     final Response<dynamic> response = await _dio.get<dynamic>(

@@ -460,6 +460,34 @@ void main() {
       expect(adapter.lastRequest!.headers['Authorization'], 'Bear' 'er $key');
     });
 
+    test('a malformed profiles answer is not cached as no profile', () async {
+      // A portal or SPA fallback answering 200 with HTML would leave the
+      // profile unresolved - and cached unresolved for this client's
+      // lifetime, so every later operation would skip discovery and ride
+      // key-only even after the server answered in shape. The shape must
+      // be rejected before the cache, and a retry must rediscover.
+      final _FlakyProfilesAdapter adapter = _FlakyProfilesAdapter();
+      final SiloClient client = SiloClient(
+        baseUrl: 'https://silo.example.test',
+        apiKey: 'silo-key-9',
+        dio: Dio(BaseOptions(baseUrl: 'https://silo.example.test/'))
+          ..httpClientAdapter = adapter,
+      );
+
+      await expectLater(
+        client.requests(),
+        throwsA(isA<SiloApiShapeException>()),
+      );
+      expect(adapter.profileCalls, 1);
+
+      // The cache stayed empty: the retry asks again, and this time the
+      // list rides the profile the second answer carries.
+      final SiloRequestPage page = await client.requests();
+      expect(page.items.single.title, 'Ordem Paranormal');
+      expect(adapter.profileCalls, 2);
+      expect(adapter.lastRequest!.headers['X-Profile-Id'], 'prof-recovered');
+    });
+
     test('verify asks who the key belongs to', () async {
       final _FakeAdapter adapter = _FakeAdapter(
         jsonEncode(<String, dynamic>{'id': '19', 'displayName': 'Greg'}),
@@ -638,6 +666,65 @@ class _FakeAdapter implements HttpClientAdapter {
       status,
       headers: <String, List<String>>{
         Headers.contentTypeHeader: <String>[contentType],
+      },
+    );
+  }
+}
+
+/// Answers the profiles endpoint out of shape on the first call and in
+/// shape afterwards; every other call answers the request list. Used to
+/// prove a malformed profiles answer is rejected before it is cached as
+/// "no profile", so a retry can rediscover the profile.
+class _FlakyProfilesAdapter implements HttpClientAdapter {
+  _FlakyProfilesAdapter();
+
+  int profileCalls = 0;
+  RequestOptions? lastRequest;
+
+  @override
+  void close({bool force = false}) {}
+
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<Uint8List>? requestStream,
+    Future<void>? cancelFuture,
+  ) async {
+    lastRequest = options;
+    if (options.uri.path.endsWith('/api/v2/profiles')) {
+      profileCalls++;
+      if (profileCalls == 1) {
+        // The portal fallback: a 200 whose body is not the profiles
+        // envelope and not JSON either - dio hands it over as a raw
+        // String.
+        return ResponseBody.fromString(
+          '<html><body>portal</body></html>',
+          200,
+          headers: <String, List<String>>{
+            Headers.contentTypeHeader: <String>['text/html'],
+          },
+        );
+      }
+      return ResponseBody.fromString(
+        jsonEncode(<String, dynamic>{
+          'items': <Map<String, dynamic>>[
+            <String, dynamic>{'id': 'prof-recovered', 'name': 'Greg'},
+          ],
+        }),
+        200,
+        headers: <String, List<String>>{
+          Headers.contentTypeHeader: <String>['application/json'],
+        },
+      );
+    }
+    return ResponseBody.fromString(
+      jsonEncode(<String, dynamic>{
+        'items': <Map<String, dynamic>>[_itemJson],
+        'page': <String, dynamic>{'has_more': false},
+      }),
+      200,
+      headers: <String, List<String>>{
+        Headers.contentTypeHeader: <String>['application/json'],
       },
     );
   }
