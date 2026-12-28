@@ -1,3 +1,4 @@
+import 'package:core_networking/core_networking.dart';
 import 'package:dio/dio.dart';
 
 import 'silo_models.dart';
@@ -31,6 +32,8 @@ class SiloClient {
     required String baseUrl,
     required String apiKey,
     String profileId = '',
+    bool allowSelfSigned = false,
+    bool presentClientCertificate = false,
     Dio? dio,
   })  : _dio = dio ??
             Dio(
@@ -41,7 +44,21 @@ class SiloClient {
               ),
             ),
         _apiKey = apiKey,
-        _profileId = profileId.trim();
+        _profileId = profileId.trim() {
+    // The instance's TLS opt-ins - the self-signed trust, the client
+    // certificate, and the proxy routing that arrives with them - apply
+    // to the client this builds itself, exactly as every sibling
+    // self-built client configures its own. An injected dio (tests,
+    // callers with their own transport) arrives as it is. With neither
+    // opt-in in play this is a no-op and the default client stands.
+    if (dio == null) {
+      configureTlsAdapter(
+        _dio,
+        allowSelfSigned: allowSelfSigned,
+        presentClientCertificate: presentClientCertificate,
+      );
+    }
+  }
 
   final Dio _dio;
   final String _apiKey;

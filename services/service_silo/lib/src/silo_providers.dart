@@ -1,4 +1,5 @@
 import 'package:core_models/core_models.dart';
+import 'package:core_networking/core_networking.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'silo_client.dart';
@@ -47,11 +48,18 @@ final siloRequestsConfiguredProvider =
 /// The Silo native-API client for one instance.
 final siloClientProvider =
     Provider.family<SiloClient, Instance>((Ref ref, Instance instance) {
+  // Rebuild when the client certificate or the proxy changes, like every
+  // sibling self-built client: the dio caches its connection for the
+  // client's lifetime, so a client built under the old transport would
+  // otherwise keep routing and presenting under it.
+  ref.watch(transportRevisionProvider);
   final String key = siloApiKey(instance);
   return SiloClient(
     baseUrl: siloNativeUrl(instance),
     apiKey: key,
     profileId: instance.siloProfileId,
+    allowSelfSigned: instance.allowSelfSignedCerts,
+    presentClientCertificate: instance.useClientCertificate,
   );
 });
 
