@@ -95,11 +95,15 @@ class SiloClient {
       );
 
   /// The profile to read requests under: the configured one when there is
-  /// one, else the first the key can see, resolved once and cached. A
-  /// response that is not the profiles envelope is rejected before the
-  /// cache, so a malformed answer - a portal or SPA fallback 200ing HTML -
-  /// does not stick as "no profile" for this client's lifetime: a retry
-  /// can rediscover the profile once the server answers in shape.
+  /// one, else the first the key can see, resolved once and cached. Only
+  /// a valid profiles envelope settles the answer: a response that is not
+  /// a map, carries a missing or non-list `items`, or a non-empty list
+  /// whose first entry is not a map or carries no usable id is rejected
+  /// before the cache, so a malformed answer - a portal or SPA fallback
+  /// 200ing HTML, or a truncated envelope - does not stick as "no
+  /// profile" for this client's lifetime: a retry can rediscover the
+  /// profile once the server answers in shape. A valid empty list is the
+  /// honest "the key sees no profiles" answer and is cached as such.
   Future<String> _profile() async {
     if (_profileId.isNotEmpty) return _profileId;
     final String? cached = _resolvedProfileId;
@@ -110,10 +114,20 @@ class SiloClient {
     if (data is! Map) {
       throw SiloApiShapeException('api/v2/profiles');
     }
-    String resolved = '';
     final Object? items = data['items'];
-    if (items is List && items.isNotEmpty && items.first is Map) {
-      resolved = (items.first as Map)['id']?.toString() ?? '';
+    if (items is! List) {
+      throw SiloApiShapeException('api/v2/profiles');
+    }
+    String resolved = '';
+    if (items.isNotEmpty) {
+      final Object? first = items.first;
+      if (first is! Map) {
+        throw SiloApiShapeException('api/v2/profiles');
+      }
+      resolved = first['id']?.toString() ?? '';
+      if (resolved.isEmpty) {
+        throw SiloApiShapeException('api/v2/profiles');
+      }
     }
     _resolvedProfileId = resolved;
     return resolved;

@@ -488,6 +488,67 @@ void main() {
       expect(adapter.lastRequest!.headers['X-Profile-Id'], 'prof-recovered');
     });
 
+    test('a JSON map that is not the profiles envelope is not cached',
+        () async {
+      // The map check alone is not enough: a 200 JSON body such as {}
+      // or {"items":null} passes it yet carries no profiles. Caching it
+      // as "no profile" would strand every later call key-only even
+      // after the server recovered, so the envelope must be validated
+      // before the cache and a retry must rediscover.
+      final _FlakyProfilesAdapter adapter = _FlakyProfilesAdapter(
+        firstBody: jsonEncode(<String, dynamic>{'items': null}),
+        firstContentType: 'application/json',
+      );
+      final SiloClient client = SiloClient(
+        baseUrl: 'https://silo.example.test',
+        apiKey: 'silo-key-9',
+        dio: Dio(BaseOptions(baseUrl: 'https://silo.example.test/'))
+          ..httpClientAdapter = adapter,
+      );
+
+      await expectLater(
+        client.requests(),
+        throwsA(isA<SiloApiShapeException>()),
+      );
+      expect(adapter.profileCalls, 1);
+
+      final SiloRequestPage page = await client.requests();
+      expect(page.items.single.title, 'Ordem Paranormal');
+      expect(adapter.profileCalls, 2);
+      expect(adapter.lastRequest!.headers['X-Profile-Id'], 'prof-recovered');
+    });
+
+    test('a profile entry without a usable id is not cached', () async {
+      // A non-empty list whose first entry carries no id resolves to
+      // nothing usable; caching that as "no profile" would hide the
+      // malformed answer the same way an empty cache would, so it is
+      // rejected before the cache too.
+      final _FakeAdapter adapter = _FakeAdapter(
+        jsonEncode(<String, dynamic>{
+          'items': <Map<String, dynamic>>[_itemJson],
+          'page': <String, dynamic>{'has_more': false},
+        }),
+        byPath: <String, String>{
+          '/api/v2/profiles': jsonEncode(<String, dynamic>{
+            'items': <Map<String, dynamic>>[
+              <String, dynamic>{'name': 'Greg'},
+            ],
+          }),
+        },
+      );
+      final SiloClient client = SiloClient(
+        baseUrl: 'https://silo.example.test',
+        apiKey: 'silo-key-9',
+        dio: Dio(BaseOptions(baseUrl: 'https://silo.example.test/'))
+          ..httpClientAdapter = adapter,
+      );
+
+      await expectLater(
+        client.requests(),
+        throwsA(isA<SiloApiShapeException>()),
+      );
+    });
+
     test('verify asks who the key belongs to', () async {
       final _FakeAdapter adapter = _FakeAdapter(
         jsonEncode(<String, dynamic>{'id': '19', 'displayName': 'Greg'}),
@@ -674,9 +735,18 @@ class _FakeAdapter implements HttpClientAdapter {
 /// Answers the profiles endpoint out of shape on the first call and in
 /// shape afterwards; every other call answers the request list. Used to
 /// prove a malformed profiles answer is rejected before it is cached as
-/// "no profile", so a retry can rediscover the profile.
+/// "no profile", so a retry can rediscover the profile. [firstBody] is
+/// the out-of-shape first answer - by default a portal's HTML, but a test
+/// can hand it a JSON map that passes the map check yet is not the
+/// profiles envelope.
 class _FlakyProfilesAdapter implements HttpClientAdapter {
-  _FlakyProfilesAdapter();
+  _FlakyProfilesAdapter({
+    this.firstBody = '<html><body>portal</body></html>',
+    this.firstContentType = 'text/html',
+  });
+
+  final String firstBody;
+  final String firstContentType;
 
   int profileCalls = 0;
   RequestOptions? lastRequest;
@@ -694,14 +764,15 @@ class _FlakyProfilesAdapter implements HttpClientAdapter {
     if (options.uri.path.endsWith('/api/v2/profiles')) {
       profileCalls++;
       if (profileCalls == 1) {
-        // The portal fallback: a 200 whose body is not the profiles
-        // envelope and not JSON either - dio hands it over as a raw
-        // String.
+        // The out-of-shape first answer: by default the portal fallback,
+        // a 200 whose body is not the profiles envelope and not JSON
+        // either - dio hands it over as a raw String. A test may instead
+        // hand it a JSON map that is not the envelope.
         return ResponseBody.fromString(
-          '<html><body>portal</body></html>',
+          firstBody,
           200,
           headers: <String, List<String>>{
-            Headers.contentTypeHeader: <String>['text/html'],
+            Headers.contentTypeHeader: <String>[firstContentType],
           },
         );
       }
