@@ -158,7 +158,8 @@ class FakeSocks5Proxy {
         return;
       }
       // Reply with a domain-name bound address, to exercise that path.
-      client.add(<int>[0x05, 0x00, 0x00, 0x03, 4, ...ascii.encode('bind'), 0, 1]);
+      client
+          .add(<int>[0x05, 0x00, 0x00, 0x03, 4, ...ascii.encode('bind'), 0, 1]);
       input.onDone = () {
         if (!tunnelClosed.isCompleted) tunnelClosed.complete();
       };
@@ -243,7 +244,8 @@ class FakeHttpProxy {
   Future<void> _handle(Socket client) async {
     final _Bytes input = _Bytes(client);
     try {
-      final List<int> headBytes = await input.takeUntil(ascii.encode('\r\n\r\n'));
+      final List<int> headBytes =
+          await input.takeUntil(ascii.encode('\r\n\r\n'));
       final List<String> lines = latin1.decode(headBytes).split('\r\n');
       String? auth;
       for (final String l in lines.skip(1)) {
@@ -254,11 +256,13 @@ class FakeHttpProxy {
       }
       requests.add(HttpProxyRequest(lines.first, auth));
       if (requireAuth != null && auth != requireAuth) {
-        client.add(ascii.encode(
-          'HTTP/1.1 407 Proxy Authentication Required\r\n'
-          'Proxy-Authenticate: Basic realm="proxy"\r\n'
-          'Content-Length: 0\r\nConnection: close\r\n\r\n',
-        ),);
+        client.add(
+          ascii.encode(
+            'HTTP/1.1 407 Proxy Authentication Required\r\n'
+            'Proxy-Authenticate: Basic realm="proxy"\r\n'
+            'Content-Length: 0\r\nConnection: close\r\n\r\n',
+          ),
+        );
         // Close, not destroy, so the client reads the whole 407.
         await client.close();
         return;
@@ -276,7 +280,8 @@ class FakeHttpProxy {
         // Forward the request as origin-form to the target.
         final List<String> parts = lines.first.split(' ');
         final Uri uri = Uri.parse(parts[1]);
-        final String path = uri.hasQuery ? '${uri.path}?${uri.query}' : uri.path;
+        final String path =
+            uri.hasQuery ? '${uri.path}?${uri.query}' : uri.path;
         final String rewritten = <String>[
           '${parts[0]} ${path.isEmpty ? '/' : path} ${parts[2]}',
           ...lines.skip(1).where(
