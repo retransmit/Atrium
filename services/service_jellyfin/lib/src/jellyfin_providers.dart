@@ -26,10 +26,10 @@ final jellyfinClientProvider = FutureProvider.family<JellyfinClient, Instance>((
   final (String username, String password, String? apiKey) =
       switch (instance.auth) {
     InstanceAuthUserPass(:final String username, :final String password) => (
-      username,
-      password,
-      null,
-    ),
+        username,
+        password,
+        null,
+      ),
     // A key-only instance (Silo): its Jellyfin-compatible surface reads the
     // same API key the native API does, on the token header - there is no
     // username/password login to make.

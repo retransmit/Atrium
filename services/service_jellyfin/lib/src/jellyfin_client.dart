@@ -115,8 +115,8 @@ class JellyfinClient {
 
   Future<void>? _loginFuture;
 
-  Future<void> login() => _loginFuture ??=
-      (_usesApiKey ? _performTokenLogin() : _performLogin())
+  Future<void> login() =>
+      _loginFuture ??= (_usesApiKey ? _performTokenLogin() : _performLogin())
           .whenComplete(() => _loginFuture = null);
 
   bool get _usesApiKey => apiKey != null && apiKey!.isNotEmpty;
@@ -137,7 +137,10 @@ class JellyfinClient {
       // Artwork is fetched outside Dio, so it gets the token through
       // ArtworkHeaders as a header. It used to ride in the URL as api_key,
       // which a reverse proxy writes to its access log in full.
-      ArtworkHeaders.setSession(baseUrl.toString(), <String, String>{'Authorization': _authHeader()});
+      ArtworkHeaders.setSession(
+        baseUrl.toString(),
+        <String, String>{'Authorization': _authHeader()},
+      );
       _loggedIn = true;
     } on DioException catch (e) {
       throw NetworkException.fromDio(e);
@@ -445,17 +448,15 @@ class JellyfinClient {
                   final String? parentId = nowPlaying['ParentId'] as String?;
                   if (parentId != null && parentId.isNotEmpty) {
                     posterTargetId = parentId;
-                    posterTag =
-                        nowPlaying['ParentPrimaryImageTag'] as String?;
+                    posterTag = nowPlaying['ParentPrimaryImageTag'] as String?;
                   } else {
                     final List<dynamic>? artists =
                         nowPlaying['ArtistItems'] as List<dynamic>?;
                     if (artists != null &&
                         artists.isNotEmpty &&
                         artists.first is Map) {
-                      posterTargetId =
-                          (artists.first as Map<String, dynamic>)['Id']
-                              as String?;
+                      posterTargetId = (artists.first
+                          as Map<String, dynamic>)['Id'] as String?;
                     } else {
                       posterTargetId = nowPlaying['Id'] as String?;
                     }
@@ -479,8 +480,7 @@ class JellyfinClient {
                 final String? parentId = nowPlaying['ParentId'] as String?;
                 if (parentId != null && parentId.isNotEmpty) {
                   posterTargetId = parentId;
-                  posterTag =
-                      nowPlaying['ParentPrimaryImageTag'] as String?;
+                  posterTag = nowPlaying['ParentPrimaryImageTag'] as String?;
                 } else {
                   posterTargetId = nowPlaying['Id'] as String?;
                   final Map<String, dynamic>? imageTags =

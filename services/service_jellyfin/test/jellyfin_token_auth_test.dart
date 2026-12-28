@@ -63,8 +63,7 @@ class _FakeCompat implements HttpClientAdapter {
 }
 
 JellyfinClient _clientWith(_FakeCompat fake) {
-  final Dio dio = Dio(BaseOptions(baseUrl: _base))
-    ..httpClientAdapter = fake;
+  final Dio dio = Dio(BaseOptions(baseUrl: _base))..httpClientAdapter = fake;
   return JellyfinClient(
     dio: dio,
     baseUrl: Uri.parse(_base),
