@@ -255,6 +255,33 @@ void main() {
   });
 
   group('SiloClient', () {
+    test('carries the configured headers on the call', () async {
+      // The shared instance model promises the configured headers on
+      // every request to the instance, and the native API is the
+      // instance's own API - a gateway that requires one of them must
+      // see it on the native calls too, not only on the media surface.
+      final _FakeAdapter adapter = _FakeAdapter(
+        jsonEncode(<String, dynamic>{
+          'items': <Map<String, dynamic>>[_itemJson],
+          'page': <String, dynamic>{'has_more': false},
+        }),
+      );
+      final SiloClient client = SiloClient(
+        baseUrl: 'https://silo.example.test',
+        apiKey: 'silo-key-9',
+        customHeaders: <String, String>{'X-Gateway-Token': 'gw-token'},
+        dio: Dio(BaseOptions(baseUrl: 'https://silo.example.test/'))
+          ..httpClientAdapter = adapter,
+      );
+
+      await client.requests();
+
+      final RequestOptions request = adapter.lastRequest!;
+      expect(request.headers['X-Gateway-Token'], 'gw-token');
+      // The service's own auth still rides alongside it.
+      expect(request.headers['Authorization'], 'Bear' 'er silo-key-9');
+    });
+
     test('sends the key and profile on the requests call', () async {
       final _FakeAdapter adapter = _FakeAdapter(
         jsonEncode(<String, dynamic>{

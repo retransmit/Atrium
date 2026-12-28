@@ -54,12 +54,21 @@ final siloClientProvider =
   // otherwise keep routing and presenting under it.
   ref.watch(transportRevisionProvider);
   final String key = siloApiKey(instance);
+  // The configured headers ride the native client exactly as they ride
+  // the instance's media surface: the profile's globals with the
+  // instance's own merged over them, the same merge every sibling
+  // self-built client makes.
+  final Map<String, String> customHeaders = mergeHeaders(
+    ref.watch(globalHeadersProvider),
+    instance.customHeaders,
+  );
   return SiloClient(
     baseUrl: siloNativeUrl(instance),
     apiKey: key,
     profileId: instance.siloProfileId,
     allowSelfSigned: instance.allowSelfSignedCerts,
     presentClientCertificate: instance.useClientCertificate,
+    customHeaders: customHeaders,
   );
 });
 

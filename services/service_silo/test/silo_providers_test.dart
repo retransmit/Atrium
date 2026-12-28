@@ -34,5 +34,25 @@ void main() {
 
       expect(identical(first, second), isFalse);
     });
+
+    test('rebuilds the client when the global headers change', () {
+      // The native client carries the merged headers at construction, so
+      // a change in the profile's globals has to rebuild it - the same
+      // reason the transport revision is watched.
+      final ProviderContainer container = ProviderContainer();
+      addTearDown(container.dispose);
+      final Instance instance = _silo();
+
+      container.read(globalHeadersProvider.notifier).state = <String, String>{
+        'X-Gateway': 'one'
+      };
+      final SiloClient first = container.read(siloClientProvider(instance));
+      container.read(globalHeadersProvider.notifier).state = <String, String>{
+        'X-Gateway': 'two'
+      };
+      final SiloClient second = container.read(siloClientProvider(instance));
+
+      expect(identical(first, second), isFalse);
+    });
   });
 }

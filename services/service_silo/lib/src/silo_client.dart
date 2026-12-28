@@ -34,6 +34,7 @@ class SiloClient {
     String profileId = '',
     bool allowSelfSigned = false,
     bool presentClientCertificate = false,
+    Map<String, String> customHeaders = const <String, String>{},
     Dio? dio,
   })  : _dio = dio ??
             Dio(
@@ -45,6 +46,14 @@ class SiloClient {
             ),
         _apiKey = apiKey,
         _profileId = profileId.trim() {
+    // The instance's configured headers - the profile's globals with the
+    // instance's own merged over them - ride every native call exactly
+    // as they ride the instance's media surface: the shared instance
+    // model promises them on every request to the instance, and the
+    // native API is the instance's own API. Unlike the transport
+    // opt-ins below, these are the client's own request metadata, so
+    // they apply to whatever dio carries the calls.
+    _dio.options.headers.addAll(customHeaders);
     // The instance's TLS opt-ins - the self-signed trust, the client
     // certificate, and the proxy routing that arrives with them - apply
     // to the client this builds itself, exactly as every sibling
