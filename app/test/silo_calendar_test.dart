@@ -121,6 +121,22 @@ void main() {
       );
     });
 
+    test('the day dots read the air moment, not the server day', () {
+      // The grid's dot and the tile must agree: a UTC viewer at 01:00Z
+      // with an episode airing 02:00Z on its server day reads Upcoming
+      // on the tile, and the day's dot - reading the day, which had
+      // already begun - said Missing.
+      final SiloCalendarEvent e = SiloCalendarEvent(
+        episode(airAt: DateTime.utc(2026, 12, 28, 2)),
+        makeSilo(),
+      );
+      final ({bool downloaded, bool upcoming, bool missing}) dots =
+          calendarDayDots(<CalendarEvent>[e], DateTime.utc(2026, 12, 28, 1));
+      expect(dots.upcoming, isTrue);
+      expect(dots.missing, isFalse);
+      expect(dots.downloaded, isFalse);
+    });
+
     test('without an air instant the server day decides', () {
       final SiloCalendarEvent e = SiloCalendarEvent(episode(), makeSilo());
       expect(e.airMoment, e.date);

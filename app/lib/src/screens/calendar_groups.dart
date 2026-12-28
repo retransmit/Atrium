@@ -14,6 +14,32 @@ CalendarStatus calendarStatusOf(CalendarEvent event, DateTime now) {
       : CalendarStatus.missing;
 }
 
+/// The status dots a day's entries earn - which of downloaded, upcoming,
+/// and missing are present among them. The dots read the same
+/// [calendarStatusOf] the tiles do, so a day and its rows can never
+/// disagree about whether a release has aired: a Silo episode's date is
+/// the server's day, and the day alone would call an episode that has
+/// not yet aired missing.
+({bool downloaded, bool upcoming, bool missing}) calendarDayDots(
+  List<CalendarEvent> entries,
+  DateTime now,
+) {
+  bool downloaded = false;
+  bool upcoming = false;
+  bool missing = false;
+  for (final CalendarEvent entry in entries) {
+    switch (calendarStatusOf(entry, now)) {
+      case CalendarStatus.downloaded:
+        downloaded = true;
+      case CalendarStatus.upcoming:
+        upcoming = true;
+      case CalendarStatus.missing:
+        missing = true;
+    }
+  }
+  return (downloaded: downloaded, upcoming: upcoming, missing: missing);
+}
+
 /// One calendar row: a release, or every episode of one series that airs on
 /// the same day on the same instance (a season dropped at once).
 class CalendarGroup {
@@ -101,7 +127,16 @@ List<CalendarGroup> groupCalendarEvents(Iterable<CalendarEvent> events) {
   final List<CalendarGroup> groups = <CalendarGroup>[
     for (final MapEntry<Object, List<CalendarEvent>> entry in byKey.entries)
       CalendarGroup._(entry.key, entry.value..sort(_episodeOrder)),
-  ]..sort((CalendarGroup a, CalendarGroup b) => a.date.compareTo(b.date));
+  ]..sort((CalendarGroup a, CalendarGroup b) {
+    // The server's day orders the rows; within one day the air moment
+    // does, so a Silo episode - whose date is the day's midnight - lands
+    // after the episode that airs earlier that day instead of before
+    // every row of it.
+    final DateTime dayA = DateTime(a.date.year, a.date.month, a.date.day);
+    final DateTime dayB = DateTime(b.date.year, b.date.month, b.date.day);
+    final int byDay = dayA.compareTo(dayB);
+    return byDay != 0 ? byDay : a.airMoment.compareTo(b.airMoment);
+  });
   return groups;
 }
 

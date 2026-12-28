@@ -3,6 +3,7 @@ import 'package:atrium/src/screens/calendar_screen.dart';
 import 'package:core_models/core_models.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:service_radarr/service_radarr.dart';
+import 'package:service_silo/service_silo.dart';
 import 'package:service_sonarr/service_sonarr.dart';
 
 Instance _sonarr(String id) => Instance(
@@ -159,6 +160,40 @@ void main() {
         'Blade Runner 2099',
         'Stick',
       ]);
+    });
+
+    test('a Silo episode sorts by its air instant within the day', () {
+      // The Silo date is the server's day at midnight; sorting on it
+      // alone put a 22:00 episode before every row of an 18:00 day,
+      // though the rows promise time order.
+      final Instance silo = Instance(
+        id: 'silo',
+        name: 'silo',
+        kind: ServiceKind.silo,
+        localUrl: 'http://silo.test',
+        externalUrl: '',
+        urlMode: UrlMode.auto,
+        auth: const InstanceAuth.apiKey(apiKey: 'k'),
+      );
+      SiloCalendarEvent siloEp(int hour) => SiloCalendarEvent(
+            SiloCalendarItem(
+              contentId: 'ep-$hour',
+              type: 'episode',
+              title: 'Silo Show',
+              seriesId: 'silo-series',
+              seasonNumber: 1,
+              episodeNumber: hour,
+              localAirDate: '2026-11-25',
+              airAt: DateTime(2026, 11, 25, hour),
+            ),
+            silo,
+          );
+      final List<CalendarGroup> groups = groupCalendarEvents(<CalendarEvent>[
+        siloEp(22),
+        _ep(_bladeRunner, 1, DateTime(2026, 11, 25, 18)),
+      ]);
+      expect(groups.map((CalendarGroup g) => g.first.primaryTitle).toList(),
+          <String>['Blade Runner 2099', 'Silo Show']);
     });
   });
 

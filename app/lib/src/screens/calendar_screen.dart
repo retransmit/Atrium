@@ -1128,17 +1128,13 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
                         final List<CalendarEvent> dayEntries =
                             entriesMap[dayKey] ?? [];
 
-                        // Dots calculations
-                        final bool hasDownloaded =
-                            dayEntries.any((CalendarEvent e) => e.hasFile);
-                        final bool hasUpcoming = dayEntries.any(
-                          (CalendarEvent e) =>
-                              !e.hasFile && e.date.isAfter(now),
-                        );
-                        final bool hasMissing = dayEntries.any(
-                          (CalendarEvent e) =>
-                              !e.hasFile && e.date.isBefore(now),
-                        );
+                        // Dots calculations - the same status the tiles
+                        // read, so a day's dot and its rows can never
+                        // disagree about whether a release has aired.
+                        final dots = calendarDayDots(dayEntries, now);
+                        final bool hasDownloaded = dots.downloaded;
+                        final bool hasUpcoming = dots.upcoming;
+                        final bool hasMissing = dots.missing;
 
                         return InkWell(
                           onTap: () => _onDayTapped(day),
