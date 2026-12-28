@@ -191,7 +191,7 @@ class SiloClient {
     String? posterPath,
   }) async {
     final String profile = await _profile();
-    await _dio.post<dynamic>(
+    final Response<dynamic> response = await _dio.post<dynamic>(
       'api/v2/requests',
       data: <String, dynamic>{
         'media_type': mediaType,
@@ -202,6 +202,13 @@ class SiloClient {
       },
       options: _authFor(profile),
     );
+    // Only 201 is the server's created. An intermediary answering the
+    // POST with its own 200 - a forward-auth portal, say - forwarded
+    // nothing and queued nothing, and reporting success would promise
+    // a request the queue never saw.
+    if (response.statusCode != 201) {
+      throw SiloApiShapeException('api/v2/requests');
+    }
   }
 
   /// Minimal authenticated round trip for the connection test: asks who

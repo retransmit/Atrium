@@ -319,6 +319,7 @@ void main() {
     test('createRequest posts the catalog fields with the profile', () async {
       final _FakeAdapter adapter = _FakeAdapter(
         jsonEncode(<String, dynamic>{'id': '154613010273466944'}),
+        status: 201,
       );
       final SiloClient client = SiloClient(
         baseUrl: 'https://silo.example.test',
@@ -346,6 +347,28 @@ void main() {
       expect(body['title'], 'Heat');
       expect(body['year'], 1995);
       expect(body['poster_path'], '/abc.jpg');
+    });
+
+    test('a portal answering the POST with 200 is not a created request',
+        () async {
+      // The server answers a created request with 201. An intermediary
+      // answering the POST with its own 200 queued nothing, and the
+      // client must not report success for it.
+      final _FakeAdapter adapter = _FakeAdapter(
+        jsonEncode(<String, dynamic>{'id': '154613010273466944'}),
+      );
+      final SiloClient client = SiloClient(
+        baseUrl: 'https://silo.example.test',
+        apiKey: 'sllo-key-9',
+        profileId: 'prof-1',
+        dio: Dio(BaseOptions(baseUrl: 'https://silo.example.test/'))
+          ..httpClientAdapter = adapter,
+      );
+
+      expect(
+        client.createRequest(mediaType: 'movie', tmdbId: 949, title: 'Heat'),
+        throwsA(isA<SiloApiShapeException>()),
+      );
     });
 
     test('an empty profile resolves from the key before the list', () async {
@@ -550,16 +573,20 @@ const Map<String, dynamic> _movieJson = <String, dynamic>{
 /// A dio adapter answering every request with one canned body, keeping the
 /// last [RequestOptions] for assertions. [byPath] answers matching paths
 /// with their own body instead, for the calls a client makes in sequence.
+/// [status] is the answer's HTTP status - 200 by default, because that is
+/// what the GET surfaces answer; a created request answers 201.
 class _FakeAdapter implements HttpClientAdapter {
   _FakeAdapter(
     this.body, {
     this.contentType = 'application/json',
     this.byPath = const <String, String>{},
+    this.status = 200,
   });
 
   final String body;
   final String contentType;
   final Map<String, String> byPath;
+  final int status;
   RequestOptions? lastRequest;
 
   @override
@@ -581,7 +608,7 @@ class _FakeAdapter implements HttpClientAdapter {
     }
     return ResponseBody.fromString(
       chosen,
-      200,
+      status,
       headers: <String, List<String>>{
         Headers.contentTypeHeader: <String>[contentType],
       },
