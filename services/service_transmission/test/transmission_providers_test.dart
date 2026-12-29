@@ -79,7 +79,7 @@ void main() {
       isEmpty,
     );
     expect(
-      container.read(transmissionCompactProvider(transmissionTestInstance)),
+      container.read(transmissionCompactProvider(transmissionTestInstance.id)),
       isFalse,
     );
     expect(container.read(transmissionTabProvider(transmissionTestInstance)), 0);
