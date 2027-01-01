@@ -154,6 +154,9 @@ enum _HealthMode {
       // The health endpoint answers anyone and reports the database state;
       // the login itself is rate-limited, so the probe must not attempt one.
       return (path: 'api/v1/health', mode: _HealthMode.publicEndpoint);
+    case ServiceKind.digarr:
+      // `health` answers anyone; `auth/me` refuses a wrong token.
+      return (path: 'api/v1/auth/me', mode: _HealthMode.authed);
   }
 }
 

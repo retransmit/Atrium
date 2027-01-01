@@ -41,6 +41,7 @@ abstract final class ServiceVisuals {
         ServiceKind.gotify => Icons.notifications_active_outlined,
         ServiceKind.technitium => Icons.dns_rounded,
         ServiceKind.bookorbit => Icons.auto_stories_outlined,
+        ServiceKind.digarr => Icons.radar_rounded,
       };
 
   static Color accent(ServiceKind kind) => switch (kind) {
@@ -78,6 +79,8 @@ abstract final class ServiceVisuals {
         ServiceKind.technitium => const Color(0xFF0078D7),
         // BookOrbit's site primary (--sh-primary).
         ServiceKind.bookorbit => const Color(0xFF1D4ED8),
+        // The red of Digarr's logo.
+        ServiceKind.digarr => const Color(0xFFE00000),
       };
 
   /// Human label for a [ServiceRole] section header.

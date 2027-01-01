@@ -15,6 +15,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:service_digarr/service_digarr.dart';
 import 'package:service_jellyfin/service_jellyfin.dart' as jf;
 import 'package:service_glances/service_glances.dart';
 import 'package:service_nzbget/service_nzbget.dart';
@@ -614,6 +615,33 @@ void main() {
     expect(find.text('Active downloads'), findsNothing);
     expect(find.text('Now streaming'), findsOneWidget);
     expect(find.textContaining('The Matrix'), findsOneWidget);
+  });
+
+  testWidgets('Digarr accounts on one server each keep their own count',
+      (WidgetTester tester) async {
+    Instance account(String name, String token) => Instance(
+          id: name,
+          name: name,
+          kind: ServiceKind.digarr,
+          localUrl: 'http://digarr.local',
+          externalUrl: '',
+          urlMode: UrlMode.auto,
+          auth: InstanceAuth.apiKey(apiKey: token),
+        );
+    final Instance mine = account('Mine', 'a');
+    final Instance theirs = account('Theirs', 'b');
+    await pumpBody(
+      tester,
+      <Override>[
+        activeInstancesProvider.overrideWithValue(<Instance>[mine, theirs]),
+        digarrPendingCountProvider(mine).overrideWith((Ref ref) async => 3),
+        digarrPendingCountProvider(theirs).overrideWith((Ref ref) async => 5),
+      ],
+      const DashboardBoard(),
+      pumps: 3,
+    );
+    expect(find.text('3 recommendations to review'), findsOneWidget);
+    expect(find.text('5 recommendations to review'), findsOneWidget);
   });
 
   testWidgets('DashboardBoard edit mode reorders and hides widgets',

@@ -77,6 +77,7 @@ void main() {
       ServiceKind.speedtestTracker,
       ServiceKind.tracearr,
       ServiceKind.technitium,
+      ServiceKind.digarr,
       ServiceKind.nzbget,
       ServiceKind.transmission,
       ServiceKind.rtorrent,

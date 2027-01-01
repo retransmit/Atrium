@@ -44,7 +44,7 @@ Atrium is a **controller** app. Video playback was removed by design
   downloads, Now streaming, Upcoming releases, Recently added, Recently
   downloaded, Requests (Seerr and Ombi), Glances, Dashdot, Speedtest
   results, MySpeed, Gluetun VPN, AdGuard Home, Technitium DNS, Cleanuparr,
-  Gotify, BookOrbit and Wake on LAN
+  Gotify, BookOrbit, Digarr and Wake on LAN
 - **Home screen widgets** (#237): Upcoming, a compact list of the next 7 days
   from Sonarr, Radarr and Lidarr (one row tall it becomes a single "Next"
   line), and Upcoming posters, a strip of posters with the day under each
@@ -559,6 +559,18 @@ Atrium is a **controller** app. Video playback was removed by design
   clear a feed after a confirmation, and a dashboard widget with the message
   total, high-priority count and the latest message, for one or several
   instances
+
+- **Digarr** (beta; contributed by iuliandita, #313): a music discovery
+  server's pending recommendations with a personal API token: artwork, score
+  and genres, best score first, 50 more at a time up to the best 200.
+  Approve and reject, with Digarr's own target, quality profile and root
+  folder. An approved artist is added to Lidarr without monitoring any
+  albums, an approved album is added alone. A refusal is shown on the card
+  with a retry, and waiting, no target and sent-to-an-admin each have their
+  own message. Start a scan and see whether one is running or queued.
+  Dashboard widget with the pending count. Artwork loads from the provider
+  address Digarr sends, not through Digarr.
+  Live-tested 2027-01-01 against Digarr 2.8.0 with a stand-in for Lidarr
 
 - **iOS**: the target exists and CI builds it unsigned on macOS on every
   change, so it cannot rot unnoticed. Deep links already no-op off Android and

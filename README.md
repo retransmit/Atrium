@@ -5,7 +5,7 @@ One Android app that fronts Sonarr, Radarr, Lidarr, Prowlarr, Bazarr,
 Seerr, Ombi, Tautulli, Tracearr, Jellyfin, Emby, Plex, Navidrome, BookOrbit,
 qBittorrent, Deluge, Transmission, rTorrent, aria2, slskd, SABnzbd, NZBGet, Glances,
 Speedtest Tracker, MySpeed, Beszel, dashdot, Gluetun, AdGuard Home, Technitium DNS,
-Cleanuparr, Gotify and Unraid - and routes every request through the right URL whether you're on
+Cleanuparr, Gotify, Digarr and Unraid - and routes every request through the right URL whether you're on
 the home Wi-Fi or out in the world.
 
 **[Website][site]** - screenshots and a tour, no install needed.
@@ -102,6 +102,7 @@ each one covers:
 | Technitium DNS         | protection switch and timed pauses (30s, 1m, 10m, 1h, disable/enable), query rate and blocked sparklines, top clients/domains/blocked leaderboards with top-1000 drill-down (1h, 24h, 7d, 30d, 1y), a scrolling query log (needs the Query Logs app) with response filters, search and one-tap block/allow, Filtering hub (blocked/allowed zones + import/flush, block list URLs, blocking mode & bypass), scrolling Zones list, DNS record CRUD + DNSSEC, Settings hub (DNS & forwarders, cache browser/flush, DHCP scopes/leases, DNS client, DNS apps & store, server logs, updates/cluster/sessions), dashboard widget (beta) |
 | Cleanuparr             | system status, operational metrics, active strikes ledger & reset, audit events feed, background cleaner job triggers, dashboard widget (beta) |
 | Gotify                 | notifications by application, load older, delete or clear, dashboard widget (beta) |
+| Digarr                 | pending music recommendations with score, genres and artwork, approve or reject, start a scan, dashboard widget (beta) |
 | Unraid                 | array and disk health, system with per-core load, Docker, VM control  |
 
 ## Install

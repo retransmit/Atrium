@@ -69,6 +69,7 @@ dependencies:
   service_slskd:
   service_technitium:
   service_bookorbit:
+  service_digarr:
   url_launcher: ^6.3.2
   home_widget: ^0.10.0
   workmanager: ^0.10.10

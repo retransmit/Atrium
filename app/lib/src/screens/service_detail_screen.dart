@@ -37,6 +37,7 @@ import 'package:service_aria2/service_aria2.dart';
 import 'package:service_cleanuparr/service_cleanuparr.dart';
 import 'package:service_slskd/service_slskd.dart';
 import 'package:service_bookorbit/service_bookorbit.dart';
+import 'package:service_digarr/service_digarr.dart';
 import 'package:service_technitium/service_technitium.dart';
 
 import 'dashboard_screen.dart';
@@ -451,6 +452,12 @@ class _ServiceDetailScreenState extends ConsumerState<ServiceDetailScreen> {
       ServiceKind.technitium => const SizedBox.shrink(),
       // Owns its own scaffold, handled above.
       ServiceKind.bookorbit => const SizedBox.shrink(),
+      ServiceKind.digarr => DigarrHome(
+          // The route keeps its page from one instance to the next. Another
+          // account's answers must not show up on this one's.
+          key: ValueKey<Instance>(instance),
+          instance: instance,
+        ),
     };
   }
 }

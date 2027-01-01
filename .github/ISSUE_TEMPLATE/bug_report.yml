@@ -81,6 +81,7 @@ body:
         - Technitium DNS
         - Cleanuparr
         - Gotify
+        - Digarr
         - Unraid
         - Something else
     validations:

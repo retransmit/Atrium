@@ -17,7 +17,8 @@ Set<String> serviceAuthHeaderNames(ServiceKind kind, InstanceAuth auth) {
       switch (kind) {
         case ServiceKind.speedtestTracker ||
               ServiceKind.tracearr ||
-              ServiceKind.technitium:
+              ServiceKind.technitium ||
+              ServiceKind.digarr:
           return const <String>{'Authorization', 'Accept'};
         case ServiceKind.sabnzbd || ServiceKind.tautulli:
           // Query parameter, not a header, so nothing collides.

@@ -42,6 +42,7 @@ void main() {
         'gotify',
         'technitium',
         'bookorbit',
+        'digarr',
       ],
     );
   });
@@ -200,6 +201,16 @@ void main() {
     expect(ServiceKind.bookorbit.authStyle, AuthStyle.userPass);
     expect(ServiceKind.bookorbit.role, ServiceRole.mediaServer);
     expect(ServiceKind.bookorbit.acceptsTorrents, isFalse);
+  });
+
+  test('Digarr is registered as a bearer token automation service', () {
+    expect(ServiceKind.digarr.displayName, 'Digarr');
+    expect(ServiceKind.digarr.tagline, 'Music discovery');
+    expect(ServiceKind.digarr.isBeta, isTrue);
+    expect(ServiceKind.digarr.defaultPort, 3000);
+    expect(ServiceKind.digarr.authStyle, AuthStyle.bearerToken);
+    expect(ServiceKind.digarr.role, ServiceRole.automation);
+    expect(ServiceKind.digarr.acceptsTorrents, isFalse);
   });
 
   test('existing services retain their default ports', () {

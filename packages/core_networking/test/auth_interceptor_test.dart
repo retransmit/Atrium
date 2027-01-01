@@ -137,6 +137,26 @@ void main() {
     expect(request.uri.toString(), isNot(contains(token)));
   });
 
+  test('Digarr token is sent only as a Bearer header', () async {
+    const String token = 'placeholder-digarr-token';
+    final _RecordingAdapter adapter = _RecordingAdapter();
+    final Dio dio = Dio(BaseOptions(baseUrl: 'https://digarr.example.test/'))
+      ..httpClientAdapter = adapter
+      ..interceptors.add(
+        const AuthInterceptor(
+          kind: ServiceKind.digarr,
+          auth: InstanceAuth.apiKey(apiKey: token),
+        ),
+      );
+
+    await dio.get<dynamic>('api/v1/recommendations');
+
+    final RequestOptions request = adapter.request!;
+    expect(request.headers['Authorization'], 'Bearer $token');
+    expect(request.headers.containsKey('X-Api-Key'), isFalse);
+    expect(request.uri.toString(), isNot(contains(token)));
+  });
+
   test('aria2 sends no auth header at all', () async {
     // The daemon reads its `--rpc-secret` from the first parameter of every
     // RPC call, not from a header. A header would hand the secret to every

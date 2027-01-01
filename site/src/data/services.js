@@ -33,6 +33,7 @@ export const servicesList = [
   'adguard-home',
   'technitium',
   'gotify',
+  'digarr',
   'unraid'
 ];
 
@@ -527,6 +528,19 @@ export const servicesData = {
       'Messages Filtered by Application',
       'Load Older Messages on Demand',
       'Delete One or Clear a Feed',
+      'Dashboard Widget'
+    ]
+  },
+  digarr: {
+    name: 'Digarr',
+    category: 'Downloads & Utilities',
+    icon: asset('assets/service_icons/digarr.png'),
+    screenshots: [],
+    description: 'Review the artists and albums Digarr recommends, and send the ones you like to Lidarr.',
+    features: [
+      'Pending Recommendations with Score, Genres & Artwork',
+      'Approve or Reject',
+      'Start a Scan & See Whether One Is Running',
       'Dashboard Widget'
     ]
   },

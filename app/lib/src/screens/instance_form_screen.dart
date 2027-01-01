@@ -440,7 +440,8 @@ class _InstanceFormScreenState extends ConsumerState<InstanceFormScreen> {
 
   bool get _warnAboutExternalHttp {
     if (_kind != ServiceKind.speedtestTracker &&
-        _kind != ServiceKind.technitium) {
+        _kind != ServiceKind.technitium &&
+        _kind != ServiceKind.digarr) {
       return false;
     }
     final Uri? uri = Uri.tryParse(_externalUrl.text.trim());
@@ -1224,10 +1225,14 @@ class _InstanceFormScreenState extends ConsumerState<InstanceFormScreen> {
         return <Widget>[
           TextFormField(
             controller: _apiKey,
-            decoration: const InputDecoration(
-              border: OutlineInputBorder(),
+            decoration: InputDecoration(
+              border: const OutlineInputBorder(),
               labelText: 'Bearer API token',
-              helperText: 'Requires results:read; speedtests:run is optional.',
+              helperText: _kind == ServiceKind.digarr
+                  ? 'Create one with write scope in Digarr under Settings, '
+                      'Account. A read token can list but not approve.'
+                  : 'Requires results:read; speedtests:run is optional.',
+              helperMaxLines: 2,
             ),
             obscureText: true,
             autocorrect: false,
