@@ -31,6 +31,11 @@ const (int, Map<String, dynamic>) _refused = (
   },
 );
 
+const (int, Map<String, dynamic>) _readOnly = (
+  403,
+  <String, dynamic>{'type': '/problems/token-read-only', 'title': 'No'},
+);
+
 void main() {
   late FakeDigarrServer server;
   late ProviderContainer container;
@@ -105,10 +110,7 @@ void main() {
 
   test('a refused request leaves the item pending', () async {
     final DigarrPendingNotifier pending = await open(2);
-    server.approvals[1] = (
-      403,
-      <String, dynamic>{'type': '/problems/token-read-only', 'title': 'No'},
-    );
+    server.approvals[1] = _readOnly;
     await expectLater(
       pending.approve(now().items[0]),
       throwsA(isA<DigarrException>()),
@@ -124,6 +126,40 @@ void main() {
     expect(now().refusals.keys, <int>[1]);
     await pending.refresh();
     expect(now().refusals, isEmpty);
+  });
+
+  test('a manual refresh keeps a refusal repeated during it', () async {
+    final DigarrPendingNotifier pending = await open(2);
+    server.approvals[1] = _readOnly;
+    Future<void> approve() => expectLater(
+          pending.approve(now().items.first),
+          throwsA(isA<DigarrException>()),
+        );
+    await approve();
+    server.beforePage = () async {
+      server.beforePage = null;
+      await approve();
+    };
+    await pending.refresh();
+    expect(now().refusals.keys, <int>[1]);
+  });
+
+  test('a refusal waits for a card that a scan pushed off the page', () async {
+    final DigarrPendingNotifier pending = await open(1);
+    server.approvals[1] = _readOnly;
+    await expectLater(
+      pending.approve(now().items.first),
+      throwsA(isA<DigarrException>()),
+    );
+    server.pending = <Map<String, dynamic>>[
+      for (int id = 101; id <= 150; id++) recommendation(id),
+      ...server.pending,
+    ];
+    await pending.refresh(keepFailures: true);
+    expect(ids(), isNot(contains(1)));
+    await pending.loadMore();
+    expect(ids(), contains(1));
+    expect(now().refusals.keys, <int>[1]);
   });
 
   test('a failure survives a new API client', () async {

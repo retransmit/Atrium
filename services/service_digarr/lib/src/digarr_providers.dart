@@ -77,7 +77,8 @@ class DigarrPending {
   final Map<int, String> failures;
 
   /// Why Digarr turned a decision down, by recommendation, such as a
-  /// read-only token. These are still pending and count as [loaded].
+  /// read-only token. These are still pending and count as [loaded]. One can
+  /// move past the end of the list, so a reason here may have no card for now.
   final Map<int, String> refusals;
 
   DigarrPending copyWith({
@@ -96,40 +97,32 @@ class DigarrPending {
       );
 
   /// This list with [page] read in its place. Cards with a decision on its
-  /// way stay, and so do failures and refusals unless [keepReason] says no.
+  /// way stay, and so do failures unless [keepFailure] says no.
   DigarrPending replacedBy(
     DigarrRecommendationPage page, {
-    bool Function(int id, String reason)? keepReason,
+    bool Function(int id, String reason)? keepFailure,
   }) {
     final Set<int> read = <int>{
       for (final DigarrRecommendation item in page.items) item.id,
     };
-    bool keep(MapEntry<int, String> e) =>
-        busy.contains(e.key) || (keepReason?.call(e.key, e.value) ?? true);
     final Map<int, String> kept = <int, String>{
       for (final MapEntry<int, String> f in failures.entries)
         // One that is listed again was put back to pending.
-        if (!read.contains(f.key) && keep(f)) f.key: f.value,
+        if (!read.contains(f.key) &&
+            (busy.contains(f.key) ||
+                (keepFailure?.call(f.key, f.value) ?? true)))
+          f.key: f.value,
     };
-    final List<DigarrRecommendation> listed = <DigarrRecommendation>[
-      for (final DigarrRecommendation item in items)
-        if (!read.contains(item.id) &&
-            (busy.contains(item.id) || kept.containsKey(item.id)))
-          item,
-      ...page.items,
-    ];
-    final Set<int> ids = <int>{
-      for (final DigarrRecommendation item in listed) item.id,
-    };
-    return DigarrPending(
-      items: listed,
+    return copyWith(
+      items: <DigarrRecommendation>[
+        for (final DigarrRecommendation item in items)
+          if (!read.contains(item.id) &&
+              (busy.contains(item.id) || kept.containsKey(item.id)))
+            item,
+        ...page.items,
+      ],
       hasMore: page.hasMore,
-      busy: busy,
       failures: kept,
-      refusals: <int, String>{
-        for (final MapEntry<int, String> r in refusals.entries)
-          if (ids.contains(r.key) && keep(r)) r.key: r.value,
-      },
     );
   }
 }
@@ -179,11 +172,10 @@ class DigarrPendingNotifier extends AsyncNotifier<DigarrPending> {
       return;
     }
     await _reload(
-      // A reason that arrived during this refresh has not been seen yet.
-      keepReason: (int id, String reason) =>
-          keepFailures ||
-          !(identical(before.failures[id], reason) ||
-              identical(before.refusals[id], reason)),
+      clearRefusals: !keepFailures,
+      // A failure that arrived during this refresh has not been seen yet.
+      keepFailure: (int id, String reason) =>
+          keepFailures || !identical(before.failures[id], reason),
     );
   }
 
@@ -197,7 +189,8 @@ class DigarrPendingNotifier extends AsyncNotifier<DigarrPending> {
   /// holds [DigarrApi.maxPageSize] at most, and the list stops there.
   Future<void> _reload({
     int extra = 0,
-    bool Function(int id, String reason)? keepReason,
+    bool clearRefusals = false,
+    bool Function(int id, String reason)? keepFailure,
   }) async {
     final DigarrApi api = await ref.read(digarrApiProvider(instance).future);
     while (true) {
@@ -209,6 +202,13 @@ class DigarrPendingNotifier extends AsyncNotifier<DigarrPending> {
       }
       final DigarrPending? now = state.value;
       if (now == null) return;
+      if (clearRefusals) {
+        // Once, before reading, so one that arrives meanwhile stays.
+        clearRefusals = false;
+        _update(
+          (DigarrPending p) => p.copyWith(refusals: const <int, String>{}),
+        );
+      }
       final int before = _revision;
       final DigarrRecommendationPage page = await api.getPending(
         limit: (now.loaded + extra)
@@ -217,7 +217,9 @@ class DigarrPendingNotifier extends AsyncNotifier<DigarrPending> {
       if (!ref.mounted) return;
       if (before != _revision) continue;
       _revision++;
-      _update((DigarrPending p) => p.replacedBy(page, keepReason: keepReason));
+      _update(
+        (DigarrPending p) => p.replacedBy(page, keepFailure: keepFailure),
+      );
       return;
     }
   }
