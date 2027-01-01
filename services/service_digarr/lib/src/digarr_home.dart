@@ -99,6 +99,8 @@ class _DigarrHomeState extends ConsumerState<DigarrHome> {
             'Another scan is running. Yours starts after it.',
           DigarrScanStart.alreadyActive =>
             'Your scan is already running or queued.',
+          DigarrScanStart.unconfirmed =>
+            'Digarr did not confirm that a scan started.',
         },
       );
     } on Object catch (e) {
@@ -120,7 +122,7 @@ class _DigarrHomeState extends ConsumerState<DigarrHome> {
       );
       unawaited(_refreshQuietly());
     } on Object catch (e) {
-      _showError(e);
+      _showUnlessOnCard(item, e);
     }
   }
 
@@ -129,8 +131,18 @@ class _DigarrHomeState extends ConsumerState<DigarrHome> {
       await _pending.reject(item);
       _show('${item.title} was rejected.');
     } on Object catch (e) {
-      _showError(e);
+      _showUnlessOnCard(item, e);
     }
+  }
+
+  /// Shows why a decision on [item] did not go through, unless its card
+  /// says so already.
+  void _showUnlessOnCard(DigarrRecommendation item, Object error) {
+    if (!mounted) return;
+    final DigarrPending? data =
+        ref.read(digarrPendingProvider(_instance)).value;
+    if (data?.refusals.containsKey(item.id) ?? false) return;
+    _showError(error);
   }
 
   Future<void> _loadMore() async {
@@ -195,6 +207,7 @@ class _DigarrHomeState extends ConsumerState<DigarrHome> {
                 item: item,
                 busy: data.busy.contains(item.id),
                 failure: data.failures[item.id],
+                refusal: data.refusals[item.id],
                 onApprove: () => _approve(item),
                 onReject: () => _reject(item),
               ),

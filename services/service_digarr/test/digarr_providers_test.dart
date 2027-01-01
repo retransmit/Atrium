@@ -116,6 +116,47 @@ void main() {
     expect(ids(), <int>[1, 2]);
     expect(now().busy, isEmpty);
     expect(now().failures, isEmpty);
+    expect(now().refusals[1], contains('read-only'));
+    expect(now().loaded, 2);
+
+    // Like a failure, the reason outlasts a scan but not a manual refresh.
+    await pending.refresh(keepFailures: true);
+    expect(now().refusals.keys, <int>[1]);
+    await pending.refresh();
+    expect(now().refusals, isEmpty);
+  });
+
+  test('a failure survives a new API client', () async {
+    final DigarrPendingNotifier pending = await open(3);
+    server.approvals[1] = _refused;
+    await pending.approve(now().items.first);
+
+    container.invalidate(digarrApiProvider(_instance));
+    await container.pump();
+    await container.read(digarrPendingProvider(_instance).future);
+    expect(ids(), <int>[1, 2, 3]);
+    expect(now().failures[1], contains('Disk full'));
+    expect(now().loaded, 2);
+  });
+
+  test('so does an approval on its way, and what becomes of it', () async {
+    final DigarrPendingNotifier pending = await open(3);
+    server
+      ..approvals[1] = _refused
+      ..hold = Completer<void>();
+    final Future<DigarrApproval> approval = pending.approve(now().items.first);
+    await container.pump();
+
+    container.invalidate(digarrApiProvider(_instance));
+    await container.pump();
+    await container.read(digarrPendingProvider(_instance).future);
+    expect(now().busy, <int>{1});
+
+    server.hold!.complete();
+    await approval;
+    expect(ids(), <int>[1, 2, 3]);
+    expect(now().busy, isEmpty);
+    expect(now().failures.keys, <int>[1]);
   });
 
   test('one that is gone on the server leaves the list', () async {

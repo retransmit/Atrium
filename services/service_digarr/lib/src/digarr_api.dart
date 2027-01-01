@@ -97,8 +97,9 @@ class DigarrApi {
   /// quality profile and root folder apply. An artist is added without
   /// monitoring any album; an album is added on its own.
   Future<DigarrApproval> approve(int id) async {
-    final Map<String, dynamic> data = await _send(
-      () async {
+    final Map<String, dynamic> data;
+    try {
+      data = await _send(() async {
         try {
           return await _dio.patch<dynamic>(
             '$_base/recommendations/$id',
@@ -106,16 +107,22 @@ class DigarrApi {
             options: Options(receiveTimeout: approvalTimeout),
           );
         } on DioException catch (e) {
-          // Only here did the request arrive: nobody answered it in time, or
-          // a proxy gave up waiting. Any other timeout is the network's.
+          // Only here did the request arrive: nobody answered it in time, a
+          // proxy gave up waiting, or the answer was cut short. Any other
+          // timeout is the network's.
           if (e.type == DioExceptionType.receiveTimeout ||
-              e.response?.statusCode == 504) {
+              e.response?.statusCode == 504 ||
+              e.error is FormatException) {
             throw const DigarrApprovalUnclear();
           }
           rethrow;
         }
-      },
-    );
+      });
+    } on DigarrException catch (e) {
+      // A success that cannot be read may still have gone through.
+      if (e.status == null) throw const DigarrApprovalUnclear();
+      rethrow;
+    }
     return DigarrApproval.fromJson(data) ?? (throw const DigarrApprovalUnclear());
   }
 
@@ -139,7 +146,8 @@ class DigarrApi {
     return switch (data['status']) {
       'queued' => DigarrScanStart.queued,
       'duplicate' => DigarrScanStart.alreadyActive,
-      _ => DigarrScanStart.started,
+      'started' => DigarrScanStart.started,
+      _ => DigarrScanStart.unconfirmed,
     };
   }
 

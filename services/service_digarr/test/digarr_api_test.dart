@@ -335,6 +335,26 @@ void main() {
     await expectLater(api.approve(7), throwsA(isA<DigarrApprovalUnclear>()));
   });
 
+  test('an approval whose success cannot be read is unclear', () async {
+    for (final Object? body in <Object?>['<html>Sign in</html>', '', null]) {
+      serve(body);
+      await expectLater(
+        api.approve(7),
+        throwsA(isA<DigarrApprovalUnclear>()),
+        reason: 'body: $body',
+      );
+    }
+    api = DigarrApi(
+      FakeDigarr(
+        (RequestOptions r) => throw DioException(
+          requestOptions: r,
+          error: const FormatException('Unexpected end of input'),
+        ),
+      ).dio,
+    );
+    await expectLater(api.approve(7), throwsA(isA<DigarrApprovalUnclear>()));
+  });
+
   test('reject sends only the decision', () async {
     serve(<String, dynamic>{'id': 7, 'status': 'rejected'});
     await api.reject(7);
@@ -415,6 +435,16 @@ void main() {
         expect(await api.startScan(), start);
         expect(server.requests.single.method, 'POST');
         expect(server.requests.single.uri.path, '/api/v1/pipeline/run');
+      }
+    });
+
+    test('an answer without a known status confirms no start', () async {
+      for (final Map<String, dynamic> body in <Map<String, dynamic>>[
+        <String, dynamic>{'ok': false},
+        <String, dynamic>{'status': 'something_new'},
+      ]) {
+        serve(body);
+        expect(await api.startScan(), DigarrScanStart.unconfirmed);
       }
     });
   });

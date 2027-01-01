@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:service_digarr/service_digarr.dart';
+import 'package:service_digarr/src/widgets/digarr_recommendation_card.dart';
 
 import 'fake_digarr.dart';
 
@@ -133,11 +134,19 @@ void main() {
       },
     );
 
-    await tester.tap(find.text('Reject').first);
+    await tester.tap(find.text('Approve').first);
     await _settle(tester);
 
     expect(find.text('Vela Station'), findsOneWidget);
-    expect(find.textContaining('This API token is read-only'), findsOneWidget);
+    // On the card, which stays, and not in a message that goes away.
+    expect(
+      find.descendant(
+        of: find.byType(DigarrRecommendationCard),
+        matching: find.textContaining('Create one with write scope'),
+      ),
+      findsOneWidget,
+    );
+    expect(find.byType(SnackBar), findsNothing);
     expect(find.text('Try again'), findsNothing);
     await _close(tester);
   });

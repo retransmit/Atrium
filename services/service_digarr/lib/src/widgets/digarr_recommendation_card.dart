@@ -12,6 +12,7 @@ class DigarrRecommendationCard extends StatelessWidget {
     required this.onReject,
     this.busy = false,
     this.failure,
+    this.refusal,
     super.key,
   });
 
@@ -25,6 +26,9 @@ class DigarrRecommendationCard extends StatelessWidget {
   /// Why the last approval failed.
   final String? failure;
 
+  /// Why Digarr turned the last decision down. The item is still pending.
+  final String? refusal;
+
   static const double _artSize = 88;
   static const int _maxGenres = 4;
 
@@ -32,6 +36,7 @@ class DigarrRecommendationCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
     final ColorScheme cs = theme.colorScheme;
+    final String? problem = refusal ?? failure;
     return Container(
       padding: const EdgeInsets.all(Insets.md),
       decoration: BoxDecoration(
@@ -93,10 +98,10 @@ class DigarrRecommendationCard extends StatelessWidget {
               ),
             ],
           ),
-          if (failure != null) ...<Widget>[
+          if (problem != null) ...<Widget>[
             const SizedBox(height: Insets.sm),
             Text(
-              failure!,
+              problem,
               style: theme.textTheme.bodySmall?.copyWith(color: cs.error),
             ),
           ],

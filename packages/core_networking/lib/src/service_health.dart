@@ -381,6 +381,11 @@ Health interpretServiceHealthResponse(
           // ensure it flags a warning rather than falsely reporting healthy.
           return Health.warning;
         }
+        if (kind == ServiceKind.digarr && !_isDigarrUser(data)) {
+          // Something answered 200, but not with the account the token
+          // belongs to, so nothing has checked the token.
+          return Health.warning;
+        }
         return Health.ok;
       }
       // 401/403, API-level 4xx, redirects, and 5xx all prove the host answered
@@ -403,6 +408,10 @@ Health interpretServiceHealthResponse(
       return answeredAsItself ? Health.ok : Health.warning;
   }
 }
+
+/// Whether [data] is the account Digarr's `auth/me` answers with.
+bool _isDigarrUser(Object? data) =>
+    data is Map && data['id'] is num && data['username'] is String;
 
 bool _isSpeedtestResultsEnvelope(Object? data) =>
     data is Map && data['data'] is List;

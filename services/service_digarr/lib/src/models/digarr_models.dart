@@ -202,7 +202,14 @@ class DigarrScanStatus {
 }
 
 /// How Digarr took a request to start a scan.
-enum DigarrScanStart { started, queued, alreadyActive }
+enum DigarrScanStart {
+  started,
+  queued,
+  alreadyActive,
+
+  /// It answered, but with nothing that says what became of the request.
+  unconfirmed,
+}
 
 /// Why a target refused, from Digarr's text for it.
 ///
