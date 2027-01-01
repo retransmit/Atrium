@@ -40,6 +40,7 @@ const String anonymousRequestExtra = 'atrium.anonymous';
 /// | Ombi                     | `ApiKey` header                             |
 /// | aria2                    | `token:<secret>` as the first RPC parameter |
 /// | Gotify                   | `X-Gotify-Key` header (client token)        |
+/// | Digarr                   | `Authorization: Bearer ...`                 |
 ///
 /// `Jellyfin/Emby` and `qBittorrent` both use the user/password auth flow:
 /// the session token / cookie is acquired out of band and stored in the
@@ -72,7 +73,8 @@ class AuthInterceptor extends Interceptor {
         switch (kind) {
           case ServiceKind.speedtestTracker ||
                 ServiceKind.tracearr ||
-                ServiceKind.technitium:
+                ServiceKind.technitium ||
+                ServiceKind.digarr:
             options.headers['Authorization'] = 'Bearer $apiKey';
             options.headers['Accept'] = 'application/json';
           case ServiceKind.sabnzbd || ServiceKind.tautulli:

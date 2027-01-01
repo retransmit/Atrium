@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/legacy.dart';
 import 'package:service_adguard_home/service_adguard_home.dart';
 import 'package:service_bookorbit/service_bookorbit.dart';
 import 'package:service_dashdot/service_dashdot.dart';
+import 'package:service_digarr/service_digarr.dart';
 import 'package:service_emby/service_emby.dart' as emby;
 import 'package:service_glances/service_glances.dart';
 import 'package:service_gotify/service_gotify.dart';
@@ -40,6 +41,7 @@ import 'widgets/bookorbit_widget.dart';
 import 'widgets/cleanuparr_widget.dart';
 import 'widgets/technitium_widget.dart';
 import 'widgets/dashdot_widget.dart';
+import 'widgets/digarr_widget.dart';
 import 'widgets/downloads_widget.dart';
 import 'widgets/gluetun_status_widget.dart';
 import 'widgets/gotify_widget.dart';
@@ -148,9 +150,9 @@ class DashboardBoard extends ConsumerWidget {
     // Two instances at one endpoint are the same server for every kind whose
     // widget shows server-wide content - NZBGet's control and restricted
     // users read the same queue, so collapsing those on the endpoint is
-    // right. BookOrbit is the exception: its request queue is viewer-scoped,
-    // so distinct accounts on one server see distinct rows and must not
-    // collapse. Only BookOrbit dedupes by credentials.
+    // right. BookOrbit and Digarr are the exceptions: their queues are
+    // viewer-scoped, so distinct accounts on one server see distinct rows and
+    // must not collapse. Only these two dedupe by credentials.
     final Set<(String, InstanceAuth?)> seenEndpoints =
         <(String, InstanceAuth?)>{};
     final List<Instance> out = <Instance>[];
@@ -160,7 +162,9 @@ class DashboardBoard extends ConsumerWidget {
       final String endpoint =
           i.localUrl.isNotEmpty ? i.localUrl : i.externalUrl;
       final InstanceAuth? accountKey =
-          kind == ServiceKind.bookorbit ? i.auth : null;
+          kind == ServiceKind.bookorbit || kind == ServiceKind.digarr
+              ? i.auth
+              : null;
       if (endpoint.isNotEmpty && !seenEndpoints.add((endpoint, accountKey))) {
         continue;
       }
@@ -246,6 +250,10 @@ class DashboardBoard extends ConsumerWidget {
       case DashboardWidgetKind.bookorbit:
         return DashboardBookOrbitWidget(
           instances: _byKind(instances, ServiceKind.bookorbit),
+        );
+      case DashboardWidgetKind.digarr:
+        return DashboardDigarrWidget(
+          instances: _byKind(instances, ServiceKind.digarr),
         );
       case DashboardWidgetKind.wakeOnLan:
         return const DashboardWakeOnLanWidget();
@@ -337,6 +345,8 @@ class DashboardBoard extends ConsumerWidget {
         case ServiceKind.bookorbit:
           ref.invalidate(bookorbitRecentActivityProvider(i));
           ref.invalidate(bookorbitRecentlyAddedProvider(i));
+        case ServiceKind.digarr:
+          ref.invalidate(digarrPendingCountProvider(i));
         default:
           break;
       }

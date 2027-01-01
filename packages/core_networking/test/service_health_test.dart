@@ -55,6 +55,21 @@ void main() {
     });
   });
 
+  test('Digarr is online only when it names the account', () {
+    for (final (Object? body, Health health) in <(Object?, Health)>[
+      (<String, dynamic>{'id': 1, 'username': 'iris'}, Health.ok),
+      (<String, dynamic>{'error': 'Bad gateway'}, Health.warning),
+      (<String, dynamic>{}, Health.warning),
+      (null, Health.warning),
+    ]) {
+      expect(
+        interpretServiceHealthResponse(ServiceKind.digarr, 200, body),
+        health,
+        reason: 'body: $body',
+      );
+    }
+  });
+
   group('Speedtest Tracker authenticated health', () {
     test('recognizable results JSON is online', () {
       expect(

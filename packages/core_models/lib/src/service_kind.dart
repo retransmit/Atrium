@@ -36,7 +36,8 @@ enum ServiceKind {
   slskd,
   gotify,
   technitium,
-  bookorbit;
+  bookorbit,
+  digarr;
 
   /// All [ServiceKind] entries sorted alphabetically by their display name.
   static List<ServiceKind> get sortedValues =>
@@ -88,6 +89,7 @@ extension ServiceKindX on ServiceKind {
         ServiceKind.gotify => 'Gotify',
         ServiceKind.technitium => 'Technitium DNS',
         ServiceKind.bookorbit => 'BookOrbit',
+        ServiceKind.digarr => 'Digarr',
       };
 
   /// One-line role description.
@@ -125,6 +127,7 @@ extension ServiceKindX on ServiceKind {
         ServiceKind.gotify => 'Notifications',
         ServiceKind.technitium => 'Network-wide DNS & ad blocking',
         ServiceKind.bookorbit => 'Books & audiobooks',
+        ServiceKind.digarr => 'Music discovery',
       };
 
   /// Whether this service's integration is still in beta. Surfaced as a
@@ -138,7 +141,8 @@ extension ServiceKindX on ServiceKind {
         ServiceKind.slskd ||
         ServiceKind.gotify ||
         ServiceKind.technitium ||
-        ServiceKind.bookorbit =>
+        ServiceKind.bookorbit ||
+        ServiceKind.digarr =>
           true,
         _ => false,
       };
@@ -191,6 +195,7 @@ extension ServiceKindX on ServiceKind {
         ServiceKind.technitium => 5380,
         // BookOrbit's own Docker image listens on 3000.
         ServiceKind.bookorbit => 3000,
+        ServiceKind.digarr => 3000,
       };
 
   /// What auth flow the service uses by default. Some services (Jellyfin) can
@@ -243,7 +248,9 @@ extension ServiceKindX on ServiceKind {
         // in 5) puts HTTP Basic in front of its web server and API; without
         // one it answers anyone, so the form must not demand credentials.
         ServiceKind.glances => AuthStyle.userPass,
-        ServiceKind.speedtestTracker => AuthStyle.bearerToken,
+        ServiceKind.speedtestTracker ||
+        ServiceKind.digarr =>
+          AuthStyle.bearerToken,
         ServiceKind.beszel => AuthStyle.userPass,
         ServiceKind.dashdot => AuthStyle.none,
         // HTTP Basic on every request. A server set up without a user
@@ -258,7 +265,9 @@ extension ServiceKindX on ServiceKind {
         ServiceKind.radarr ||
         ServiceKind.prowlarr ||
         ServiceKind.bazarr ||
-        ServiceKind.lidarr =>
+        ServiceKind.lidarr ||
+        // Feeds Lidarr with the music it finds.
+        ServiceKind.digarr =>
           ServiceRole.automation,
         ServiceKind.seerr || ServiceKind.ombi => ServiceRole.requests,
         ServiceKind.tautulli || ServiceKind.tracearr => ServiceRole.analytics,
